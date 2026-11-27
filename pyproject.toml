@@ -162,6 +162,10 @@ cc_ocr_v2 = [
     "lxml>=4.9.0",
     "scipy",
 ]
+tabverse = [
+    "beautifulsoup4",
+    "Markdown",
+]
 olmocr_bench = [
     "beautifulsoup4",
     "lxml",

@@ -1,0 +1,11 @@
+include: _sr_template_yaml
+task: tabverse_sr_markdown_to_latex
+process_docs: !function utils.markdown_image
+doc_to_target: latex_code
+process_results: !function utils.sr_latex_results
+lmms_eval_specific_kwargs:
+  default:
+    family: sr
+    modality: image
+    source_format: markdown
+    target_format: latex

@@ -1,0 +1,105 @@
+include: _default_template_yaml
+tag: tabverse_suc
+dataset_name: suc
+doc_to_target: !function utils.suc_target
+process_results: !function utils.suc_results
+metric_list:
+  - metric: exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_partition_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_partition_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_partition_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_first_cell_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_first_cell_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_first_cell_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_last_cell_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_last_cell_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: table_last_cell_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: size_detection_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: size_detection_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: size_detection_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_rows_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_rows_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_rows_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_columns_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_columns_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: number_of_columns_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: cell_lookup_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: cell_lookup_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: cell_lookup_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: reverse_lookup_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: reverse_lookup_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: reverse_lookup_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: column_retrieval_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: column_retrieval_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: column_retrieval_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: row_retrieval_exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: row_retrieval_field_accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: row_retrieval_relaxed_accuracy
+    aggregation: mean
+    higher_is_better: true

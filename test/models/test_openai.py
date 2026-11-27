@@ -8,7 +8,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 import av
+import httpx
 import numpy as np
+import pytest
 from openai import AzureOpenAI
 
 from lmms_eval.models.chat.openai import OpenAICompatible as ChatOpenAICompatible
@@ -71,6 +73,7 @@ def _configure_openai_model(model, completions: _CaptureCompletions, *, model_ve
     model.audio_format = "audio_url"
     model.audio_encoding = "base64"
     model.return_response_json = False
+    model.preserve_blank_content = False
     model.image_detail = None
     model.token_limit_field = "max_tokens"
     model._rank = 0
@@ -192,6 +195,80 @@ class TestOpenAICompatibleGenerationParameters(unittest.TestCase):
                     model.generate_until([_chat_request({"n": invalid_n})])
 
                 self.assertEqual(completions.payloads, [])
+
+
+@pytest.mark.parametrize(
+    "option, choices, status, expected",
+    [
+        (None, [{"finish_reason": "stop", "message": {"content": "  x  "}}], 200, "  x  "),
+        (None, [{"finish_reason": "stop", "message": {"content": ""}}], 200, None),
+        ("false", [{"finish_reason": "stop", "message": {"content": None}}], 200, None),
+        ("true", [{"finish_reason": "stop", "message": {"content": "  x  "}}], 200, "  x  "),
+        ("true", [{"finish_reason": "stop", "message": {"content": ""}}], 200, ""),
+        ("true", [{"finish_reason": "stop", "message": {"content": None}}], 200, ""),
+        ("true", [{"finish_reason": "length", "message": {"content": " \n "}}], 200, ""),
+        ("true", [{"finish_reason": "stop", "message": {}}], 200, None),
+        ("true", [{"finish_reason": "stop"}], 200, None),
+        ("true", [], 200, None),
+        ("true", [{"finish_reason": "content_filter", "message": {"content": ""}}], 200, None),
+        ("true", [{"finish_reason": "content_filter", "message": {"content": "partial"}}], 200, "partial"),
+        ("true", [{"finish_reason": "tool_calls", "message": {"content": None}}], 200, None),
+        (
+            "true",
+            [
+                {
+                    "finish_reason": "length",
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{"type": "function", "function": {"name": "lookup", "arguments": "{"}}],
+                    },
+                },
+            ],
+            200,
+            None,
+        ),
+        (
+            "true",
+            [
+                {
+                    "finish_reason": "length",
+                    "message": {"content": "", "function_call": {"name": "lookup", "arguments": "{"}},
+                },
+            ],
+            200,
+            None,
+        ),
+        ("true", [{"finish_reason": "stop", "message": {"content": None, "refusal": "blocked"}}], 200, None),
+        ("true", [], 503, None),
+        ("true", [], None, None),
+    ],
+)
+def test_chat_preserves_explicit_blank_completion_only(option, choices, status, expected):
+    def respond(request):
+        if status is None:
+            raise httpx.ConnectError("unavailable", request=request)
+        return httpx.Response(status, json={"choices": choices})
+
+    options = {} if option is None else {"preserve_blank_content": option}
+    model = ChatOpenAICompatible(
+        model_version="demo",
+        base_url="http://localhost:1/v1",
+        api_key="test",
+        max_retries=2,
+        retry_backoff_s=0,
+        **options,
+    )
+    model.task_dict = {"demo": {"test": [{}]}}
+    transport = mock.Mock(side_effect=respond)
+    with httpx.Client(transport=httpx.MockTransport(transport)) as http_client:
+        model.client = model.client.copy(http_client=http_client)
+        result = model.generate_until([_chat_request({})])[0]
+    if expected is None:
+        assert result.text.startswith("[LMMS_EVAL_REQUEST_FAILED")
+        assert transport.call_count == 2
+    else:
+        assert result.text == expected
+        assert transport.call_count == 1
 
 
 class TestOpenAICompatibleClientRetries(unittest.TestCase):

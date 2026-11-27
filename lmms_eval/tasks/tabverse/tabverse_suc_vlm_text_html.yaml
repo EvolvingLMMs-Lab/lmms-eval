@@ -1,0 +1,8 @@
+include: _suc_template_yaml
+task: tabverse_suc_vlm_text_html
+process_docs: !function utils.suc_text_only
+lmms_eval_specific_kwargs:
+  default:
+    family: suc
+    modality: vlm_text
+    source_format: html

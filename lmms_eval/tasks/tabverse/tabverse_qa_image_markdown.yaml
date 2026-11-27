@@ -1,0 +1,8 @@
+include: _qa_template_yaml
+task: tabverse_qa_image_markdown
+process_docs: !function utils.markdown_image
+lmms_eval_specific_kwargs:
+  default:
+    family: qa
+    modality: image
+    source_format: markdown

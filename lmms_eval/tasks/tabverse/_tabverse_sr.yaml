@@ -1,0 +1,12 @@
+group: tabverse_sr
+task:
+  - tabverse_sr_html_to_html
+  - tabverse_sr_html_to_latex
+  - tabverse_sr_html_to_markdown
+  - tabverse_sr_latex_to_html
+  - tabverse_sr_latex_to_latex
+  - tabverse_sr_latex_to_markdown
+  - tabverse_sr_markdown_to_html
+  - tabverse_sr_markdown_to_latex
+  - tabverse_sr_markdown_to_markdown
+postprocess_results: lmms_eval.tasks.tabverse.utils.aggregate_structure

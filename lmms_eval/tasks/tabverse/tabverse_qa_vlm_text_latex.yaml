@@ -1,0 +1,8 @@
+include: _qa_template_yaml
+task: tabverse_qa_vlm_text_latex
+process_docs: !function utils.text_only
+lmms_eval_specific_kwargs:
+  default:
+    family: qa
+    modality: vlm_text
+    source_format: latex
