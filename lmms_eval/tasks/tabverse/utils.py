@@ -1,5 +1,6 @@
 """lmms-eval task boundaries for the three TABVERSE experiments."""
 
+import importlib.util
 from functools import partial
 
 from datasets import concatenate_datasets
@@ -23,8 +24,17 @@ SUC_TASKS = (
 )
 
 
-def prepare_split(dataset, *, image_format=None, expand_suc=False):
+def _require_structure_dependencies():
+    """Fail at task load, not after generation, when the SR scorer's optional packages are missing."""
+    missing = [package for module, package in (("bs4", "beautifulsoup4"), ("markdown", "Markdown")) if importlib.util.find_spec(module) is None]
+    if missing:
+        raise ImportError(f"TABVERSE structure reconstruction scoring requires {', '.join(missing)}; install them with `uv sync --extra tabverse`.")
+
+
+def prepare_split(dataset, *, image_format=None, expand_suc=False, structure=False):
     """Project unused image columns before decoding and share buffers between SUC blocks."""
+    if structure:
+        _require_structure_dependencies()
     dataset = dataset.remove_columns([f"{fmt}_image" for fmt in FORMATS if fmt != image_format])
     if image_format is not None:
         dataset = dataset.rename_column(f"{image_format}_image", "image")
@@ -37,6 +47,9 @@ text_only = prepare_split
 html_image = partial(prepare_split, image_format="html")
 markdown_image = partial(prepare_split, image_format="markdown")
 latex_image = partial(prepare_split, image_format="latex")
+sr_html_image = partial(prepare_split, image_format="html", structure=True)
+sr_markdown_image = partial(prepare_split, image_format="markdown", structure=True)
+sr_latex_image = partial(prepare_split, image_format="latex", structure=True)
 suc_text_only = partial(prepare_split, expand_suc=True)
 suc_html_image = partial(prepare_split, image_format="html", expand_suc=True)
 suc_markdown_image = partial(prepare_split, image_format="markdown", expand_suc=True)

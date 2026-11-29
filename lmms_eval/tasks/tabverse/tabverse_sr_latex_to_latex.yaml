@@ -1,6 +1,6 @@
 include: _sr_template_yaml
 task: tabverse_sr_latex_to_latex
-process_docs: !function utils.latex_image
+process_docs: !function utils.sr_latex_image
 doc_to_target: latex_code
 process_results: !function utils.sr_latex_results
 lmms_eval_specific_kwargs:

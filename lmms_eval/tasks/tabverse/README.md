@@ -22,6 +22,8 @@ uv run --extra tabverse python -m lmms_eval --model openai \
 
 Use `preserve_blank_content=true` on the OpenAI chat backend to score a completed empty generation. QA and SUC include that answer. SR skips it. A transport error interrupts the run.
 
+Each SUC leaf stacks its ten subtasks as consecutive blocks of 629 tables in the order of `SUC_TASKS`, so `--limit N` alone samples only `table_partition`. For a quick check that covers every subtask, run one pass per block with `--offset $((k * 629)) --limit N` for `k` from 0 to 9.
+
 The first request for each mode downloads its small, revision-pinned upstream prompt resource using the datasets download cache. Offline runs may reuse these cached resources or set `TABVERSE_PROMPT_DIR` to the root of a separately obtained [authors' checkout at a462d8bc](https://github.com/mbzuai-nlp/TABVERSE/tree/a462d8bc530baccc5e2cc8512f3530bd640c0cd8). The task verifies the SHA-256 of each required file, reads its template strings as data and supplies the release's query or lookup fields. The executable templates have mode-specific system messages and wording beyond the examples in Appendix C.
 
 ## Scoring

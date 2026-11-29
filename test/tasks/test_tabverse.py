@@ -82,6 +82,14 @@ def test_leaf_projects_only_requested_image_or_markup(monkeypatch):
             assert row[config["doc_to_target"]] == row[f"{options['target_format']}_code"]
 
 
+def test_structure_leaves_fail_at_load_without_scoring_dependencies(monkeypatch):
+    real_find_spec = utils.importlib.util.find_spec
+    monkeypatch.setattr(utils.importlib.util, "find_spec", lambda name, *args: None if name == "markdown" else real_find_spec(name, *args))
+    with pytest.raises(ImportError, match="Markdown"):
+        utils.sr_html_image(source_table())
+    assert len(utils.html_image(source_table())) == 2
+
+
 def test_missing_request_and_undefined_metric_denominators():
     doc = source_table()[0]
     assert utils.qa_target(doc) == "a, b"
