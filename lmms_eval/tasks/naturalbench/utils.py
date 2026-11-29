@@ -178,7 +178,7 @@ def naturalbench_process_results(doc, results):
         "naturalbench_G_ACC": {"id": doc["Index"], "score": gt_ans},
         "naturalbench_Q_ACC": {"id": doc["Index"], "score": gt_ans},
         "naturalbench_I_ACC": {"id": doc["Index"], "score": gt_ans},
-        "naturalbench_Acc": {"id": doc["Index"], "score": gt_ans},
+        "naturalbench_ACC": {"id": doc["Index"], "score": gt_ans},
     }
 
 
