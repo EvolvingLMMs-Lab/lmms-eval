@@ -1,0 +1,8 @@
+include: _suc_template_yaml
+task: tabverse_suc_llm_text_markdown
+process_docs: !function utils.suc_text_only
+lmms_eval_specific_kwargs:
+  default:
+    family: suc
+    modality: llm_text
+    source_format: markdown

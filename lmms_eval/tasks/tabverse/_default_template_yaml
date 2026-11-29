@@ -1,0 +1,17 @@
+dataset_path: MBZUAI/TABVERSE
+dataset_kwargs:
+  revision: 2bc300e32ad9df3a5f8bf05f4452f4d339629286
+test_split: test
+output_type: generate_until
+reasoning_tags: false
+doc_to_visual: !function utils.doc_to_visual
+doc_to_text: !function utils.doc_to_text
+doc_to_messages: !function utils.doc_to_messages
+generation_kwargs:
+  max_new_tokens: 256
+  temperature: 0
+  top_p: 1.0
+  do_sample: false
+  until: []
+metadata:
+  version: 1.0

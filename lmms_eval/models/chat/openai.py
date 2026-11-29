@@ -81,6 +81,7 @@ class OpenAICompatible(OpenAICompatibleSimple):
         image_detail: str | None = None,
         token_limit_field: str = "max_tokens",
         strict_generation: bool = False,
+        preserve_blank_content: bool = False,
         **kwargs,
     ):
         if image_detail not in (None, "auto", "low", "high"):
@@ -108,8 +109,21 @@ class OpenAICompatible(OpenAICompatibleSimple):
         self.audio_format = audio_format
         self.audio_encoding = audio_encoding
         self.return_response_json = str(return_response_json).lower() == "true"
+        self.preserve_blank_content = str(preserve_blank_content).lower() == "true"
         self.image_detail = image_detail
         self.token_limit_field = token_limit_field
+
+    def _response_text(self, response) -> str:
+        if self.preserve_blank_content and response.choices:
+            choice = response.choices[0]
+            message = choice.message
+            finished = choice.finish_reason in ("stop", "length")
+            if finished and message is not None and "content" in message.model_fields_set:
+                # Omitted content, refusals and tool calls do not represent a completed empty text answer.
+                blank = message.content is None or isinstance(message.content, str) and not message.content.strip()
+                if blank and not (message.refusal or message.tool_calls or message.function_call):
+                    return ""
+        return require_chat_message_text(response)
 
     def _video_media_io_kwargs(self, messages: list) -> dict:
         """Server-side sampling options for the videos in one request.
@@ -190,9 +204,7 @@ class OpenAICompatible(OpenAICompatibleSimple):
                     request_options = {"timeout": self.timeout} if getattr(self, "strict_generation", False) else {}
                     response = self.client.chat.completions.create(**payload, **request_options)
                     elapsed = time.time() - started_at
-                    response_text = require_chat_message_text(response)
-                    if self.return_response_json:
-                        response_text = response_text or ""
+                    response_text = self._response_text(response)
                     input_tokens = 0
                     output_tokens = 0
                     reasoning_tokens = 0

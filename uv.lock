@@ -3336,7 +3336,7 @@ dependencies = [
     { name = "fuzzysearch", marker = "python_full_version >= '3.12'" },
     { name = "huggingface-hub", marker = "python_full_version >= '3.12'" },
     { name = "lxml", marker = "python_full_version >= '3.12'" },
-    { name = "markdown", marker = "python_full_version >= '3.12'" },
+    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "markdown2", marker = "python_full_version >= '3.12'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pandas", version = "3.0.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -3596,6 +3596,11 @@ server = [
 swanlab = [
     { name = "swanlab" },
 ]
+tabverse = [
+    { name = "beautifulsoup4" },
+    { name = "markdown", version = "3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
 tui = [
     { name = "fastapi" },
     { name = "uvicorn" },
@@ -3624,6 +3629,7 @@ requires-dist = [
     { name = "av", specifier = ">=17.1.0,<18.0.0" },
     { name = "beautifulsoup4", marker = "extra == 'mmsearch'" },
     { name = "beautifulsoup4", marker = "extra == 'olmocr-bench'" },
+    { name = "beautifulsoup4", marker = "extra == 'tabverse'" },
     { name = "capture-metric", marker = "extra == 'metrics'" },
     { name = "chess", specifier = ">=1.11.2,<2" },
     { name = "datasets", specifier = ">=2.19.0" },
@@ -3669,6 +3675,7 @@ requires-dist = [
     { name = "loguru" },
     { name = "lxml", marker = "extra == 'cc-ocr-v2'", specifier = ">=4.9.0" },
     { name = "lxml", marker = "extra == 'olmocr-bench'" },
+    { name = "markdown", marker = "extra == 'tabverse'" },
     { name = "math-verify", specifier = ">=0.9.0,<0.10.0" },
     { name = "matplotlib", marker = "extra == 'mmsearch'" },
     { name = "mcp", extras = ["cli"], marker = "extra == 'mcp'", specifier = ">=1.20.0" },
@@ -3739,7 +3746,7 @@ requires-dist = [
     { name = "zss" },
     { name = "zstandard" },
 ]
-provides-extras = ["core", "server", "mcp", "audio", "metrics", "gemini", "litellm", "swanlab", "reka", "qwen", "mmsearch", "prismmbench", "extractbench", "cc-ocr-v2", "parsebench2", "olmocr-bench", "tui", "video", "video-legacy", "all"]
+provides-extras = ["core", "server", "mcp", "audio", "metrics", "gemini", "litellm", "swanlab", "reka", "qwen", "mmsearch", "prismmbench", "extractbench", "cc-ocr-v2", "parsebench2", "tabverse", "olmocr-bench", "tui", "video", "video-legacy", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3973,8 +3980,39 @@ wheels = [
 
 [[package]]
 name = "markdown"
+version = "3.10"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.11' and sys_platform == 'linux'",
+    "python_full_version < '3.11' and sys_platform != 'linux'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7d/ab/7dd27d9d863b3376fcf23a5a13cb5d024aed1db46f963f1b5735ae43b3be/markdown-3.10.tar.gz", hash = "sha256:37062d4f2aa4b2b6b32aefb80faa300f82cc790cb949a35b8caede34f2b68c0e", size = 364931, upload-time = "2025-11-03T19:51:15.007Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/81/54e3ce63502cd085a0c556652a4e1b919c45a446bd1e5300e10c44c8c521/markdown-3.10-py3-none-any.whl", hash = "sha256:b5b99d6951e2e4948d939255596523444c0e677c669700b1d17aa4a8a464cb7c", size = 107678, upload-time = "2025-11-03T19:51:13.887Z" },
+]
+
+[[package]]
+name = "markdown"
 version = "3.11.3"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and sys_platform == 'linux'",
+    "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+]
 sdist = { url = "https://files.pythonhosted.org/packages/ca/eb/dc0fd6eff604bfb870b7fb68b90985a32caaf3c76f67736bbf7f438acd59/markdown-3.11.3.tar.gz", hash = "sha256:81eb91631dc97ad1efbc76019ef0f80fe90ca49ddf81546752d79989c3bfff3e", size = 498810, upload-time = "2026-11-05T20:30:52.926Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/6f/1fa8970e960e5c832874399e6efa564870ade8206d57fef5d5e296b834f5/markdown-3.11.3-py3-none-any.whl", hash = "sha256:e1a31a112232504d753e5c01bb8c2de90d3f0ba986b063e10770cf7695b09e73", size = 116758, upload-time = "2026-11-05T20:30:51.775Z" },
@@ -5843,7 +5881,7 @@ dependencies = [
     { name = "fuzzysearch", marker = "python_full_version >= '3.12'" },
     { name = "huggingface-hub", marker = "python_full_version >= '3.12'" },
     { name = "lxml", marker = "python_full_version >= '3.12'" },
-    { name = "markdown", marker = "python_full_version >= '3.12'" },
+    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "markdown-it-py", marker = "python_full_version >= '3.12'" },
     { name = "markdown2", marker = "python_full_version >= '3.12'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -5892,7 +5930,7 @@ dependencies = [
     { name = "fuzzysearch", marker = "python_full_version >= '3.12'" },
     { name = "huggingface-hub", marker = "python_full_version >= '3.12'" },
     { name = "lxml", marker = "python_full_version >= '3.12'" },
-    { name = "markdown", marker = "python_full_version >= '3.12'" },
+    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "markdown-it-py", marker = "python_full_version >= '3.12'" },
     { name = "markdown2", marker = "python_full_version >= '3.12'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },

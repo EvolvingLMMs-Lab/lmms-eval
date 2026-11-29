@@ -1,0 +1,5 @@
+group: tabverse
+task:
+  - tabverse_qa
+  - tabverse_suc
+  - tabverse_sr

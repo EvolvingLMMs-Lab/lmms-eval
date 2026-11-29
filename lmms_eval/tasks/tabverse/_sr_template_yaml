@@ -1,0 +1,75 @@
+include: _default_template_yaml
+dataset_name: suc
+generation_kwargs:
+  max_new_tokens: 5000
+  temperature: 0
+  top_p: 1.0
+  do_sample: false
+  until: []
+metric_list:
+  - {metric: grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: grits_con_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: wikitq_grits_con_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: sqa_grits_con_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: hybridqa_grits_con_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: tabfact_grits_con_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_top, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_con, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_precision_top, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_recall_top, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_precision_con, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_recall_con, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_usable_rate, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_top_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_con_valid_only, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_top_zero_pen, aggregation: mean, higher_is_better: true}
+  - {metric: feverous_grits_con_zero_pen, aggregation: mean, higher_is_better: true}

@@ -1,0 +1,8 @@
+include: _suc_template_yaml
+task: tabverse_suc_image_html
+process_docs: !function utils.suc_html_image
+lmms_eval_specific_kwargs:
+  default:
+    family: suc
+    modality: image
+    source_format: html

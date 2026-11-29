@@ -166,6 +166,10 @@ parsebench2 = [
     "parse-bench[llamaparse]==2.0.1; python_version >= '3.12'",
     "pypdfium2==4.30.0; python_version >= '3.12'",
 ]
+tabverse = [
+    "beautifulsoup4",
+    "Markdown",
+]
 olmocr_bench = [
     "beautifulsoup4",
     "lxml",
