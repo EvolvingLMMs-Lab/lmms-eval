@@ -65,7 +65,8 @@ class LlavaHf(LlavaHfSimple):
 
             if len(videos) == 0:
                 videos = None
-            inputs = self._image_processor(images=visuals, videos=videos, text=text, return_tensors="pt").to(self._device, self.model.dtype)
+            # Text-only requests have no images; an empty list makes the processor raise IndexError.
+            inputs = self._image_processor(images=visuals or None, videos=videos, text=text, return_tensors="pt").to(self._device, self.model.dtype)
 
             # we assume all gen kwargs in the batch are the same
             # this is safe to assume because the `grouper` object ensures it.
