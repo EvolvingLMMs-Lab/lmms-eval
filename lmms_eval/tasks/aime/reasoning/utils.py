@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import Dict, List, Optional
 
 import datasets
@@ -68,9 +69,15 @@ def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
 
     question = doc_to_text(doc)
     extra_info = {"question": question}
+    normalized_answers = []
     for i, a in enumerate(results, start=1):
         score_dict = compute_score(data_source="aime", solution_str=a.strip(), ground_truth=gt, extra_info=extra_info)
         acc_score = score_dict["acc_score"]
+        answer = normalize_answer(score_dict["predict_str"])
+        if answer.isdigit() and gt.isdigit():
+            # AIME answers are integers 000-999: "025" is the same answer as "25".
+            acc_score = 1.0 if answer == gt else 0
+        normalized_answers.append(answer)
 
         metrics["extracted_answers"].append(score_dict["predict_str"])
         if i == 1:
@@ -82,9 +89,21 @@ def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
             if i in n_res_list:
                 metrics[f"cov@{i}"] = int(1 in metrics["exact_matches"])
                 metrics[f"avg@{i}"] = sum(metrics["exact_matches"]) / i
-                metrics[f"maj@{i}"] = int((sum(metrics["exact_matches"]) / i) > 0.5)
+                # Majority vote: the most common answer among the first i samples, as in ../utils.py.
+                metrics[f"maj@{i}"] = int(Counter(normalized_answers).most_common(1)[0][0] == gt)
 
     return metrics
+
+
+def normalize_answer(answer: str) -> str:
+    """Unwrap \\boxed{...} and drop leading zeros from an integer answer."""
+    answer = (answer or "").strip()
+    boxed = last_boxed_only_string(answer)
+    if boxed is not None:
+        answer = remove_boxed(boxed).strip()
+    if answer.isdigit():
+        answer = str(int(answer))
+    return answer
 
 
 def last_boxed_only_string(string: str) -> Optional[str]:
