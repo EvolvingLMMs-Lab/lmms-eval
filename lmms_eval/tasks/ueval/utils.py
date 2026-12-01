@@ -111,7 +111,7 @@ def parse_gemini_response(response_text: str) -> Dict[str, Any]:
             raise ValueError(f"Failed to parse JSON. Original error: {e}\nJSON (first 500 chars): {json_str[:500]}")
 
 
-def send_to_gemini(prompt: str, image_paths: Optional[Sequence[str]], retries: int = 5) -> Optional[Dict[str, Any]]:
+def send_to_gemini(prompt: str, image_paths: Optional[Sequence[str]], retries: int = 8) -> Optional[Dict[str, Any]]:
     """
     Send prompt and images to Gemini API for evaluation
 
@@ -145,7 +145,7 @@ def send_to_gemini(prompt: str, image_paths: Optional[Sequence[str]], retries: i
         except Exception as e:
             eval_logger.error(f"Gemini API error (attempt {attempt + 1}): {e}")
             if attempt < retries - 1:
-                time.sleep(2**attempt)
+                time.sleep(min(2 ** (attempt + 1), 60))
             else:
                 eval_logger.error(f"All {retries} attempts failed: {e}")
                 return ""
@@ -210,19 +210,7 @@ def get_eval(doc, model_text, model_images):
         prompt = template.replace("<<question>>", question).replace("<<text_answer>>", model_text or "").replace("<<rubric_item>>", rubric.get("criterion", ""))
 
         parsed = send_to_gemini(prompt, image_paths=None)
-        print(parsed)
-        if parsed:
-            criteria_met = normalize_criteria_value(parsed.get("criteria_met"))
-            all_results.append(
-                {
-                    "criterion": rubric.get("criterion", ""),
-                    "criteria_met": criteria_met,
-                    "explanation": parsed.get("explanation", ""),
-                    "rubric_tags": rubric.get("tags", []),
-                    "type": "text",
-                    "raw_response": str(parsed),
-                }
-            )
+        all_results.append(judged_rubric(rubric, parsed, "text"))
 
     # Evaluate image rubrics
     for rubric in ueval_rubrics(doc, "image_rubrics"):
@@ -235,21 +223,27 @@ def get_eval(doc, model_text, model_images):
             prompt = template.replace("<<question>>", question).replace("<<text_answer>>", model_text or "").replace("<<rubric_item>>", rubric.get("criterion", ""))
 
         parsed = send_to_gemini(prompt, image_paths=model_images)
-        print(parsed)
-        if parsed:
-            criteria_met = normalize_criteria_value(parsed.get("criteria_met"))
-            all_results.append(
-                {
-                    "criterion": rubric.get("criterion", ""),
-                    "criteria_met": criteria_met,
-                    "explanation": parsed.get("explanation", ""),
-                    "rubric_tags": rubric.get("tags", []),
-                    "type": "image",
-                    "raw_response": str(parsed),
-                }
-            )
+        all_results.append(judged_rubric(rubric, parsed, "image"))
 
     return all_results
+
+
+def judged_rubric(rubric, parsed, rubric_type) -> Dict[str, Any]:
+    """One rubric's judgment. A rubric the judge could not score stays in the
+    denominator as not met, with judge_error set, instead of being dropped:
+    dropping it would score the item on the remaining rubrics only. The
+    official scorer retries until every rubric is judged."""
+    if not parsed:
+        eval_logger.error(f"Judge gave no usable verdict; counting {rubric_type} rubric as not met: {rubric.get('criterion', '')[:120]}")
+    return {
+        "criterion": rubric.get("criterion", ""),
+        "criteria_met": normalize_criteria_value(parsed.get("criteria_met")) if parsed else False,
+        "explanation": parsed.get("explanation", "") if parsed else "",
+        "rubric_tags": rubric.get("tags", []),
+        "type": rubric_type,
+        "raw_response": str(parsed),
+        "judge_error": not parsed,
+    }
 
 
 def ueval_process_results(doc, results):
@@ -263,12 +257,15 @@ def ueval_process_results(doc, results):
     Returns:
         Dict with metrics: text_score, image_score, overall_score, domain
     """
-    pred = results[0]
+    raw = results[0]
     try:
-        pred = json.loads(pred)
-    except json.JSONDecodeError:
-        eval_logger.warning(f"Failed to parse prediction JSON: {pred}")
-        pred = {"text": "", "images": []}
+        pred = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        pred = None
+    if not isinstance(pred, dict):
+        # Models without image output return plain text: judge it as the text answer.
+        eval_logger.warning(f"Prediction is not a JSON object with text/images; judging it as text only: {str(raw)[:200]}")
+        pred = {"text": raw if isinstance(raw, str) else "", "images": []}
 
     model_text = pred.get("text", "")
     model_images = pred.get("images", [])
@@ -292,12 +289,14 @@ def ueval_process_results(doc, results):
 
     domain = ueval_task(doc)
 
-    eval_logger.info(f"[{domain}] Sample {doc.get('id', 'N/A')}: Text={text_met}/{text_total}, Image={image_met}/{image_total}, Overall={overall_score:.4f}")
+    judge_errors = sum(1 for r in eval_results if r.get("judge_error"))
+
+    eval_logger.info(f"[{domain}] Sample {doc.get('id', 'N/A')}: Text={text_met}/{text_total}, Image={image_met}/{image_total}, Overall={overall_score:.4f}, judge errors={judge_errors}")
 
     return {
-        "text_score": {"score": text_score, "domain": domain, "id": doc.get("id", "N/A")},
-        "image_score": {"score": image_score, "domain": domain, "id": doc.get("id", "N/A")},
-        "overall_score": {"score": overall_score, "domain": domain, "id": doc.get("id", "N/A")},
+        "text_score": {"score": text_score, "domain": domain, "id": doc.get("id", "N/A"), "judge_errors": judge_errors},
+        "image_score": {"score": image_score, "domain": domain, "id": doc.get("id", "N/A"), "judge_errors": judge_errors},
+        "overall_score": {"score": overall_score, "domain": domain, "id": doc.get("id", "N/A"), "judge_errors": judge_errors},
     }
 
 
