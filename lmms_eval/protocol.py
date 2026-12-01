@@ -25,11 +25,17 @@ class ChatImageContent(BaseModel):
     url: Any
 
 
+class VideoSubtitles(BaseModel):
+    prefix: str
+    cues: List[Tuple[float, float, str]]
+
+
 class ChatVideoContent(BaseModel):
     type: Literal["video"] = "video"
     url: Any
     start_time: Optional[float] = None
     end_time: Optional[float] = None
+    subtitles: Optional[VideoSubtitles] = None
 
 
 class ChatAudioContent(BaseModel):
@@ -88,6 +94,8 @@ class ChatMessages(BaseModel):
                         video_item["video_start"] = content.start_time
                     if content.end_time is not None:
                         video_item["video_end"] = content.end_time
+                    if content.subtitles is not None:
+                        video_item["subtitles"] = content.subtitles.model_dump()
                     hf_message["content"].append(video_item)
                 elif content.type == "audio":
                     hf_message["content"].append({"type": "audio", "audio": content.url})

@@ -93,8 +93,7 @@ def parse_subtitle_time(time_str):
     return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
 
 
-def load_subtitles(subtitle_path):
-    subtitles = {}
+def _iter_subtitles(subtitle_path):
     with open(subtitle_path, "r", encoding="utf-8") as file:
         content = file.read().split("\n\n")
         for section in content:
@@ -105,8 +104,11 @@ def load_subtitles(subtitle_path):
                     start_time = parse_subtitle_time(time_range[0])
                     end_time = parse_subtitle_time(time_range[1])
                     text = " ".join(line for line in lines[2:])
-                    subtitles[(start_time, end_time)] = text
-    return subtitles
+                    yield (start_time, end_time), text
+
+
+def load_subtitles(subtitle_path):
+    return dict(_iter_subtitles(subtitle_path))
 
 
 def convert_time_to_frame(time_in_seconds, fps):
@@ -148,6 +150,27 @@ def videomme_doc_to_visual(doc):
     else:
         sys.exit(f"video path:{video_path} does not exist, please check")
     return [video_path]
+
+
+def _subtitle_track(doc):
+    path = Path(base_cache_dir) / cache_name / "subtitle" / (doc["videoID"] + ".srt")
+    prefix = "This video's subtitles are listed below: \n"
+    if not path.exists():
+        return {"prefix": prefix + "No subtitles available", "cues": []}
+    cues = []
+    for (start, end), raw in _iter_subtitles(path):
+        # Match the v1 task's rendering of the official SRT markup.
+        match = re.search(r'<font color="white" size=".72c">(.*?)</font>', raw)
+        if match:
+            cues.append((start, end, match[1]))
+    return {"prefix": prefix, "cues": cues}
+
+
+def videomme_doc_to_visual_subtitle(doc, lmms_eval_specific_kwargs=None):
+    paths = videomme_doc_to_visual(doc)
+    if (lmms_eval_specific_kwargs or {}).get("subtitle_mode") == "sampled":
+        return [{"type": "video", "url": paths[0], "subtitles": _subtitle_track(doc)}]
+    return paths
 
 
 def videomme_doc_to_text(doc, lmms_eval_specific_kwargs=None):
@@ -192,6 +215,17 @@ def videomme_doc_to_text_qwen3vl(doc, lmms_eval_specific_kwargs=None):
 
 
 def videomme_doc_to_text_subtitle(doc, lmms_eval_specific_kwargs=None):
+    mode = (lmms_eval_specific_kwargs or {}).get("subtitle_mode")
+    if mode not in (None, "sampled", "full"):
+        raise ValueError(f"Unknown Video-MME subtitle mode {mode!r}; expected 'sampled' or 'full'")
+    if mode in ("sampled", "full"):
+        prompt = videomme_doc_to_text_qwen3vl(doc, lmms_eval_specific_kwargs)
+        if mode == "sampled":
+            # The adapter inserts the subtitle block once the decoder selects frames.
+            return prompt
+        track = _subtitle_track(doc)
+        return track["prefix"] + "\n".join(text for _, _, text in track["cues"]) + "\n" + prompt
+
     cache_dir = os.path.join(base_cache_dir, cache_name)
     video_path = doc["videoID"] + ".mp4"
     video_path = os.path.join(cache_dir, "data", video_path)

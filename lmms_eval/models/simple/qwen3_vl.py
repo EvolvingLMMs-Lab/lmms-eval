@@ -16,6 +16,7 @@ from lmms_eval.api.reasoning import strip_reasoning_tags
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.load_video import _probe_video_metadata
+from lmms_eval.models.model_utils.video_subtitles import insert_sampled_subtitles
 
 _THINKING_TAG_PAIRS = [["<think>", "</think>"], ["<thinking>", "</thinking>"]]
 
@@ -403,7 +404,7 @@ class Qwen3_VL(lmms):
         Returns (inputs, contexts, gen_kwargs, until) with inputs still on CPU.
         """
         contexts, all_gen_kwargs, doc_to_visual, doc_id, task, split = zip(*chunk)
-        visual_list = [doc_to_visual[0](self.task_dict[t][s][i]) for t, s, i in zip(task, split, doc_id)]
+        visual_list = [to_visual(self.task_dict[t][s][i]) for to_visual, t, s, i in zip(doc_to_visual, task, split, doc_id)]
         gen_kwargs = all_gen_kwargs[0]
 
         until = gen_kwargs.get("until", [self.tokenizer.decode(self.eot_token_id)])
@@ -436,6 +437,10 @@ class Qwen3_VL(lmms):
             processed_visuals = []
             if visual_list[i] is not None:
                 for visual in visual_list[i]:
+                    subtitle_kwargs = {}
+                    if isinstance(visual, dict) and visual.get("type") == "video" and "subtitles" in visual:
+                        subtitle_kwargs = {"subtitles": visual["subtitles"]}
+                        visual = visual["url"]
                     if _is_video_path(visual):
                         # Cap nframes to actual video frame count to avoid ValueError
                         # when video has fewer frames than max_num_frames
@@ -447,6 +452,7 @@ class Qwen3_VL(lmms):
                             {
                                 "type": "video",
                                 "video": visual,
+                                **subtitle_kwargs,
                                 **per_video_kwargs,
                             }
                         )
@@ -491,7 +497,6 @@ class Qwen3_VL(lmms):
 
             batched_messages.append(message)
 
-        texts = self._apply_chat_template(batched_messages)
         image_inputs, video_inputs, processed_video_kwargs = process_vision_info(
             batched_messages,
             return_video_kwargs=True,
@@ -501,6 +506,9 @@ class Qwen3_VL(lmms):
         video_metadata_list = None
         if video_inputs is not None:
             video_inputs, video_metadata_list = map(list, zip(*video_inputs))
+
+        insert_sampled_subtitles(batched_messages, video_metadata_list)
+        texts = self._apply_chat_template(batched_messages)
 
         if self.batch_size > 1:
             inputs = self.processor(

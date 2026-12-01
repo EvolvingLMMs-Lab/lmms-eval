@@ -9,6 +9,7 @@ from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
+from lmms_eval.models.model_utils.video_subtitles import insert_sampled_subtitles
 from lmms_eval.models.simple.qwen3_vl import Qwen3_VL as Qwen3_VLSimple
 from lmms_eval.protocol import ChatMessages
 
@@ -62,8 +63,6 @@ class Qwen3_VL(Qwen3_VLSimple):
             image_kwargs = {"min_pixels": self.min_pixels, "max_pixels": self.max_pixels} if getattr(self, "apply_image_pixel_limits", False) else {}
             batched_messages = [chat_message.to_hf_messages(video_kwargs=video_kwargs, image_kwargs=image_kwargs) for chat_message in chat_messages]
 
-            texts = self._apply_chat_template(batched_messages)
-
             image_inputs, video_inputs, video_kwargs_qwen = process_vision_info(
                 batched_messages,
                 return_video_kwargs=True,
@@ -76,6 +75,9 @@ class Qwen3_VL(Qwen3_VLSimple):
             if video_inputs is not None:
                 video_inputs, video_metadatas = zip(*video_inputs)
                 video_inputs, video_metadatas = list(video_inputs), list(video_metadatas)
+
+            insert_sampled_subtitles(batched_messages, video_metadatas)
+            texts = self._apply_chat_template(batched_messages)
 
             if self.batch_size > 1:
                 inputs = self.processor(
