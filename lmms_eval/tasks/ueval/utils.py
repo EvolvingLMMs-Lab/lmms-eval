@@ -166,6 +166,27 @@ def normalize_criteria_value(value: Any) -> Any:
     return value
 
 
+# Image rubrics for these tasks are judged without the text answer, as in the
+# official ueval_eval.py (get_question_type_from_task); all other tasks are "open".
+CLOSED_TASKS = {"space", "textbook", "diagram", "paper"}
+
+
+def ueval_task(doc) -> str:
+    """Task category: `task` in zlab-princeton/UEval, `task_type` in older copies."""
+    return doc.get("task") or doc.get("task_type") or "unknown"
+
+
+def ueval_question_type(doc) -> str:
+    if doc.get("question_type"):
+        return doc["question_type"]
+    return "closed" if ueval_task(doc).lower().strip() in CLOSED_TASKS else "open"
+
+
+def ueval_rubrics(doc, key) -> List[Dict[str, Any]]:
+    """Rubrics are plain strings in zlab-princeton/UEval and dicts in older copies."""
+    return [{"criterion": rubric, "tags": []} if isinstance(rubric, str) else rubric for rubric in doc.get(key) or []]
+
+
 def get_eval(doc, model_text, model_images):
     """
     Evaluate model output against rubrics using Gemini judge
@@ -179,12 +200,12 @@ def get_eval(doc, model_text, model_images):
         List of evaluation results for each rubric
     """
     question = doc["prompt"]
-    question_type = doc.get("question_type", "open")
+    question_type = ueval_question_type(doc)
 
     all_results: List[Dict[str, Any]] = []
 
     # Evaluate text rubrics
-    for rubric in doc.get("text_rubrics", []):
+    for rubric in ueval_rubrics(doc, "text_rubrics"):
         template = TEXT_TEMPLATE
         prompt = template.replace("<<question>>", question).replace("<<text_answer>>", model_text or "").replace("<<rubric_item>>", rubric.get("criterion", ""))
 
@@ -204,7 +225,7 @@ def get_eval(doc, model_text, model_images):
             )
 
     # Evaluate image rubrics
-    for rubric in doc.get("image_rubrics", []):
+    for rubric in ueval_rubrics(doc, "image_rubrics"):
         # Choose template based on question type
         if question_type == "closed":
             template = IMAGE_TEMPLATE_CLOSED
@@ -269,8 +290,7 @@ def ueval_process_results(doc, results):
 
     overall_score = (text_score + image_score) / 2
 
-    # Extract domain from task_type field
-    domain = doc.get("task_type", "unknown")
+    domain = ueval_task(doc)
 
     eval_logger.info(f"[{domain}] Sample {doc.get('id', 'N/A')}: Text={text_met}/{text_total}, Image={image_met}/{image_total}, Overall={overall_score:.4f}")
 

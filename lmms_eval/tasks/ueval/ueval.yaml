@@ -1,4 +1,4 @@
-dataset_path: primerL/UEval
+dataset_path: zlab-princeton/UEval
 task: "ueval"
 test_split: test
 output_type: generate_until
