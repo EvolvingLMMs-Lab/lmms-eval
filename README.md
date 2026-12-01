@@ -64,10 +64,11 @@ Install and run your first evaluation in under 5 minutes:
 
 ```bash
 git clone https://github.com/EvolvingLMMs-Lab/lmms-eval.git
-cd lmms-eval && uv pip install -e ".[all]"
+cd lmms-eval
+uv sync
 
 # Run a quick evaluation (Qwen2.5-VL on MME, 8 samples)
-python -m lmms_eval \
+uv run python -m lmms_eval \
   --model qwen2_5_vl \
   --model_args pretrained=Qwen/Qwen2.5-VL-3B-Instruct \
   --tasks mme \
@@ -81,25 +82,27 @@ If it prints metrics, your environment is ready. For the full guide, see [`docs/
 
 ### Using `uv` (Recommended for consistent environments)
 
-We use `uv` for package management to ensure all developers use exactly the same package versions. First, install uv:
+We use `uv` for package management with a shared lockfile. First, install uv:
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-For development with consistent environment:
+For development, create the project environment from the lockfile:
 ```bash
 git clone https://github.com/EvolvingLMMs-Lab/lmms-eval
 cd lmms-eval
-# Recommend
-uv pip install -e ".[all]"
-# If you want to use uv sync
-# uv sync  # This creates/updates your environment from uv.lock
+uv sync  # Creates/updates the project environment using uv.lock
 ```
 
 To run commands:
 ```bash
-uv run python -m lmms_eval --help  # Run any command with uv run
+uv run python -m lmms_eval --help  # Run any command in the project environment
 ```
+
+If you need the project's optional `all` dependency group, use
+`uv sync --extra all` and `uv run --extra all ...` when running commands.
+Use `--locked` with `uv sync` or `uv run` if you want the command to fail
+rather than update an out-of-date lockfile.
 
 To add new dependencies:
 ```bash
@@ -110,8 +113,7 @@ uv add <package>  # Updates both pyproject.toml and uv.lock
 
 For direct usage from Git:
 ```bash
-uv venv eval
-uv venv --python 3.12
+uv venv --python 3.12 eval
 source eval/bin/activate
 # You might need to add and include your own task yaml if using this installation
 uv pip install git+https://github.com/EvolvingLMMs-Lab/lmms-eval.git
