@@ -3,6 +3,8 @@ from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
+from loguru import logger as eval_logger
+
 
 @lru_cache(maxsize=8)
 def _presentation_timeline(path, mtime_ns, frame_count):
@@ -32,14 +34,28 @@ def _render_track(track, path, info):
         return track["prefix"] + "\n"
     if info is None:
         raise ValueError("Sampled subtitles require decoder frame metadata")
-    pts, time_base, origin = _presentation_timeline(path, Path(path).stat().st_mtime_ns, info["total_num_frames"])
-    times = sorted(float(pts[int(i)] * time_base - origin) for i in info["frames_indices"])
+    times = sorted(_frame_times(path, info))
     lines = []
     for start, end, text in track["cues"]:
         first = bisect_left(times, start)
         if first < len(times) and times[first] < end:
             lines.append(text)
+    eval_logger.debug(f"Sampled subtitles for {path}: {len(lines)} of {len(track['cues'])} cues at {len(times)} frames")
     return track["prefix"] + "\n".join(lines) + "\n"
+
+
+def _frame_times(path, info):
+    """Presentation times of the sampled frames, or index / fps when the timeline cannot be aligned."""
+    try:
+        pts, time_base, origin = _presentation_timeline(path, Path(path).stat().st_mtime_ns, info["total_num_frames"])
+    except ValueError as error:
+        fps = info.get("fps")
+        if not fps:
+            raise
+        # One unusual file should not abort the whole run; uniform timing matches the reader's own fps estimate.
+        eval_logger.warning(f"{error}; approximating sampled frame times as index / {float(fps):.3f} fps")
+        return [int(i) / float(fps) for i in info["frames_indices"]]
+    return [float(pts[int(i)] * time_base - origin) for i in info["frames_indices"]]
 
 
 def insert_sampled_subtitles(batched_messages, video_metadata):

@@ -212,3 +212,16 @@ def test_simple_request_cache_preserves_subtitle_mode(media: list[dict], tmp_pat
         cold = cached_prompt(mode, "cold")
         assert [line for line in cold.splitlines() if line.startswith("first-")] == cues
         assert cached_prompt(mode, "warm") == cold
+
+
+def test_unaligned_timeline_falls_back_to_reader_fps(tmp_path: Path) -> None:
+    from lmms_eval.models.model_utils import video_subtitles
+
+    path = tmp_path / "clip.mp4"
+    write_video(path, list(range(0, 1200, 100)))
+    track = {"prefix": "S:\n", "cues": [(0.0, 0.15, "a"), (0.35, 0.45, "b"), (0.9, 1.0, "c")]}
+    # The reader reports one frame more than PyAV decodes, so the presentation timeline cannot be aligned.
+    info = {"total_num_frames": 13, "frames_indices": [0, 4], "fps": 10.0}
+    assert video_subtitles._render_track(track, str(path), info) == "S:\na\nb\n"
+    with pytest.raises(ValueError, match="Cannot align"):
+        video_subtitles._render_track(track, str(path), {**info, "fps": None})

@@ -35,7 +35,9 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "\nAnswer the question using a single word or phrase."
   qwen3_vl:
-    subtitle_mode: sampled  # Set to full to include every cue.
+    # sampled: the adapter appends the cues active at the decoded frames after video decoding,
+    # so the logged `input` of each sample does not contain them. Set to full to include every cue.
+    subtitle_mode: sampled
     format: "qwen3_vl"
     pre_prompt: "Question: "
     post_prompt: "Answer with the option letter only."
