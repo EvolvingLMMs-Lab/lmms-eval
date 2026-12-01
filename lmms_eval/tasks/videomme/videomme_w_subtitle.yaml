@@ -7,7 +7,7 @@ dataset_kwargs:
 task: videomme_w_subtitle
 test_split: test
 output_type: generate_until
-doc_to_visual: !function utils.videomme_doc_to_visual
+doc_to_visual: !function utils.videomme_doc_to_visual_subtitle
 doc_to_text: !function utils.videomme_doc_to_text_subtitle
 doc_to_target: "answer"
 generation_kwargs:
@@ -35,7 +35,9 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "\nAnswer the question using a single word or phrase."
   qwen3_vl:
-    frame_num: 768
+    # sampled: the adapter appends the cues active at the decoded frames after video decoding,
+    # so the logged `input` of each sample does not contain them. Set to full to include every cue.
+    subtitle_mode: sampled
     format: "qwen3_vl"
     pre_prompt: "Question: "
     post_prompt: "Answer with the option letter only."
@@ -52,4 +54,4 @@ lmms_eval_specific_kwargs:
   #   pre_prompt: "[UNUSED_TOKEN_146]user\n"
   #   post_prompt: " Answer this question with A, B, C, or D.[UNUSED_TOKEN_145]\n[UNUSED_TOKEN_146]assistant\n"
 metadata:
-  - version: 0.0
+  version: 0.1

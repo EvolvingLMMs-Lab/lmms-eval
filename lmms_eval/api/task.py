@@ -467,6 +467,10 @@ class Task(abc.ABC):
         cache_key += f"-system_prompt_hash{utils.hash_string(system_instruction)}" if system_instruction is not None else ""
         cache_key += f"-tokenizer{tokenizer_name}"
         cache_key += f"-request_type{type(self).__module__}.{type(self).__qualname__}-{self.OUTPUT_TYPE}"
+        # The cached text can include model-specific evidence (e.g. full vs sampled subtitles).
+        prompt_kwargs = getattr(self, "lmms_eval_specific_kwargs", None)
+        if cache_requests and prompt_kwargs:
+            cache_key += f"-prompt{utils.hash_string(json.dumps(prompt_kwargs, sort_keys=True, default=str))}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None
@@ -1782,6 +1786,8 @@ class ConfigurableMessagesTask(ConfigurableTask):
                     content["start_time"] = float(start)
                 if end is not None:
                     content["end_time"] = float(end)
+                if "subtitles" in visual:
+                    content["subtitles"] = visual["subtitles"]
             return content
         if isinstance(visual, str):
             ext = os.path.splitext(visual)[1].lower()
