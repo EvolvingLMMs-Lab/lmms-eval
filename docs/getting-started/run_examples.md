@@ -316,6 +316,8 @@ With `pass_video_url=True`, the `openai` model sends videos as URLs (local paths
 
 Both require `pass_video_url=True`. `media_io_kwargs` holds one setting per modality, so `video_target_frames` supports one video per request. A request with several videos, a remote or `data:` URL, or a file whose duration cannot be read stops the run with an error that names the doc, rather than silently sending a different frame count. `video_fps` has no effect with `pass_video_url=True`.
 
+URL passthrough sends the whole video. If a task requests a time interval from a parent video (for example, EgoTempo), supply pre-trimmed clips or use `pass_video_url=False` with `max_frames_num` or `video_fps` to sample that interval locally.
+
 ```bash
 python3 -m lmms_eval \
     --model openai \

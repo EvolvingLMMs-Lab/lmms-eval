@@ -335,6 +335,31 @@ class TestOpenAICompatibleVideoFrameControls(unittest.TestCase):
     def test_default_payload_is_unchanged(self):
         self.assertEqual(self._media_io_kwargs(_video_request(self.video)), {"video": {"num_frames": 32}})
 
+    def test_url_passthrough_rejects_video_intervals_before_sending(self):
+        completions = _CaptureCompletions()
+        model = ChatOpenAICompatible.__new__(ChatOpenAICompatible)
+        _configure_openai_model(model, completions)
+        model.pass_video_url = True
+        for intervals in (
+            [{"start_time": 0.0, "end_time": 1.0}],
+            [{"start_time": 1.0, "end_time": 2.0}],
+            [{"start_time": 1.0}],
+            [{"end_time": 1.0}],
+            [{}, {"end_time": 0.0}],
+        ):
+            with self.subTest(intervals=intervals):
+                videos = [{"type": "video", "url": self.video, **bounds} for bounds in intervals]
+                messages = [{"role": "user", "content": videos}]
+                request = _request("", lambda _doc: messages, {}, 0, "demo", "test")
+                with self.assertRaisesRegex(ValueError, "pass_video_url=False"):
+                    model.generate_until([request])
+                self.assertEqual(completions.payloads, [])
+
+    def test_url_passthrough_accepts_zero_start_without_end(self):
+        messages = [{"role": "user", "content": [{"type": "video", "url": self.video, "start_time": 0.0}]}]
+        request = _request("", lambda _doc: messages, {}, 0, "demo", "test")
+        self.assertEqual(self._media_io_kwargs(request), {"video": {"num_frames": 32}})
+
     def test_default_target_and_max_payloads_on_one_clip(self):
         """CPU payload check: default stays num_frames only; target and max are opt-in."""
         request = _video_request(self.video)
