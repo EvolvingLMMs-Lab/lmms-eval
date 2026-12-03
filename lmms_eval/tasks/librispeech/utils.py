@@ -63,6 +63,22 @@ def librispeech_long_process_result(doc, result):
     return {"wer": data_dict}
 
 
+def librispeech_openslr_process_result(doc: dict[str, Any], result: list[str]) -> dict[str, dict[str, str]]:
+    """Build the WER payload for openslr/librispeech_asr docs.
+
+    openslr/librispeech_asr stores the transcript in `text` and has no
+    `gt`/`source`/`task` columns, unlike lmms-lab-audio/librispeech.
+    """
+    pred = result[0] if len(result) > 0 else ""
+
+    gt = doc["text"]
+    task = "asr_en"
+
+    data_dict = {"gt": gt, "pred": pred, "task": task}
+
+    return {"wer": data_dict}
+
+
 PUNCS = "!,.?;:"
 
 
