@@ -15,6 +15,11 @@ TASKS = [
     "touching circles",
 ]
 
+# The prompts ask for the answer in curly brackets: "{a}", "{5}".
+_BRACED_NUMBER = re.compile(r"\{\s*(\d+)\s*\}")
+_BRACED_LETTER = re.compile(r"\{\s*([a-z])\s*\}")
+_LONE_LETTER = re.compile(r"[^a-z\d]*([a-z])[^a-z\d]*")
+
 TASK_MAP = {
     "counting grid - blank grids": "counting grid",
     "counting grid - word grids": "counting grid",
@@ -57,12 +62,20 @@ def parse_response(response: str, task: str) -> str | None:
             return response
 
     if task in ["line plot intersections", "subway connections", "olympic counting - circles", "olympic counting - pentagons", "nested squares"]:
+        braced = _BRACED_NUMBER.findall(response)
+        if braced:
+            return braced[-1]
         match = re.search(r"\{?(\d+)\}?", response)
         if match:
             return match.group(1)
 
     if task == "circled letter":
-        match = re.search(r"\{?([a-z])\}?", response)
+        braced = _BRACED_LETTER.findall(response)
+        if braced:
+            return braced[-1]
+        # Without brackets, only a reply that is the letter alone; the first
+        # letter of a sentence ("The letter ...") is not an answer.
+        match = _LONE_LETTER.fullmatch(response)
         if match:
             return match.group(1)
 
