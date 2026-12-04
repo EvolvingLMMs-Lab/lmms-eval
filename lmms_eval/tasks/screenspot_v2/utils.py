@@ -1,9 +1,33 @@
 import logging
 import re
+from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
+
+from datasets import Image as DatasetImage
+from PIL import Image
 
 eval_logger = logging.getLogger("lmms-eval")
 _NUM_TOKEN = r"-?\d+(?:\.\d+)?%?"
+
+
+def screenspot_v2_process_docs(dataset):
+    """Keep the encoded screenshot size in the media-free scoring rows."""
+    missing = {"image_width", "image_height"} - set(dataset.column_names)
+    if not missing:
+        return dataset
+
+    screenshots = dataset.select_columns("image").cast_column("image", DatasetImage(decode=False))
+    sizes = []
+    for doc in screenshots:
+        image = doc["image"]
+        source = BytesIO(image["bytes"]) if image["bytes"] is not None else image["path"]
+        with Image.open(source) as screenshot:
+            sizes.append(screenshot.size)
+
+    for axis, column in enumerate(("image_width", "image_height")):
+        if column in missing:
+            dataset = dataset.add_column(column, [size[axis] for size in sizes])
+    return dataset
 
 
 def _get_image(doc: Dict[str, Any]):
