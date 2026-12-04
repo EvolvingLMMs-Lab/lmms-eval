@@ -1,0 +1,45 @@
+dataset_path: jiang-cc/MMAD
+dataset_kwargs:
+  revision: 13e5c0e403fb9c9a09babfab20027bc03736fb97
+  data_files:
+    test: metadata.csv
+task: mmad
+test_split: test
+output_type: generate_until
+process_docs: !function utils.mmad_process_docs
+doc_to_visual: !function utils.mmad_doc_to_visual
+doc_to_text: !function utils.mmad_doc_to_text
+doc_to_messages: !function utils.mmad_doc_to_messages
+doc_to_target: answer
+process_results: !function utils.mmad_process_results
+generation_kwargs:
+  max_new_tokens: 128
+  temperature: 0
+  do_sample: false
+metric_list:
+  - metric: mmad_average
+    aggregation: !function utils.mmad_aggregate_average
+    higher_is_better: true
+  - metric: mmad_anomaly_detection
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_defect_classification
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_defect_localization
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_defect_description
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_defect_analysis
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_object_classification
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+  - metric: mmad_object_analysis
+    aggregation: !function utils.mmad_aggregate_subtask
+    higher_is_better: true
+metadata:
+  version: 0.0
