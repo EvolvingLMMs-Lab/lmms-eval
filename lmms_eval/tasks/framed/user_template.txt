@@ -1,0 +1,4 @@
+Image: {image_slot}
+Post caption: {caption_slot}
+
+Analyze this post and return only the JSON object.
