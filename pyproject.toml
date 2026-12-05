@@ -90,6 +90,7 @@ dependencies = [
     "editdistance>=0.8.1",
     "Levenshtein>=0.27.4",
     "apted>=1.0.3",
+    "lynxteds>=0.2.0",
 ]
 
 [project.optional-dependencies]

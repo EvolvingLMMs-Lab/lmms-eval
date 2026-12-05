@@ -155,6 +155,13 @@ class TEDS(object):
         return scores
 
 
+try:
+    # The same TEDS scores from a compiled kernel; the class above is used when lynxteds is not installed.
+    from lynxteds import TEDS  # noqa: F811
+except ImportError:
+    pass
+
+
 def convert_table_to_html_str(table_row_list=[]):
     """
     Given a list of table rows, build the corresponding html string, which is used to compute the TEDS score.

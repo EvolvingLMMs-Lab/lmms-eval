@@ -146,6 +146,13 @@ class TEDS(object):
         return scores
 
 
+try:
+    # The same TEDS scores from a compiled kernel; the class above is used when lynxteds is not installed.
+    from lynxteds import TEDS  # noqa: F811
+except ImportError:
+    pass
+
+
 if __name__ == "__main__":
     import json
     import pprint
