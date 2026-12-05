@@ -48,6 +48,8 @@ def test_never_contradicts_the_reviewed_short_answer_contract(case):
         ("The answer is A.\n\nThe answer is B.\n\nLet me know if you need more detail.", "", "the paragraph before a closing note opens with a different answer; the two ends still contradict"),
         ("Answer: A\n\nFinal answer: unknown\n\nLet me know if you need more detail.", "", "an unusable last declaration before a closing note still abstains"),
         ("The clip shows a circuit.\n\nAnswer: C\n\nOption B would need a second light source.", "", "the last paragraph names an option, so the paragraph before it is not read"),
+        ("Reasoning.\n\nAnswer: C\n\nThat was a tough choice I must say.", "C", "a closing note that merely contains the word choice names no option"),
+        ("Reasoning.\n\nAnswer: C\n\nA tough choice, but option B was tempting.", "", "an option mention after another use of the word choice still counts"),
         # Rule 3: one paragraph.
         ("I see a dog. Answer: B", "B", "one line is read whole"),
         ("Answer: D\nFinal answer: a", "A", "one paragraph is read whole: the last declaration wins"),

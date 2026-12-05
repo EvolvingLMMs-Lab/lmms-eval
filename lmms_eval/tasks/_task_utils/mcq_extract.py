@@ -412,7 +412,8 @@ def _names_offered_option(block: str, allowed: Set[str]) -> bool:
         letter = next((group for group in match.groups() if group), None)
         if letter and letter.upper() in allowed:
             return True
-    if _OPTION_MENTION.search(block):
+    # "a tough choice I must say" mentions no option: only an offered letter counts.
+    if any(match.group(1).upper() in allowed for match in _OPTION_MENTION.finditer(block)):
         return True
     if any(_stated_choice(line, allowed) for line in block.splitlines()):
         return True
