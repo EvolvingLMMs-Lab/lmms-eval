@@ -149,8 +149,12 @@ def mcq_acc(answer, pred):
             answer = answer.strip("(")
             answer = answer.strip().lower()
 
-            # Try to find any single letter (A-E) in the processed answer
-            letter_match = re.search(r"\b([A-E])\b", answer, re.IGNORECASE)
+            if re.fullmatch(r"[a-e]", answer):
+                return answer.upper()
+
+            # Look for a standalone B-E in the prose. "a" is skipped because it is the article
+            # in most replies; a real "A" answer is read above or by extract_final_mcq_answer.
+            letter_match = re.search(r"\b([b-e])\b", answer)
             if letter_match:
                 return letter_match.group(1).upper()
 
