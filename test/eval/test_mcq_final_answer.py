@@ -42,6 +42,12 @@ def test_never_contradicts_the_reviewed_short_answer_contract(case):
         ("The answer is A.\n\nThe frames are dark.\n\nOn reflection, the answer is B.", "", "two different declarations at the two ends"),
         ("The clip is dark.\n\nI think the answer is B, but it might be C.\n\nIt is hard to tell.", "", "a declaration only in the middle is not trusted"),
         ("The clip shows a road.\n\nIt is night.", "", "no choice at either end"),
+        ("The left panel shows a resistor in series.\n\nAnswer: C\n\nLet me know if you need more detail.", "C", "a closing note that names no option; the declaration in the paragraph before it is the conclusion"),
+        ("Step 1: the current halves.\n\nStep 2: so the voltage doubles.\n\n**Answer: C**\n\nI hope this helps!", "C", "a closing note after a wrapped declaration"),
+        ("The answer is C.\n\nThis follows from the membrane structure.", "C", "an explanation after the answer"),
+        ("The answer is A.\n\nThe answer is B.\n\nLet me know if you need more detail.", "", "the paragraph before a closing note opens with a different answer; the two ends still contradict"),
+        ("Answer: A\n\nFinal answer: unknown\n\nLet me know if you need more detail.", "", "an unusable last declaration before a closing note still abstains"),
+        ("The clip shows a circuit.\n\nAnswer: C\n\nOption B would need a second light source.", "", "the last paragraph names an option, so the paragraph before it is not read"),
         # Rule 3: one paragraph.
         ("I see a dog. Answer: B", "B", "one line is read whole"),
         ("Answer: D\nFinal answer: a", "A", "one paragraph is read whole: the last declaration wins"),
