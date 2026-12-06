@@ -3,7 +3,7 @@ from loguru import logger
 from lmms_eval.tasks._task_utils.file_utils import generate_submission_file
 
 # Add the following functions to your existing utils.py file
-OCRBench_score = {
+_OCRBENCH_CATEGORIES = {
     "Regular Text Recognition": 0,
     "Irregular Text Recognition": 0,
     "Artistic Text Recognition": 0,
@@ -80,6 +80,8 @@ def ocrbench_process_results(doc, results):
 
 
 def ocrbench_aggregate_accuracy(results, args):
+    # Fresh counters per call so repeated evaluations in one process do not accumulate.
+    OCRBench_score = dict.fromkeys(_OCRBENCH_CATEGORIES, 0)
     for result in results:
         OCRBench_score[result["question_type"]] += result["score"]
     recognition_score = (
