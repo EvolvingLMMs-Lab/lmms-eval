@@ -59,7 +59,7 @@ def pope_aggregate_recall(results):
         gt = result["ground_truth"]
         if gt == "yes" and pred == "yes":
             true_positives += 1
-        elif gt == "yes" and pred == "no":
+        elif gt == "yes":
             false_negatives += 1
     recall = true_positives / (true_positives + false_negatives) if (true_positives + false_negatives) > 0 else 0
     return recall
