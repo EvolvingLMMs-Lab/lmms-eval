@@ -10,6 +10,7 @@ generation_kwargs:
   max_new_tokens: 128
   temperature: 0
   do_sample: false
+process_docs: !function utils.screenspot_v2_process_docs
 process_results: !function utils.screenspot_v2_process_results
 metric_list:
   - metric: screenspot_v2_action_acc

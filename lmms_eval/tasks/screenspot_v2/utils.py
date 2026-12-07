@@ -1,9 +1,33 @@
 import logging
 import re
+from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
+
+from datasets import Image as DatasetImage
+from PIL import Image
 
 eval_logger = logging.getLogger("lmms-eval")
 _NUM_TOKEN = r"-?\d+(?:\.\d+)?%?"
+
+
+def screenspot_v2_process_docs(dataset):
+    """Keep the encoded screenshot size in the media-free scoring rows."""
+    missing = {"image_width", "image_height"} - set(dataset.column_names)
+    if not missing:
+        return dataset
+
+    screenshots = dataset.select_columns("image").cast_column("image", DatasetImage(decode=False))
+    sizes = []
+    for doc in screenshots:
+        image = doc["image"]
+        source = BytesIO(image["bytes"]) if image["bytes"] is not None else image["path"]
+        with Image.open(source) as screenshot:
+            sizes.append(screenshot.size)
+
+    for axis, column in enumerate(("image_width", "image_height")):
+        if column in missing:
+            dataset = dataset.add_column(column, [size[axis] for size in sizes])
+    return dataset
 
 
 def _get_image(doc: Dict[str, Any]):
@@ -88,6 +112,9 @@ def screenspot_v2_process_results(doc, result):
         width, height = int(doc["image_width"]), int(doc["image_height"])
     gt_bbox = _normalize_bbox_to_xyxy(doc["bbox"], width, height)
 
+    # The prompt asks for [x, y] in [0, 1]. A value above 1 is read as a pixel of the original
+    # screenshot (image_width x image_height). Replies on a 0-1000 grid (e.g. Qwen-VL style) are
+    # not rescaled, so a ScreenSpot-v2 score from such a model is not meaningful.
     if point is not None and (point[0] > 1 or point[1] > 1):
         point = (point[0] / width, point[1] / height)
 
