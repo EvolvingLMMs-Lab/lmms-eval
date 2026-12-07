@@ -58,11 +58,12 @@ def descriptive_query_helper(qid, subplot_loc):
 
 
 def charxiv_descriptive_process_docs(dataset: Dataset) -> Dataset:
-    # Four descriptive questions for each reasoning question
+    # repeat concatenates four full copies, one for each descriptive question.
+    n = len(dataset)
     dataset = dataset.repeat(4)
 
     def _process_row(example, indice):
-        q_number = indice % 4 + 1
+        q_number = indice // n + 1
         descriptive_q = example[f"descriptive_q{q_number}"]
         subplot_loc = example["subplot_loc"]
         if subplot_loc is None:
