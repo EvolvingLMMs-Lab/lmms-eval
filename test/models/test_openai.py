@@ -351,7 +351,7 @@ class TestOpenAICompatibleVideoFrameControls(unittest.TestCase):
                 videos = [{"type": "video", "url": self.video, **bounds} for bounds in intervals]
                 messages = [{"role": "user", "content": videos}]
                 request = _request("", lambda _doc: messages, {}, 0, "demo", "test")
-                with self.assertRaisesRegex(ValueError, "pass_video_url=False"):
+                with self.assertRaisesRegex(ValueError, r"^demo/test doc 0: .*pass_video_url=False"):
                     model.generate_until([request])
                 self.assertEqual(completions.payloads, [])
 
