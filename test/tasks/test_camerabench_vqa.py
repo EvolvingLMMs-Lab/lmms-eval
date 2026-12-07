@@ -1,10 +1,16 @@
-import math
+import json
 import random
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from loguru import logger
 
+from lmms_eval.evaluator_utils import TaskOutput, consolidate_results
 from lmms_eval.tasks.camerabench_vqa import utils
+from lmms_eval.utils import handle_non_serializable, load_yaml_config, make_table
+
+YAML_PATH = Path(utils.__file__).with_name("camerabench_vqa.yaml")
 
 # Rows 0-7 of chancharikm/camerabench_vqa_lmms_eval (test.csv, revision 903ef106).
 # The split has 14,172 rows = 3,543 groups of four consecutive Index values:
@@ -84,7 +90,10 @@ def test_rank_interleaved_order_gives_same_score(key):
     assert AGGREGATORS[key](gathered) == AGGREGATORS[key](results)
 
 
-@pytest.mark.parametrize("key", list(AGGREGATORS))
+GROUP_KEYS = ["G_Acc", "Q_Acc", "I_Acc"]
+
+
+@pytest.mark.parametrize("key", GROUP_KEYS)
 def test_limit_trailing_incomplete_group_is_skipped_with_warning(key, warnings_log):
     results = synthetic_results(10, seed=4)  # --limit 10: groups 0 and 1 complete, rows 8-9 left over
     assert AGGREGATORS[key](results) == main_aggregate(results[:8], key, check_length=False)
@@ -94,14 +103,74 @@ def test_limit_trailing_incomplete_group_is_skipped_with_warning(key, warnings_l
 def test_offset_leading_incomplete_group_is_skipped(warnings_log):
     full = synthetic_results(16, seed=5)
     results = full[3:]  # --offset 3: row 3 is alone in group 0, groups 1-3 complete
-    expected = utils.get_scores([[r["score"] for r in full[i : i + 4]] for i in (4, 8, 12)])["Acc"]
-    assert utils.cambench_aggregate_results_ACC(results) == expected
+    expected = utils.get_scores([[r["score"] for r in full[i : i + 4]] for i in (4, 8, 12)])["Q_Acc"]
+    assert utils.cambench_aggregate_results_Q_ACC(results) == expected
     assert warnings_log == ["CameraBench VQA: skipped 1 of 13 results in 1 incomplete group(s) of 4; scoring 3 complete group(s)"]
 
 
-def test_no_complete_group_returns_nan_with_warning(warnings_log):
-    assert math.isnan(utils.cambench_aggregate_results_Q_ACC(synthetic_results(3)))
-    assert warnings_log[-1] == "CameraBench VQA: no complete group of 4 results; returning NaN"
+def per_row_accuracy(results):
+    """Binary accuracy per row; every group's answers are Yes, No, No, Yes (slot = Index % 4)."""
+    return sum(1 for r in results if r["score"] == (1, 0, 0, 1)[int(r["id"]) % 4]) / len(results)
+
+
+@pytest.mark.parametrize("n_rows", [3, 5, 10, FULL_SPLIT_ROWS - 2])
+def test_acc_counts_every_scored_row_including_incomplete_groups(n_rows, warnings_log):
+    results = synthetic_results(n_rows, seed=6)
+    assert utils.cambench_aggregate_results_ACC(results) == per_row_accuracy(results)
+    assert warnings_log == []
+
+
+def test_limit_5_four_right_one_wrong_gives_acc_0_8():
+    responses = ["Yes", "No", "No", "Yes", "No"]  # row 4 expects Yes
+    results = [utils.cambench_process_results(doc, [r])["cambench_ACC"] for doc, r in zip(REAL_ROWS, responses)]
+    assert utils.cambench_aggregate_results_ACC(results) == 0.8
+    assert utils.cambench_aggregate_results_Q_ACC(results) == 1.0  # only group 0 is complete
+
+
+@pytest.mark.parametrize("key", GROUP_KEYS)
+def test_no_complete_group_returns_na_string_with_warning(key, warnings_log):
+    assert AGGREGATORS[key](synthetic_results(3)) == "N/A"
+    assert warnings_log[-1] == "CameraBench VQA: no complete group of 4 results; group metric is N/A"
+
+
+def test_acc_with_no_rows_is_na():
+    assert utils.cambench_aggregate_results_ACC([]) == "N/A"
+
+
+def run_evaluator_aggregation(responses):
+    """Real yaml metric_list -> TaskOutput aggregation -> consolidate_results; only the Task object is a stand-in."""
+    aggregations = {m["metric"]: m["aggregation"] for m in load_yaml_config(str(YAML_PATH))["metric_list"]}
+    task = SimpleNamespace(aggregation=lambda: aggregations, higher_is_better=lambda: {m: True for m in aggregations}, args=None)
+    task_output = TaskOutput(task=task, task_name="camerabench_vqa", task_config={})
+    for doc, response in zip(REAL_ROWS, responses):
+        for metric, value in utils.cambench_process_results(doc, [response]).items():
+            task_output.sample_metrics[(metric, "none")].append(value)
+    task_output.sample_len = len(responses)
+    task_output.calculate_aggregate_metric(bootstrap_iters=100000)
+    task_output.calculate_clt_aggregate_metric()
+    results, _, _, _, num_fewshot, higher_is_better = consolidate_results([task_output])
+    return {"results": dict(results), "n-shot": dict(num_fewshot), "higher_is_better": dict(higher_is_better)}
+
+
+def reject_constant(name):
+    raise ValueError(f"invalid JSON constant {name}")
+
+
+def test_limit_3_results_json_stays_valid_and_table_renders():
+    result_dict = run_evaluator_aggregation(["Yes", "No", "No"])
+    task_results = result_dict["results"]["camerabench_vqa"]
+    assert task_results["cambench_Q_ACC,none"] == "N/A"
+    assert task_results["cambench_ACC,none"] == 1.0
+
+    dumped = json.dumps(result_dict, indent=2, default=handle_non_serializable, ensure_ascii=False)
+    loaded = json.loads(dumped, parse_constant=reject_constant)
+    assert loaded["results"]["camerabench_vqa"]["cambench_Q_ACC,none"] == "N/A"
+
+    table = make_table(result_dict)
+    cells = {line.split("|")[4].strip(): line.split("|")[6].strip() for line in table.splitlines() if line.startswith("|camerabench_vqa")}
+    assert cells["cambench_Q_ACC"] == "N/A"
+    assert float(cells["cambench_ACC"]) == 1.0
+    assert "nan" not in table.lower()
 
 
 def test_duplicate_index_raises():

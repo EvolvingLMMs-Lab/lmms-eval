@@ -206,6 +206,21 @@ def cambench_process_results(doc, results):
     }
 
 
+# Every group of four rows in the dataset has the answers Yes, No, No, Yes (slot = Index % 4).
+EXPECTED_ANSWER_BY_SLOT = (1, 0, 0, 1)
+
+
+def _cambench_rows(results):
+    """Map each row's ``Index`` to its extracted answer; duplicate ``Index`` values mean corrupted results."""
+    rows = {}
+    for result in results:
+        rows[int(result["id"])] = result["score"]
+    duplicates = len(results) - len(rows)
+    if duplicates:
+        raise ValueError(f"CameraBench VQA: {duplicates} duplicate Index value(s) in {len(results)} results")
+    return rows
+
+
 def _cambench_group_scores(results):
     """Rebuild the 2x2 question/video groups from per-row results.
 
@@ -217,15 +232,8 @@ def _cambench_group_scores(results):
     Groups with missing rows cannot be scored and are skipped with a warning.
     """
     groups = {}
-    duplicates = 0
-    for result in results:
-        index = int(result["id"])
-        slots = groups.setdefault(index // 4, {})
-        if index % 4 in slots:
-            duplicates += 1
-        slots[index % 4] = result["score"]
-    if duplicates:
-        raise ValueError(f"CameraBench VQA: {duplicates} duplicate Index value(s) in {len(results)} results")
+    for index, score in _cambench_rows(results).items():
+        groups.setdefault(index // 4, {})[index % 4] = score
 
     answers = {}
     skipped_rows = 0
@@ -238,14 +246,15 @@ def _cambench_group_scores(results):
     if skipped_rows:
         eval_logger.warning(f"CameraBench VQA: skipped {skipped_rows} of {len(results)} results in {len(groups) - len(answers)} incomplete group(s) of 4; scoring {len(answers)} complete group(s)")
     if not answers:
-        eval_logger.warning("CameraBench VQA: no complete group of 4 results; returning NaN")
+        eval_logger.warning("CameraBench VQA: no complete group of 4 results; group metric is N/A")
         return None
     return get_scores(answers)
 
 
 def _cambench_aggregate(results, key):
+    # "N/A" (not NaN) keeps the results JSON valid and the table readable when the score is undefined.
     scores = _cambench_group_scores(results)
-    return float("nan") if scores is None else scores[key]
+    return "N/A" if scores is None else scores[key]
 
 
 def cambench_aggregate_results_G_ACC(results):
@@ -283,6 +292,11 @@ def cambench_aggregate_results_ACC(results):
     Args:
         results: a list of values returned by process_results
     Returns:
-        A score
+        Binary accuracy over every scored row, including rows of incomplete groups
     """
-    return _cambench_aggregate(results, "Acc")
+    rows = _cambench_rows(results)
+    if not rows:
+        eval_logger.warning("CameraBench VQA: no results; ACC is N/A")
+        return "N/A"
+    correct = sum(1 for index, score in rows.items() if score == EXPECTED_ANSWER_BY_SLOT[index % 4])
+    return correct / float(len(rows))
