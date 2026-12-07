@@ -20,6 +20,14 @@ from lmms_eval.llm_judge.providers.openai import OpenAIProvider
 DOC = {"index": 7, "question": "What is the area of the shaded triangle?", "answer": "12"}
 PREDICTION = "The base is 6 and the height is 4, so the area is \\boxed{12}."
 
+# Rows 94 and 557 of CaraJ/MME-CoT: same question and gold letter, different options.
+# The dataset stores unused option columns as the string "nan".
+NEXT_ACTION = "<image> <image> <image> <image>These images are consecutive frames from a video clip. What will the person do next?"
+UNUSED = {letter: "nan" for letter in "EFGHIJKL"}
+LAPTOP = {"index": 94, "question": NEXT_ACTION, "answer": "A", "A": "Open the laptop.", "B": "Close the laptop", "C": "Turn on the TV", "D": "Check the phone", **UNUSED}
+BOOK = {"index": 557, "question": NEXT_ACTION, "answer": "A", "A": "Open the book.", "B": "Close the book", "C": "Throw away the book", "D": "Read the book", **UNUSED}
+FREE_FORM = {**DOC, **{letter: "nan" for letter in "ABCDEFGHIJKL"}}
+
 
 class _Judge:
     """Stands in for the judge model: records each prompt and answers with a fixed reply."""
@@ -80,6 +88,50 @@ def test_judge_sees_question_prediction_and_answer(mmecot, judge):
     # The LaTeX braces of the prediction reach the judge unchanged.
     assert f"Solution: {PREDICTION}\n" in prompt
     assert prompt.endswith(f"Correct answer: {DOC['answer']}")
+
+
+def _judge_prompt(mmecot, judge, doc, prediction):
+    fake = judge("Yes")
+    mmecot.mmecot_process_results(doc, [prediction])
+    (prompt,) = fake.prompts
+    return prompt
+
+
+def test_judge_sees_the_options_of_a_multiple_choice_row(mmecot, judge):
+    laptop = _judge_prompt(mmecot, judge, LAPTOP, "The person will open it.")
+    book = _judge_prompt(mmecot, judge, BOOK, "The person will open it.")
+
+    assert f"Question: {NEXT_ACTION}\nA. Open the laptop.\nB. Close the laptop\nC. Turn on the TV\nD. Check the phone\n\nSolution: " in laptop
+    assert f"Question: {NEXT_ACTION}\nA. Open the book.\nB. Close the book\nC. Throw away the book\nD. Read the book\n\nSolution: " in book
+    assert laptop != book
+    assert "nan" not in laptop and "nan" not in book
+
+
+def test_judge_options_are_the_ones_the_model_saw(mmecot, judge):
+    model_prompt = mmecot.mmecot_doc_to_text(LAPTOP, {"postfix_type": "cot", "pre_prompt": "PRE ", "post_prompt": " POST"})
+    judge_prompt = _judge_prompt(mmecot, judge, LAPTOP, "A")
+
+    for line in ["A. Open the laptop.", "B. Close the laptop", "C. Turn on the TV", "D. Check the phone"]:
+        assert f"\n{line}\n" in model_prompt and f"\n{line}\n" in judge_prompt
+    # pre/post prompts and the CoT instruction are for the model only
+    assert "PRE" not in judge_prompt and "POST" not in judge_prompt and "step by step" not in judge_prompt
+
+
+@pytest.mark.parametrize("doc", [DOC, FREE_FORM], ids=["no_option_columns", "unused_option_columns"])
+def test_free_form_judge_prompt_is_unchanged(mmecot, judge, doc):
+    prompt = _judge_prompt(mmecot, judge, doc, PREDICTION)
+    # The same text as before options were added to the judge prompt.
+    assert prompt.endswith(f"formatting.\n\nQuestion: {DOC['question']}\n\nSolution: {PREDICTION}\n\nCorrect answer: {DOC['answer']}")
+    assert prompt == _judge_prompt(mmecot, judge, DOC, PREDICTION)
+
+
+def test_model_prompt_is_unchanged(mmecot):
+    # Byte-for-byte what the model was shown before the option code was shared with the judge.
+    expected = (
+        NEXT_ACTION + "\nA. Open the laptop.\nB. Close the laptop\nC. Turn on the TV\nD. Check the phone\n" + "\n".join(f"{letter}. nan" for letter in "EFGHIJKL") + "\nPlease directly provide the final answer without any other output."
+    )
+    assert mmecot.mmecot_doc_to_text(LAPTOP, {"postfix_type": "direct"}) == expected
+    assert mmecot.mmecot_doc_to_text(DOC, {"postfix_type": "direct"}) == DOC["question"] + "\nPlease directly provide the final answer without any other output."
 
 
 def test_failed_judge_call_scores_zero(mmecot, judge):

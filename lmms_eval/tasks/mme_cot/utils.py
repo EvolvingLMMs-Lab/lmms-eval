@@ -32,6 +32,15 @@ def mmecot_doc_to_visual(doc):
     return visual_list
 
 
+def _mmecot_options(doc):
+    """The answer options in columns A, B, C, ... that are shown to the model."""
+    return {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand])}
+
+
+def _format_options(options):
+    return "\n".join([f"{key}. {item}" for key, item in options.items()])
+
+
 def mmecot_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     # Get base prompt from question
     prompt = doc["question"].strip()
@@ -44,9 +53,9 @@ def mmecot_doc_to_text(doc, lmms_eval_specific_kwargs=None):
             prompt = f"{prompt}{lmms_eval_specific_kwargs['post_prompt']}"
 
     # Add options if available
-    options = {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand])}
+    options = _mmecot_options(doc)
     if options:
-        prompt = prompt + "\n" + "\n".join([f"{key}. {item}" for key, item in options.items()])
+        prompt = prompt + "\n" + _format_options(options)
 
     if lmms_eval_specific_kwargs["postfix_type"] == "direct":
         prompt += "\nPlease directly provide the final answer without any other output."
@@ -71,6 +80,11 @@ def mmecot_process_results(doc, results):
     prediction = results[0].strip()
     question = doc["question"]
     answer = doc["answer"]
+    # Multiple-choice answers are letters, so the judge needs the options the model saw.
+    # The dataset fills unused option columns with the string "nan"; those are left out.
+    options = {key: item for key, item in _mmecot_options(doc).items() if item != "nan"}
+    if options:
+        question = question + "\n" + _format_options(options)
 
     # Define custom prompt for MME-CoT evaluation
     custom_prompt = """You are given a question, the solution and the correct answer. Please determine if the solution matches the correct answer.
