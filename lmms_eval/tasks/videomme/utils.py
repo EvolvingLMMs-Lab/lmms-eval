@@ -287,10 +287,36 @@ def videomme_doc_to_text_subtitle(doc, lmms_eval_specific_kwargs=None):
     return full_prompt
 
 
-def extract_characters_regex(s):
+def _restated_option(s, options):
+    """Return the letter of a reply that restates one listed option and nothing else.
+
+    ``C. Che Guevara's.``, ``B. (a)(c)(b).`` and ``C\\nBerries.`` restate the
+    option exactly as the prompt lists it, so they pick that option. The shared
+    parser abstains on them when the option text has letter labels of its own
+    (``a.m.``, ``Vitamin D.``, ``(a)(b)(c)``) or when a line break (LF, CRLF or CR)
+    follows the letter.
+    The letter must be the one the option is listed under: ``B.`` is never read
+    as option ``C. B.``.
+    """
+    match = re.fullmatch(r"([A-D])(?:\.\s+|[ \t]*[\r\n]\s*)(.+)", s.strip(), re.DOTALL) if isinstance(s, str) else None
+    if not match:
+        return ""
+    letter, text = match.groups()
+    index = "ABCD".index(letter)
+    if index >= len(options) or not str(options[index]).startswith(f"{letter}. "):
+        return ""
+
+    def normalize(value):
+        return " ".join(value.split()).rstrip(".")
+
+    return letter if normalize(text) == normalize(str(options[index])[3:]) else ""
+
+
+def extract_characters_regex(s, options=None):
     from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
 
-    return extract_mcq_answer(s, choices=["A", "B", "C", "D"])
+    restated = _restated_option(s, options) if options is not None else ""
+    return restated or extract_mcq_answer(s, choices=["A", "B", "C", "D"])
 
 
 matrices = []
@@ -311,7 +337,7 @@ def videomme_process_results(doc, results):
         a dictionary with key: metric name (in this case videomme score), value: metric value
     """
     pred = results[0]
-    pred_ans = extract_characters_regex(pred)
+    pred_ans = extract_characters_regex(pred, doc["options"])
     gt_ans = doc["answer"]
 
     category = doc["domain"]
