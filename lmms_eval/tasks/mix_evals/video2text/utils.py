@@ -20,7 +20,8 @@ config = load_default_template_yaml(__file__)
 
 NUM_SECONDS_TO_SLEEP = 5
 API_TYPE = os.getenv("API_TYPE", "openai")
-MODEL_VERSION = os.getenv("MODEL_VERSION", "gpt-4o-2024-11-20")
+# On Azure, `model` is the deployment name, so keep the existing deployment name there.
+MODEL_VERSION = os.getenv("MODEL_VERSION", "gpt-4o-2024-11-20" if API_TYPE == "openai" else "gpt-3.5-turbo-0125")
 MAX_NEW_TOKENS = 999
 
 if API_TYPE == "openai":

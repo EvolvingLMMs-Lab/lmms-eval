@@ -28,13 +28,15 @@ MODULES = [
 ]
 IMAGE2TEXT_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks" / "mix_evals" / "image2text"
 PROXY_VARS = ("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "https_proxy", "http_proxy")
+AZURE_VARS = ("AZURE_ENDPOINT", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_API_KEY")
+AZURE_ENV = {"API_TYPE": "azure", "AZURE_ENDPOINT": "https://judge.example.azure.com", "AZURE_API_KEY": "test-key", "OPENAI_API_VERSION": "2024-06-01"}
 GOLDS = ["0", "1", "2", "3"]
 DOC = {"query": "Which one?", "options": ["red", "green", "blue", "yellow"]}
 
 
 def set_judge_env(monkeypatch, tmp_path, **env):
     """Default judge environment: openai API type, no proxies, no model override."""
-    for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL", *PROXY_VARS):
+    for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL", "OPENAI_API_VERSION", *AZURE_VARS, *PROXY_VARS):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("HF_HOME", str(tmp_path))
@@ -67,13 +69,13 @@ def load_utils(monkeypatch, tmp_path):
     return load
 
 
-def stub_client(reply=None, status=200):
-    """Real OpenAI client over a stub transport; returns the client and its request log."""
+def stub_client(reply=None, status=200, azure=False):
+    """Real OpenAI (or Azure OpenAI) client over a stub transport; returns the client and its request log."""
     requests = []
 
     def handler(request):
         body = json.loads(request.content)
-        requests.append(body)
+        requests.append({"model": body["model"], "path": request.url.path})
         if status != 200:
             return httpx.Response(status, json={"error": {"message": "The model does not exist", "code": "model_not_found"}})
         return httpx.Response(
@@ -87,7 +89,11 @@ def stub_client(reply=None, status=200):
             },
         )
 
-    client = openai.OpenAI(api_key="test-key", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    if azure:
+        client = openai.AzureOpenAI(api_key="test-key", azure_endpoint=AZURE_ENV["AZURE_ENDPOINT"], api_version=AZURE_ENV["OPENAI_API_VERSION"], max_retries=0, http_client=http_client)
+    else:
+        client = openai.OpenAI(api_key="test-key", max_retries=0, http_client=http_client)
     return client, requests
 
 
@@ -178,6 +184,21 @@ def test_judge_model_follows_model_version(load_utils, monkeypatch, module_name,
     module.get_eval("Which one?", "blue", '["blue"]', max_tokens=16)
 
     assert [request["model"] for request in requests] == [expected, expected]
+
+
+@pytest.mark.parametrize("module_name", MODULES)
+@pytest.mark.parametrize(("env", "deployment"), [({}, "gpt-3.5-turbo-0125"), ({"MODEL_VERSION": "my-judge-deployment"}, "my-judge-deployment")])
+def test_azure_judge_deployment_follows_model_version(load_utils, monkeypatch, module_name, env, deployment):
+    # On Azure, `model` is the deployment name, so the existing default must not change.
+    module = load_utils(module_name, **AZURE_ENV, **env)
+    assert isinstance(module.client, openai.AzureOpenAI)
+    client, requests = stub_client(reply="[[0.5]] [[C]]", azure=True)
+    monkeypatch.setattr(module, "client", client)
+
+    build_filter(module).apply([["C"]], [DOC])
+    module.get_eval("Which one?", "blue", '["blue"]', max_tokens=16)
+
+    assert [request["path"] for request in requests] == [f"/openai/deployments/{deployment}/chat/completions"] * 2
 
 
 @pytest.mark.parametrize("module_name", MODULES)
