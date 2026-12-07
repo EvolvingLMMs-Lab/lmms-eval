@@ -310,6 +310,44 @@ def _thread_map_ordered(function: Callable, items, max_workers: int, on_complete
     return [result for _, result in completed]
 
 
+def _per_repeat_filtered_results(requests: list, *, doc, task: Task, filter_key: str, repeats: int, reasoning_tags) -> list[list]:
+    """Return one ``process_results`` input per repeated generation of a document.
+
+    With ``repeats=K`` the task builds one ``Instance`` per request and the
+    evaluator sends it to the model ``K`` times, so each request carries ``K``
+    raw responses in ``req.resps``. The task's filter ensemble then reduces
+    them to a single value (``take_first`` by default), which only describes
+    the first repeat. To score every repeat, run the ensemble named
+    ``filter_key`` on each raw response on its own.
+
+    A layout with one request per repeat, each holding a single response,
+    is scored from ``filtered_resps`` directly.
+    """
+    if len(requests) == repeats and all(len(req.resps) <= 1 for req in requests):
+        return [[req.filtered_resps[filter_key]] for req in requests]
+
+    if not requests or any(len(req.resps) != repeats for req in requests):
+        return []
+
+    ensemble = next((f for f in getattr(task, "_filters", []) if f.name == filter_key), None)
+    if ensemble is None:
+        return []
+
+    def filter_one(response):
+        filtered = [[response]]
+        for current_filter in ensemble.filters:
+            filtered = current_filter.apply(filtered, [doc])
+        filtered = list(filtered)[0]
+        if reasoning_tags is not None:
+            if isinstance(filtered, str):
+                filtered = strip_reasoning_tags(filtered, reasoning_tags)
+            elif isinstance(filtered, list):
+                filtered = [strip_reasoning_tags(value, reasoning_tags) if isinstance(value, str) else value for value in filtered]
+        return filtered
+
+    return [[filter_one(req.resps[repeat_index]) for req in requests] for repeat_index in range(repeats)]
+
+
 def _process_document_results(item, *, task: Task, filter_key: str, reasoning_tags, log_samples: bool) -> _ProcessedDocument:
     """Run one document's scoring without mutating shared ``TaskOutput`` state."""
 
@@ -328,9 +366,9 @@ def _process_document_results(item, *, task: Task, filter_key: str, reasoning_ta
 
     per_sample_scores = {}
     repeats = task.config.repeats if hasattr(task, "config") and hasattr(task.config, "repeats") else 1
-    if repeats > 1 and len(requests) == repeats:
-        for req in requests:
-            sample_metrics = task.process_results(doc, [req.filtered_resps[filter_key]])
+    if repeats > 1:
+        for repeat_results in _per_repeat_filtered_results(requests, doc=doc, task=task, filter_key=filter_key, repeats=repeats, reasoning_tags=reasoning_tags):
+            sample_metrics = task.process_results(doc, repeat_results)
             for metric_name, value in sample_metrics.items():
                 per_sample_scores.setdefault(metric_name, []).append(value)
 

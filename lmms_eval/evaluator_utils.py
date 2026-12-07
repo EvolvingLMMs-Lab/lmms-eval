@@ -821,7 +821,9 @@ def consolidate_group_results(
                             metric_config["weight_by_size"],
                         )
                         # TODO: calculate groups' metrics using arbitrary agg fns
-                        if "N/A" in stderrs:
+                        # Metrics without a stderr (e.g. the --repeats stability
+                        # metrics) cannot be pooled.
+                        if "N/A" in stderrs or len(stderrs) != len(sizes):
                             results[group_or_task][stderr] = "N/A"
                         else:
                             # NOTE: this assumes we are using the mean to aggregate. There are warnings about this elsewhere

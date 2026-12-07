@@ -119,3 +119,112 @@ def test_process_document_results_computes_repeat_scores():
     assert processed.metrics == {"accuracy": 1.0}
     assert processed.per_sample_scores == {"accuracy": [1.0, 0.0]}
     assert processed.logged_sample is None
+
+
+def _repeated_request(responses, doc_id=7):
+    """Build a request the way the evaluator does under ``--repeats K``.
+
+    The task creates one ``Instance`` per document and the evaluator sends it
+    to the model ``K`` times, so the instance holds ``K`` raw responses.
+    """
+    request = Instance(
+        request_type="generate_until",
+        arguments=("prompt", {}, None, doc_id, "test_task", "test"),
+        idx=0,
+        metadata={"task": "test_task", "doc_id": doc_id, "repeats": len(responses)},
+    )
+    request.resps = list(responses)
+    return request
+
+
+def _apply_ensembles(task, request, doc):
+    for ensemble in task._filters:
+        ensemble.apply([request], [doc])
+
+
+def test_process_document_results_scores_every_repeat_of_one_request():
+    from lmms_eval.filters import build_filter_ensemble
+
+    doc = {"target": "4"}
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=3)
+        _filters = [build_filter_ensemble("none", [["take_first", None]])]
+
+        def process_results(self, current_doc, results):
+            return {"acc": float(results[0].strip() == current_doc["target"])}
+
+    task = FakeTask()
+    request = _repeated_request(["4", "5", "4"])
+    _apply_ensembles(task, request, doc)
+
+    processed = _process_document_results((7, doc, [request]), task=task, filter_key="none", reasoning_tags=None, log_samples=False)
+
+    assert processed.metrics == {"acc": 1.0}
+    assert processed.per_sample_scores == {"acc": [1.0, 0.0, 1.0]}
+
+
+def test_process_document_results_runs_the_filter_pipeline_on_each_repeat():
+    from lmms_eval.filters import build_filter_ensemble
+
+    doc = {"target": "18"}
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=3)
+        _filters = [
+            build_filter_ensemble("strict-match", [["regex", {"regex_pattern": "#### (\\-?[0-9\\.\\,]+)"}], ["take_first", None]]),
+            build_filter_ensemble("none", [["take_first", None]]),
+        ]
+
+        def process_results(self, current_doc, results):
+            return {"exact_match": float(results[0] == current_doc["target"])}
+
+    task = FakeTask()
+    request = _repeated_request(["so #### 18", "<think>#### 18</think> #### 17", "no idea"])
+    _apply_ensembles(task, request, doc)
+
+    strict = _process_document_results(
+        (7, doc, [request]),
+        task=task,
+        filter_key="strict-match",
+        reasoning_tags=[["<think>", "</think>"]],
+        log_samples=False,
+    )
+    # The regex filter must see each raw response; the second one keeps its
+    # reasoning block for the regex, so the first "#### 18" match is read.
+    assert strict.per_sample_scores == {"exact_match": [1.0, 1.0, 0.0]}
+    assert request.resps == ["so #### 18", "<think>#### 18</think> #### 17", "no idea"]
+
+
+def test_repeats_produce_stability_metrics_in_task_output():
+    from lmms_eval.evaluator_utils import TaskOutput
+    from lmms_eval.filters import build_filter_ensemble
+
+    docs = [{"target": "4"}, {"target": "2"}]
+    repeat_responses = [["4", "5", "4"], ["2", "2", "2"]]
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=3)
+        _filters = [build_filter_ensemble("none", [["take_first", None]])]
+
+        def process_results(self, current_doc, results):
+            return {"acc": float(results[0] == current_doc["target"])}
+
+        def aggregation(self):
+            return {"acc": lambda items: sum(items) / len(items)}
+
+    task = FakeTask()
+    task_output = TaskOutput(task=task, task_name="test_task", task_config={"repeats": 3})
+    for doc_id, (doc, responses) in enumerate(zip(docs, repeat_responses)):
+        request = _repeated_request(responses, doc_id=doc_id)
+        _apply_ensembles(task, request, doc)
+        processed = _process_document_results((doc_id, doc, [request]), task=task, filter_key="none", reasoning_tags=None, log_samples=False)
+        for metric_name, scores in processed.per_sample_scores.items():
+            task_output.per_sample_metrics[(metric_name, "none")].append(scores)
+
+    task_output.calculate_stability_metrics()
+
+    assert task_output.agg_metrics["acc_expected_accuracy,none"] == pytest.approx(5 / 6)
+    assert task_output.agg_metrics["acc_consensus_accuracy,none"] == 1.0
+    assert task_output.agg_metrics["acc_consistency_rate,none"] == 0.5
+    assert task_output.agg_metrics["acc_internal_variance,none"] == pytest.approx((1 / 3) / 2)

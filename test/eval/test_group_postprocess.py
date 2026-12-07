@@ -312,3 +312,19 @@ def test_group_yaml_with_hook_loads_through_task_manager():
         results = {"hooked_leaf": {"alias": "hooked_leaf", "acc,none": 0.5, "acc_stderr,none": 0.0, "samples": 4}, "hooked_group": {"alias": "hooked_group"}}
         results_out, _, _, _ = consolidate_group_results(results, {}, {group: task_dict[group]})
         assert results_out["hooked_group"]["from_group_yaml,none"] == 7
+
+
+def test_group_with_repeats_stability_metrics_does_not_pool_missing_stderrs():
+    """--repeats adds per-task EA/CA/IV/CR keys that have no stderr; group pooling must not crash on them."""
+    group = ConfigurableGroup(config={"group": "nohook", "task": ["t1", "t2"], "aggregate_metric_list": AGGREGATE_METRIC_LIST, "metadata": {"version": 1}})
+    results = _weighted_results()
+    results["t1"]["acc_expected_accuracy,none"] = 0.5
+    results["t2"]["acc_expected_accuracy,none"] = 1.0
+
+    results_out, _, _, _ = _consolidate(group, results)
+
+    group_metrics = results_out["nohook"]
+    assert group_metrics["acc,none"] == 0.72
+    assert group_metrics["acc_stderr,none"] == 0.0
+    assert group_metrics["acc_expected_accuracy,none"] == 0.9
+    assert group_metrics["acc_expected_accuracy_stderr,none"] == "N/A"
