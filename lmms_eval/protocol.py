@@ -128,6 +128,8 @@ class ChatMessages(BaseModel):
                     )
                 elif content.type == "video":
                     if pass_video_url:
+                        if content.start_time not in (None, 0.0) or content.end_time is not None:
+                            raise ValueError(f"pass_video_url=True cannot send a video interval (start_time={content.start_time}, end_time={content.end_time}). Use a pre-trimmed clip or set pass_video_url=False to sample frames locally.")
                         # Forward the video as a URL so the server can decode it (e.g., vLLM's
                         # media_io_kwargs). Local paths are normalized to file:// so absolute-time
                         # frame indexing is preserved instead of being lost in client-side decoding.

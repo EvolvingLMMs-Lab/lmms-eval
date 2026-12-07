@@ -323,13 +323,18 @@ class OpenAICompatible(OpenAICompatibleSimple):
             else:
                 video_kwargs = {"nframes": self.max_frames_num}
 
-            payload = {
-                "messages": chat_messages.to_openai_messages(
+            try:
+                messages = chat_messages.to_openai_messages(
                     video_kwargs=video_kwargs,
                     pass_video_url=self.pass_video_url,
                     audio_format=self.audio_format,
                     audio_encoding=self.audio_encoding,
-                ),
+                )
+            except ValueError as exc:
+                # Name the request, as the media_io_kwargs errors below do: a long run stops at this doc.
+                raise ValueError(f"{task}/{split} doc {doc_id}: {exc}") from exc
+            payload = {
+                "messages": messages,
                 "model": self.model_version,
                 self.token_limit_field: max_new_tokens,
                 "temperature": temperature,
