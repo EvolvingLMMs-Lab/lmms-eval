@@ -74,10 +74,11 @@ def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
         score_dict = compute_score(data_source="aime", solution_str=a.strip(), ground_truth=gt, extra_info=extra_info)
         acc_score = score_dict["acc_score"]
         answer = normalize_answer(score_dict["predict_str"])
-        if answer.isdigit() and gt.isdigit():
+        if answer.isascii() and answer.isdigit() and gt.isdigit():
             # AIME answers are integers 000-999: "025" is the same answer as "25".
             acc_score = 1.0 if answer == gt else 0
-        normalized_answers.append(answer)
+        # Vote with the answer the scorer accepted, so "$25$" and "25" count as one answer.
+        normalized_answers.append(gt if acc_score == 1 else answer)
 
         metrics["extracted_answers"].append(score_dict["predict_str"])
         if i == 1:
@@ -101,7 +102,7 @@ def normalize_answer(answer: str) -> str:
     boxed = last_boxed_only_string(answer)
     if boxed is not None:
         answer = remove_boxed(boxed).strip()
-    if answer.isdigit():
+    if answer.isascii() and answer.isdigit():
         answer = str(int(answer))
     return answer
 
