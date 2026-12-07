@@ -26,7 +26,7 @@ metric_list:
 metadata:
   version: 0.0
   # 用于 LLM-as-a-judge 的评估模型 
-  eval_model_name: "gpt-5-mini"
+  eval_model_name: "gpt-6.1-terra"
   # 设为 false 以启用 LLM-as-a-judge (推荐)
   # 设为 true 将只使用正则表达式进行快速（但不准确）的评估
   quick_extract: false
