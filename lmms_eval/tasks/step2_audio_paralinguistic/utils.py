@@ -5,6 +5,8 @@ from lmms_eval.api.chat_response import require_chat_message_text
 
 eval_logger = logging.getLogger(__name__)
 
+GPT_EVAL_MODEL_NAME = os.getenv("MODEL_VERSION", "gpt-4o-2024-11-20")
+
 # Semantic match prompts from eval.py in step2_audio_paralinguistic
 SEMANTIC_MATCH_PROMPTS = {
     "default": """请评估以下两个文本是否描述了相似的内容。
@@ -193,7 +195,7 @@ def judge_semantic_match(answer, asr_text, prompt_template):
 
         formatted_prompt = prompt_template.format(text1=answer, text2=asr_text)
 
-        response = client.chat.completions.create(model="gpt-3.5-turbo", messages=[{"role": "system", "content": "你是一个专业的文本评估助手"}, {"role": "user", "content": formatted_prompt}], temperature=0)
+        response = client.chat.completions.create(model=GPT_EVAL_MODEL_NAME, messages=[{"role": "system", "content": "你是一个专业的文本评估助手"}, {"role": "user", "content": formatted_prompt}], temperature=0)
 
         result = require_chat_message_text(response).strip().lower()
         return 1 if result == "yes" else 0

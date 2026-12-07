@@ -179,7 +179,7 @@ def worldqa_process_results_mc(doc, result):
 
 def worldqa_aggregate_mc_eval(results):
     score = 0
-    evaluator = WorldQA_MC_Evaluator(API_KEY=API_KEY, API_URL=API_URL)
+    evaluator = WorldQA_MC_Evaluator(API_KEY=API_KEY, API_URL=API_URL, model_version=GPT_EVAL_MODEL_NAME)
     for result in results:
         score += evaluator.evaluate(result)
     return score / len(results)
