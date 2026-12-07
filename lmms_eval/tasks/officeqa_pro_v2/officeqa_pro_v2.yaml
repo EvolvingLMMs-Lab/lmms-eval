@@ -1,0 +1,23 @@
+task: officeqa_pro_v2
+dataset_path: databricks/officeqa-pro-v2
+dataset_name: officeqa_pro_v2
+dataset_kwargs:
+  revision: 65a2b315780417bc50d7bfe6e5bdb904e63fda65
+test_split: train
+output_type: generate_until
+doc_to_text: !function utils.doc_to_text
+doc_to_messages: !function utils.doc_to_messages
+doc_to_target: answer
+reasoning_tags: none
+generation_kwargs:
+  max_new_tokens: 8192
+  do_sample: false
+  temperature: 0
+  until: []
+process_results: !function utils.process_results
+metric_list:
+  - metric: officeqa_pro_v2_accuracy
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

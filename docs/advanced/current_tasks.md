@@ -512,6 +512,7 @@ python -m lmms_eval --tasks list_with_num
   - Infographic VQA Validation (infovqa_val)
   - Infographic VQA Test (infovqa_test)
 - [OfficeQA](https://github.com/databricks/officeqa) (officeqa)
+- [OfficeQA Pro V2](https://huggingface.co/datasets/databricks/officeqa-pro-v2) (officeqa_pro_v2) - Full-corpus grounded financial reasoning; gated dataset (accept the terms on Hugging Face, CC BY-SA 4.0) that needs a corpus-enabled agent ([usage](../../lmms_eval/tasks/officeqa_pro_v2/README.md))
 - [OCRBench](https://github.com/Yuliang-Liu/MultimodalOCR) (ocrbench)
 - [OCRBench v2](https://github.com/Yuliang-Liu/MultimodalOCR) (ocrbench_v2)
 - [olmOCR-Bench](https://github.com/allenai/olmocr/tree/main/olmocr/bench) (olmocr_bench)
