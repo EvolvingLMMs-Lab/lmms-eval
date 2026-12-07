@@ -1,4 +1,5 @@
 import pandas as pd
+from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.reasoning_utils import compute_score
 from lmms_eval.tasks.wemath.wemath_utils import (
@@ -7,6 +8,8 @@ from lmms_eval.tasks.wemath.wemath_utils import (
     process_steps_data,
     update_main_results_df,
 )
+
+TESTMINI_ROWS = 1740
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant. When the user asks a question, your response must include two parts: "
@@ -63,6 +66,8 @@ def wemath_reasoning_process_results(doc, results):
 
 def wemath_aggregate_results(results, metric_name):
     data = pd.DataFrame(results)
+    if len(data) != TESTMINI_ROWS:
+        eval_logger.warning(f"WeMath: {len(data)} of {TESTMINI_ROWS} testmini rows; the score still divides by all 525 problems and counts missing ones as mastered, so a partial run (e.g. --limit) overstates it")
     data["joker"] = data["acc_score"] == 1.0
     data_2steps = data[data["key"].str.contains("2steps")]
     data_3steps = data[data["key"].str.contains("3steps")]
