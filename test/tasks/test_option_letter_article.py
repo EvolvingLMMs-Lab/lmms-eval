@@ -30,6 +30,11 @@ def test_llava_interleave_bench_mcq_acc_ignores_article(pred, gold, expected):
         ("a", "A", 1.0),
         ("(B) left", "B", 1.0),
         ("The answer is C.", "C", 1.0),
+        # Replies that end with the option label as written in the dataset ("A. right") still read A.
+        ("The door is to the right of the shelves.\nA. right", "A. right", 1.0),
+        ("The pillow is on my left. A. left", "A. left", 1.0),
+        ("(A) left", "A. left", 1.0),
+        ("A cat is on the left", "A. left", 0.0),
         # The article "a" in the last line is not option A.
         ("The camera faces a table", "A", 0.0),
         ("The camera faces a table", "B", 0.0),

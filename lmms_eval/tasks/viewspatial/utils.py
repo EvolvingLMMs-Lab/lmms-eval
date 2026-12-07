@@ -82,6 +82,10 @@ def _extract_pred_option(text):
     bare = re.fullmatch(r"\W*([A-D])\W*", text, re.IGNORECASE)
     if bare:
         return bare.group(1).upper()
+    # An option label such as "A. left", "(A) left" or "A: left" names the option, even after prose
+    lead = re.search(r"(?<!\w)([A-D])[.):](?:\s|$)", text)
+    if lead:
+        return lead.group(1)
     # "a" inside a sentence is the article, not option A
     match = re.search(r"\b([B-D])\b", text, re.IGNORECASE)
     return match.group(1).upper() if match else None
