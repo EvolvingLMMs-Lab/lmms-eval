@@ -155,56 +155,104 @@ def test_keep_retry_requires_longer_and_dense():
     assert w._keep_retry("a b", "a b c", 20.0) is False
 
 
-def test_generate_with_fallback_omits_gzip_kwargs_when_disabled():
+class _Params:
+    def __init__(self, temperature=0.0):
+        self.temperature = temperature
+        self.logprobs = None
+        self.max_tokens = 256
+
+    def clone(self):
+        return copy.copy(self)
+
+
+def _completion(token_ids, text="", cumulative_logprob=None):
+    return SimpleNamespace(token_ids=token_ids, text=text, cumulative_logprob=cumulative_logprob)
+
+
+def _output(completion):
+    return SimpleNamespace(outputs=[completion])
+
+
+def test_needs_fallback_empty_and_logprob():
+    assert w._needs_fallback(_completion([]), w._WHISPER_VOCAB_SIZE) is True
+    diverse = list(range(1000, 5000, 13))
+    assert w._needs_fallback(_completion(diverse, text="a ordinary sentence"), w._WHISPER_VOCAB_SIZE) is False
+    assert w._needs_fallback(_completion(diverse, text="a ordinary sentence", cumulative_logprob=-1.5 * len(diverse)), w._WHISPER_VOCAB_SIZE) is True
+
+
+def test_needs_fallback_repeated_sentence_stays():
+    text = "Mary had a little lamb, its fleece was white as snow. " * 2
+    assert w._needs_fallback(_completion(list(range(40)), text=text), w._WHISPER_VOCAB_SIZE) is False
+
+
+def test_needs_fallback_short_loop_retries():
+    assert w._needs_fallback(_completion([7, 8] * 12, text="thank you. " * 12), w._WHISPER_VOCAB_SIZE) is True
+
+
+def test_generate_with_fallback_omits_ladder_when_disabled():
     captured = []
 
     class _LLM:
         def generate(self, prompts, sampling_params, **kwargs):
-            captured.append(kwargs)
+            captured.append((sampling_params, kwargs))
             return ["ok"]
 
-    w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=types.SimpleNamespace(), enable_fallback=False)
-    assert captured == [{"use_tqdm": False}]
+    params = _Params()
+    out = w._generate_with_fallback(_LLM(), ["p"], params, enable_fallback=False)
+    assert out == ["ok"]
+    assert captured == [(params, {"use_tqdm": False})]
+    assert params.temperature == 0.0
+    assert params.logprobs is None
 
 
-def test_generate_with_fallback_passes_gzip_kwargs_for_librispeech():
-    captured = []
-    whisper_mod = types.SimpleNamespace(
-        TEMPERATURES=(0.0, 1.0),
-        COMPRESSION_RATIO_THRESHOLD=1.35,
-        LOGPROB_THRESHOLD=-1.0,
-    )
+def test_generate_with_fallback_retries_only_the_failing_clip():
+    calls = []
+    clean = _completion(list(range(30)), text="the cat sat on the mat and then left")
+    looping = _completion([7, 8] * 12, text="thank you. " * 12)
 
     class _LLM:
         def generate(self, prompts, sampling_params, **kwargs):
-            captured.append(kwargs)
-            return ["ok"]
+            calls.append((sampling_params.temperature, list(prompts), sampling_params.logprobs))
+            if sampling_params.temperature < 0.4:
+                return [_output(looping if prompt == "bad" else clean) for prompt in prompts]
+            return [_output(clean) for prompt in prompts]
 
-    w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=whisper_mod, enable_fallback=True)
-    assert captured[0]["temperature"] == (0.0, 1.0)
-    assert captured[0]["compression_ratio_threshold"] == 1.35
-    assert captured[0]["logprob_threshold"] == -1.0
+    params = _Params()
+    out = w._generate_with_fallback(_LLM(), ["good", "bad"], params, enable_fallback=True)
+    assert [step[0] for step in calls] == [0.0, 0.2, 0.4]
+    assert calls[0][1] == ["good", "bad"]
+    assert calls[1][1] == ["bad"]
+    assert calls[2][1] == ["bad"]
+    assert out[0].outputs[0] is clean
+    assert out[1].outputs[0].text.startswith("the cat")
+    assert params.logprobs is None
 
 
-def test_generate_with_fallback_typeerror_drops_gzip_kwargs():
+def test_generate_with_fallback_keeps_last_attempt_when_all_fail():
+    temperatures = []
+
+    class _LLM:
+        def generate(self, prompts, sampling_params, **kwargs):
+            temperatures.append(sampling_params.temperature)
+            text = f"t{sampling_params.temperature}"
+            return [_output(_completion([7, 8] * 12, text="thank you. " * 12 + text))]
+
+    out = w._generate_with_fallback(_LLM(), ["bad"], _Params(), enable_fallback=True)
+    assert temperatures == list(w._HF_TEMPERATURES)
+    assert out[0].outputs[0].text.endswith("t1.0")
+
+
+def test_generate_with_fallback_skips_ladder_when_temperature_already_set():
     calls = []
 
     class _LLM:
         def generate(self, prompts, sampling_params, **kwargs):
-            calls.append(kwargs)
-            if "compression_ratio_threshold" in kwargs:
-                raise TypeError("stock LLM.generate has no gzip kwargs")
+            calls.append(sampling_params.temperature)
             return ["ok"]
 
-    whisper_mod = types.SimpleNamespace(
-        TEMPERATURES=(0.0,),
-        COMPRESSION_RATIO_THRESHOLD=1.35,
-        LOGPROB_THRESHOLD=-1.0,
-    )
-    out = w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=whisper_mod, enable_fallback=True)
+    out = w._generate_with_fallback(_LLM(), ["p"], _Params(temperature=0.2), enable_fallback=True)
     assert out == ["ok"]
-    assert "compression_ratio_threshold" in calls[0]
-    assert calls[1] == {"use_tqdm": False}
+    assert calls == [0.2]
 
 
 class _FakeSP:
@@ -218,7 +266,6 @@ class _FakeSP:
 
 def _whisper_for_retry():
     inst = w.WhisperVllm.__new__(w.WhisperVllm)
-    inst._whisper_mod = object()
     inst.calls = []
 
     def _generate(prompts, sampling_params, *, enable_fallback=False):

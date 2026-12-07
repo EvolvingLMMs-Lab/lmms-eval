@@ -1,6 +1,8 @@
 import copy
+import math
 import re
-from typing import Any, List, Optional, Sequence, Tuple, Union
+import zlib
+from typing import List, Optional, Sequence, Tuple, Union
 
 from tqdm import tqdm
 from vllm import LLM, SamplingParams
@@ -9,11 +11,14 @@ from lmms_eval.api.instance import Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 
-# HuggingFace Whisper generate_with_fallback defaults. Used when vLLM exposes
-# WhisperLLM (vllm-project/vllm#58274). Stock LLM.generate ignores these kwargs.
+# Same single-clip ladder as vLLM serving (vllm-project/vllm#58274). That
+# change lives on /v1/audio/transcriptions, so offline LLM.generate applies
+# it here. LibriSpeech clips are one chunk, so gzip 2.4 and average logprob
+# are the checks. 1.35 also matched a normal repeated phrase.
 _HF_TEMPERATURES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
-_HF_COMPRESSION_RATIO_THRESHOLD = 1.35
+_HF_COMPRESSION_RATIO_THRESHOLD = 2.4
 _HF_LOGPROB_THRESHOLD = -1.0
+_WHISPER_VOCAB_SIZE = 51866
 
 # LibriSpeech-only duration-retry when the first pass emitted no timestamps.
 # English speech is ~2 w/s. Not in HF generate_with_fallback (HF skips silence).
@@ -115,50 +120,91 @@ def _audio_prompt(audio: dict, prompt_text: str) -> dict:
     }
 
 
-def _optional_whisper_llm():
-    """WhisperLLM from vllm.entrypoints.speech_to_text (vLLM #58274); else stock LLM."""
-    try:
-        from vllm.entrypoints.speech_to_text import whisper as mod
+def _gzip_ratio(raw: bytes) -> float:
+    if not raw:
+        return 0.0
+    return len(raw) / len(zlib.compress(raw))
 
-        return mod.WhisperLLM, mod
-    except ImportError:
-        return LLM, None
+
+def _token_compression_ratio(token_ids: Sequence[int], vocab_size: int) -> float:
+    width = int(math.log2(max(vocab_size, 2)) / 8) + 1
+    raw = b"".join(int(token).to_bytes(width, "little") for token in token_ids)
+    return _gzip_ratio(raw)
+
+
+def _needs_fallback(completion, vocab_size: int) -> bool:
+    """True when a single clip should be resampled at the next temperature.
+
+    Empty decodes always retry: vLLM strips EOS, so an immediate EOS has no
+    tokens. Otherwise gzip the decoded text (token bytes only if it was not
+    detokenized) and the average logprob.
+    """
+    token_ids = list(getattr(completion, "token_ids", None) or [])
+    if not token_ids:
+        return True
+    text = getattr(completion, "text", "") or ""
+    ratio = _gzip_ratio(text.encode()) if text else _token_compression_ratio(token_ids, vocab_size)
+    if ratio > _HF_COMPRESSION_RATIO_THRESHOLD:
+        return True
+    logprob = getattr(completion, "cumulative_logprob", None)
+    return logprob is not None and logprob / len(token_ids) < _HF_LOGPROB_THRESHOLD
+
+
+def _clone_sampling_params(sampling_params):
+    cloned = sampling_params.clone() if hasattr(sampling_params, "clone") else copy.copy(sampling_params)
+    return cloned
 
 
 def _generate_with_fallback(
     llm,
     prompts,
     sampling_params,
-    whisper_mod=None,
     use_tqdm: bool = False,
     enable_fallback: bool = False,
+    vocab_size: int = _WHISPER_VOCAB_SIZE,
 ):
-    """HF gzip/logprob ladder only when enable_fallback (LibriSpeech) and WhisperLLM is present.
+    """Run stock LLM.generate, retrying LibriSpeech clips that fail the ladder.
 
-    Other tasks keep the original SamplingParams and a single generate. WhisperLLM
-    with both thresholds omitted is one super().generate() (HF short-form).
+    Fleurs and other tasks pass enable_fallback=False and stay one generate
+    at the caller's SamplingParams. A non-zero temperature also stays one shot.
+    When every temperature still fails, the last attempt is kept.
     """
-    prompts_list = prompts if isinstance(prompts, (list, tuple)) else [prompts]
-    gen_kwargs: dict[str, Any] = dict(use_tqdm=use_tqdm)
-    if enable_fallback and whisper_mod is not None:
-        gen_kwargs.update(
-            temperature=getattr(whisper_mod, "TEMPERATURES", _HF_TEMPERATURES),
-            compression_ratio_threshold=getattr(whisper_mod, "COMPRESSION_RATIO_THRESHOLD", _HF_COMPRESSION_RATIO_THRESHOLD),
-            logprob_threshold=getattr(whisper_mod, "LOGPROB_THRESHOLD", _HF_LOGPROB_THRESHOLD),
-        )
-    try:
-        return llm.generate(prompts_list, sampling_params, **gen_kwargs)
-    except TypeError:
+    prompts_list = list(prompts) if isinstance(prompts, (list, tuple)) else [prompts]
+    temperature = float(getattr(sampling_params, "temperature", 0) or 0)
+    if not enable_fallback or temperature != 0.0:
         return llm.generate(prompts_list, sampling_params, use_tqdm=use_tqdm)
+
+    chosen = [None] * len(prompts_list)
+    pending = list(range(len(prompts_list)))
+    for step, next_temperature in enumerate(_HF_TEMPERATURES):
+        params = _clone_sampling_params(sampling_params)
+        params.temperature = next_temperature
+        if getattr(params, "logprobs", None) is None:
+            params.logprobs = 0
+        subset = [prompts_list[index] for index in pending]
+        outputs = llm.generate(subset, params, use_tqdm=use_tqdm)
+        still_pending = []
+        for slot, index in enumerate(pending):
+            completion = outputs[slot].outputs[0]
+            failed = _needs_fallback(completion, vocab_size)
+            if not failed or step == len(_HF_TEMPERATURES) - 1:
+                chosen[index] = outputs[slot]
+            else:
+                still_pending.append(index)
+        pending = still_pending
+        if not pending:
+            break
+    return chosen
 
 
 @register_model("whisper_vllm")
 class WhisperVllm(lmms):
     """Whisper via vLLM.
 
-    LibriSpeech recovers early-EOT (empty / short / mid-clause prefix) and may
-    use WhisperLLM gzip/logprob fallback. Fleurs and other tasks keep the
-    original one-shot prompts and sampling parameters.
+    LibriSpeech recovers early-EOT (empty / short / mid-clause prefix) and
+    retries greedy clips that fail the vLLM temperature fallback (gzip and
+    average logprob). Fleurs and other tasks keep the original one-shot
+    prompts and sampling parameters.
     """
 
     def __init__(
@@ -171,8 +217,7 @@ class WhisperVllm(lmms):
     ) -> None:
         super().__init__()
         self._batch_size = int(batch_size)
-        llm_cls, self._whisper_mod = _optional_whisper_llm()
-        self._model = llm_cls(
+        self._model = LLM(
             model=pretrained,
             tensor_parallel_size=tensor_parallel_size,
             gpu_memory_utilization=gpu_memory_utilization,
@@ -227,13 +272,17 @@ class WhisperVllm(lmms):
         return new_list
 
     def _generate(self, prompts, sampling_params, *, enable_fallback: bool = False):
+        vocab_size = _WHISPER_VOCAB_SIZE
+        tokenizer = getattr(self.model, "get_tokenizer", None)
+        if tokenizer is not None:
+            vocab_size = len(tokenizer()) or _WHISPER_VOCAB_SIZE
         return _generate_with_fallback(
             self.model,
             prompts,
             sampling_params,
-            whisper_mod=self._whisper_mod,
             use_tqdm=False,
             enable_fallback=enable_fallback,
+            vocab_size=vocab_size,
         )
 
     def _recover_unread_tails(
@@ -365,7 +414,7 @@ class WhisperVllm(lmms):
                 audios.append(audio)
                 recover.append(use_libri_recover)
 
-            # Gzip/logprob ladder only for LibriSpeech. Other tasks (Fleurs, …)
+            # Temperature fallback only for LibriSpeech. Other tasks (Fleurs, …)
             # keep a single generate with the original SamplingParams.
             outputs = self._generate(batched_prompts, sampling_params, enable_fallback=all(recover))
             transcriptions = [output.outputs[0].text for output in outputs]
