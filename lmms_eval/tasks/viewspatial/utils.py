@@ -78,6 +78,19 @@ def extract_option(text):
     return match.group(1).upper() if match else None
 
 
+def _extract_pred_option(text):
+    bare = re.fullmatch(r"\W*([A-D])\W*", text, re.IGNORECASE)
+    if bare:
+        return bare.group(1).upper()
+    # An option label such as "A. left", "(A) left" or "A: left" names the option, even after prose
+    lead = re.search(r"(?<!\w)([A-D])[.):](?:\s|$)", text)
+    if lead:
+        return lead.group(1)
+    # "a" inside a sentence is the article, not option A
+    match = re.search(r"\b([B-D])\b", text, re.IGNORECASE)
+    return match.group(1).upper() if match else None
+
+
 def viewspatial_process_results(doc, results):
     """Processes the model's output for a single viewspatial document."""
     # extract grounded answer
@@ -89,7 +102,7 @@ def viewspatial_process_results(doc, results):
     pred = results[0]
     final_answer = extract_final_mcq_answer(pred, list("ABCD"))
     pred = pred.split("\n")[-1]
-    pred_answer = final_answer or extract_option(pred)
+    pred_answer = final_answer or _extract_pred_option(pred)
     # eval_logger.info(f"Predicted answer: {pred_answer}")
 
     score = 1.0 if pred_answer == grounded_option else 0.0
