@@ -14,6 +14,7 @@ from PIL import Image
 import lmms_eval.tasks._task_utils.file_utils as file_utils
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.filters import Filter
+from lmms_eval.llm_judge.openai_endpoint import resolve_openai_api_base
 from lmms_eval.tasks._task_utils.default_template_yaml import load_default_template_yaml
 
 config = load_default_template_yaml(__file__)
@@ -25,7 +26,8 @@ MODEL_VERSION = os.getenv("MODEL_VERSION", "gpt-4o-2024-11-20" if API_TYPE == "o
 MAX_NEW_TOKENS = 999
 
 if API_TYPE == "openai":
-    client = openai.OpenAI()
+    # Judges read OPENAI_API_URL (or its OPENAI_API_BASE alias), as documented in docs/guides/llm_judge.md.
+    client = openai.OpenAI(base_url=resolve_openai_api_base())
 elif API_TYPE == "azure":
     if "AZURE_ENDPOINT" in os.environ:
         API_URL = os.getenv("AZURE_ENDPOINT", "https://api.cognitive.microsoft.com/sts/v1.0/issueToken")

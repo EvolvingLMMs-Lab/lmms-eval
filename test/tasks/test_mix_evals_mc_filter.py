@@ -36,7 +36,7 @@ DOC = {"query": "Which one?", "options": ["red", "green", "blue", "yellow"]}
 
 def set_judge_env(monkeypatch, tmp_path, **env):
     """Default judge environment: openai API type, no proxies, no model override."""
-    for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL", "OPENAI_API_VERSION", *AZURE_VARS, *PROXY_VARS):
+    for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL", "OPENAI_API_URL", "OPENAI_API_BASE", "OPENAI_API_VERSION", *AZURE_VARS, *PROXY_VARS):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("HF_HOME", str(tmp_path))
@@ -184,6 +184,20 @@ def test_judge_model_follows_model_version(load_utils, monkeypatch, module_name,
     module.get_eval("Which one?", "blue", '["blue"]', max_tokens=16)
 
     assert [request["model"] for request in requests] == [expected, expected]
+
+
+@pytest.mark.parametrize("module_name", MODULES)
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, "https://api.openai.com/v1/"),
+        ({"OPENAI_API_URL": "http://127.0.0.1:9/v1/chat/completions"}, "http://127.0.0.1:9/v1/"),
+        ({"OPENAI_API_BASE": "http://127.0.0.1:9/v1"}, "http://127.0.0.1:9/v1/"),
+    ],
+)
+def test_judge_client_follows_documented_judge_url(load_utils, module_name, env, expected):
+    module = load_utils(module_name, **env)
+    assert str(module.client.base_url) == expected
 
 
 @pytest.mark.parametrize("module_name", MODULES)
