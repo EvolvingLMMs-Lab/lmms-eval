@@ -23,9 +23,13 @@ from apted import APTED, Config
 from apted.helpers import Tree
 from lxml import etree, html
 from tqdm import tqdm
-from zss import Node, simple_distance
 
 from lmms_eval.tasks.ocrbench_v2.parallel import parallel_process
+
+try:
+    from lynxteds.zss import Node, simple_distance  # the same distances as zss, compiled
+except ImportError:
+    from zss import Node, simple_distance
 
 
 class TableTree(Tree):

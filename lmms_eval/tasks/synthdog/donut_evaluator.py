@@ -1,13 +1,20 @@
 from typing import Any, Dict, List, Union
 
 from loguru import logger as eval_logger
-from nltk import edit_distance
 
 try:
-    import zss
-    from zss import Node
+    # The same distances from compiled code; zss and nltk are used when lynxteds is not installed.
+    from lynxteds import zss
+    from lynxteds.zss import Node
+    from rapidfuzz.distance.Levenshtein import distance as edit_distance  # installed with lynxteds
 except ImportError:
-    eval_logger.debug("Please install zss library. You can install it by running 'pip install zss'")
+    from nltk import edit_distance
+
+    try:
+        import zss
+        from zss import Node
+    except ImportError:
+        eval_logger.debug("Please install zss library. You can install it by running 'pip install zss'")
 
 
 class JSONParseEvaluator:

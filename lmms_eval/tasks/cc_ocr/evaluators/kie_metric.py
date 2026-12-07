@@ -6,15 +6,21 @@ Ported from CC-OCR kie_evaluator.py, which itself derives from the Donut paper.
 import json
 from typing import Any, Dict, List, Union
 
-import zss
-from nltk import edit_distance
-from zss import Node
-
 from lmms_eval.tasks.cc_ocr.evaluators.common import (
     kie_normalize_text,
     normalize_values_of_nested_dict,
     post_process_to_json,
 )
+
+try:
+    # The same distances from compiled code; zss and nltk are used when lynxteds is not installed.
+    from lynxteds import zss
+    from lynxteds.zss import Node
+    from rapidfuzz.distance.Levenshtein import distance as edit_distance  # installed with lynxteds
+except ImportError:
+    import zss
+    from nltk import edit_distance
+    from zss import Node
 
 
 def _flatten(data: dict) -> List:
