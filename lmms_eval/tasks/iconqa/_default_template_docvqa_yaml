@@ -4,8 +4,8 @@ dataset_kwargs:
 output_type: generate_until
 doc_to_visual: !function utils.doc_to_visual
 doc_to_text: !function utils.doc_to_text
-doc_to_target: "answers"
-# process_results: !function utils.test_process_results
+doc_to_target: "answer"
+process_results: !function utils.process_results
 generation_kwargs:
   max_new_tokens: 32
   temperature: 0
