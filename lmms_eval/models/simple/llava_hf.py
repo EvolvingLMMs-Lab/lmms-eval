@@ -347,11 +347,16 @@ class LlavaHf(lmms):
                     res.append("")
                     eval_logger.info(f"Error {e} when loading video : {visuals}")
                     pbar.update(1)
+                    continue
 
             if task_type == "image":
                 inputs = self._image_processor(images=visuals, text=text, return_tensors="pt").to(self._device, self.model.dtype)
             elif task_type == "video":
                 inputs = self._image_processor(videos=visuals, text=text, return_tensors="pt").to(self._device, self.model.dtype)
+            else:
+                # Text-only request. Without this branch `inputs` kept the previous request's
+                # prompt and image, so the model answered the wrong question.
+                inputs = self._image_processor(text=text, return_tensors="pt").to(self._device)
 
             gen_kwargs["image_sizes"] = [visuals[idx].size for idx in range(len(visuals))]
             if "max_new_tokens" not in gen_kwargs:
