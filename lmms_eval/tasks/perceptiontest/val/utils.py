@@ -72,6 +72,9 @@ def perceptiontest_val_process_results_mc_ppl(doc, result):
             min_value = value
             min_index = i
 
+    # answer_id is a string ("0".."2") in lmms-eval/PerceptionTest_Val
+    correct = 1 if min_index == int(doc["answer_id"]) else 0
+
     # Return the result with the index of the lowest value
     return {
         "accuracy": {
@@ -83,6 +86,7 @@ def perceptiontest_val_process_results_mc_ppl(doc, result):
             "area": doc["area"],
             "reasoning": doc["reasoning"],
             "tag": doc["tag"],
+            "correct": correct,
         }
     }
 
