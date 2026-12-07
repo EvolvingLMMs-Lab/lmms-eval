@@ -62,10 +62,16 @@ def mlvu_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return full_prompt
 
 
-def extract_characters_regex(s):
+def extract_characters_regex(s, choices=None):
     from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
 
-    return extract_mcq_answer(s, choices=["A", "B", "C", "D"])
+    return extract_mcq_answer(s, choices=choices or ["A", "B", "C", "D"])
+
+
+def mlvu_choices(doc):
+    """Option letters of a doc: MLVU_dev offers A-D, MLVU_Test offers A-F."""
+    candidates = doc.get("candidates") or []
+    return [chr(ord("A") + index) for index in range(len(candidates))]
 
 
 def mlvu_process_results(doc, results):
@@ -78,7 +84,7 @@ def mlvu_process_results(doc, results):
     """
     pred = results[0]
 
-    pred_ans = extract_characters_regex(pred)
+    pred_ans = extract_characters_regex(pred, mlvu_choices(doc))
 
     task_type = doc["task_type"]
     data_dict = {"question_id": doc["question"], "task_type": task_type, "pred_answer": pred_ans, "answer": doc["answer"]}
