@@ -8,14 +8,14 @@ dataset_name: null
 output_type: generate_until
 doc_to_visual: !function lmms_eval.tasks.librispeech.utils.librispeech_doc_to_audio
 doc_to_text: !function lmms_eval.tasks.librispeech.utils.librispeech_doc_to_text
-doc_to_target: "gt"
+doc_to_target: "text"
 generation_kwargs:
   max_new_tokens: 256
   temperature: 0
   top_p: 1.0
   num_beams: 1
   do_sample: false
-process_results: !function lmms_eval.tasks.librispeech.utils.librispeech_process_result
+process_results: !function lmms_eval.tasks.librispeech.utils.librispeech_openslr_process_result
 metric_list:
   - metric: wer 
     aggregation : !function lmms_eval.tasks.librispeech.utils.librispeech_wer
