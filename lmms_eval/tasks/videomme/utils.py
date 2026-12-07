@@ -293,11 +293,12 @@ def _restated_option(s, options):
     ``C. Che Guevara's.``, ``B. (a)(c)(b).`` and ``C\\nBerries.`` restate the
     option exactly as the prompt lists it, so they pick that option. The shared
     parser abstains on them when the option text has letter labels of its own
-    (``a.m.``, ``Vitamin D.``, ``(a)(b)(c)``) or when a newline follows the letter.
+    (``a.m.``, ``Vitamin D.``, ``(a)(b)(c)``) or when a line break (LF, CRLF or CR)
+    follows the letter.
     The letter must be the one the option is listed under: ``B.`` is never read
     as option ``C. B.``.
     """
-    match = re.fullmatch(r"([A-D])(?:\.\s+|[ \t]*\n\s*)(.+)", s.strip(), re.DOTALL) if isinstance(s, str) else None
+    match = re.fullmatch(r"([A-D])(?:\.\s+|[ \t]*[\r\n]\s*)(.+)", s.strip(), re.DOTALL) if isinstance(s, str) else None
     if not match:
         return ""
     letter, text = match.groups()

@@ -74,6 +74,12 @@ def _scored(process_results, question_id, reply):
         ("001-1", "C\nBerries."),
         ("309-2", "C\nChe Guevara's."),
         ("001-1", "C.\nBerries."),
+        # The same with Windows (CRLF) or old Mac (CR) line endings.
+        ("001-1", "C\r\nBerries."),
+        ("309-2", "C \r\nChe Guevara's."),
+        ("001-1", "C.\r\nBerries."),
+        ("001-1", "C\rBerries."),
+        ("001-1", "C.\rBerries."),
         # Without the final period, or with extra spaces.
         ("259-1", "B. 6:00 a.m"),
         ("309-2", "  C.  Che  Guevara's.  "),
@@ -89,6 +95,7 @@ def test_reply_that_restates_the_gold_option_is_credited(process_results, questi
         # A wrong letter followed by the gold option text picks the wrong letter or nothing.
         ("001-1", "B. Berries.", "B"),
         ("001-1", "B\nBerries.", ""),
+        ("001-1", "B\r\nBerries.", ""),
         ("001-1", "The answer is B. Berries.", "B"),
         ("001-1", "B, because the video shows Berries.", ""),
         # A wrong option restated in full.
@@ -117,6 +124,7 @@ def test_well_formed_letter_reply_keeps_its_score(process_results, reply):
         # More than the option: the shared parser decides, as before.
         ("C. Berries. They cover the tree.", "C"),
         ("C\nWait, the answer is D.", "D"),
+        ("C\r\nWait, the answer is D.", "D"),
         ("C. Berries.\n\nFinal answer: D", "D"),
         ("C\nThe tree has the most berries.", ""),
         ("Berries.", ""),
