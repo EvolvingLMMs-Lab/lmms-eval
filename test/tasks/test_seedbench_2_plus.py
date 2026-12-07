@@ -1,4 +1,4 @@
-"""SEED-Bench-2-Plus scores the option a reply states; a reply that states none is wrong."""
+"""SEED-Bench-2-Plus scores the option a reply states, not the first character of a word."""
 
 import pytest
 
@@ -20,6 +20,16 @@ def _score(answer, reply, image_type="chart"):
 
 def _expected(image_type, score):
     return {f"seedbench_2_plus_{image_type.capitalize()}": score, "seedbench_2_plus_all": score}
+
+
+def _main_prediction(reply):
+    """The rule on main before this fix: the first character of the stripped reply."""
+    pred = reply.strip()
+    return pred[0] if len(pred) > 1 else pred
+
+
+# A word that starts with an option letter names no option.
+NO_OPTION = ["Based on the chart, I cannot tell.", "based on the chart, i cannot tell.", "Because the line rises"]
 
 
 @pytest.mark.parametrize(
@@ -48,21 +58,67 @@ def test_well_formed_answer_keeps_its_score(reply):
 
 
 @pytest.mark.parametrize("image_type", IMAGE_TYPES)
-@pytest.mark.parametrize(
-    "reply",
-    [
-        "Based on the chart, I cannot tell.",  # the first character is "B"
-        "based on the chart, i cannot tell.",
-        "B or C",
-        "Because the line rises.",
-        "",
-    ],
-)
-def test_reply_without_one_stated_option_scores_zero_on_every_metric(reply, image_type):
+@pytest.mark.parametrize("reply", [*NO_OPTION, "Because the line rises.", ""])
+def test_reply_without_an_option_scores_zero_on_every_metric(reply, image_type):
     for gold in "ABCD":
         assert _score(gold, reply, image_type) == _expected(image_type, 0.0), (reply, gold)
     results = seed_process_result(_doc("B", image_type), [reply])
     assert [value["pred"] for value in results.values()] == ["", ""]
+
+
+# (reply, prediction). Every reply that main credits keeps its credit, except NO_OPTION.
+REPLIES = [
+    ("A", "A"),
+    ("b", "B"),
+    ("C.", "C"),
+    ("D. Shanghai", "D"),
+    ("B)", "B"),
+    ("B: 42%", "B"),
+    ("C, the bar is tallest", "C"),
+    ("B is correct", "B"),
+    ("B because the line rises", "B"),
+    ("B since the line rises", "B"),
+    ("B (2020)", "B"),
+    ("B - 2020", "B"),
+    ("B, 2020", "B"),
+    ("B\n", "B"),
+    ("b.", "B"),
+    ("b)", "B"),
+    ("(b)", "B"),
+    ("Option B", "B"),
+    ("option b", "B"),
+    ("B. 42%", "B"),
+    ("B: Shanghai", "B"),
+    ("**B. Shanghai**", "B"),
+    ("B 2020", "B"),
+    ("B Shanghai", "B"),
+    ("A blue bar is tallest", "A"),  # read by the first character, as on main
+    ("Because the line rises", ""),
+    ("A or B", "A"),  # read by the first character, as on main
+    ("B or C", "B"),  # read by the first character, as on main
+    ("B and C", "B"),  # read by the first character, as on main
+    ("I think it's C", ""),
+    ("I think the answer is C", "C"),
+    ("C\n\nThe bar for 2020 is the tallest.", "C"),
+    ("None of the options", ""),
+    ("Based on the chart, I cannot tell.", ""),
+    ("based on the chart, i cannot tell.", ""),
+    ("The correct option is B", "B"),
+    ("B.Shanghai", "B"),
+    ("B:Shanghai", "B"),
+    ("[B]", "B"),
+    ("'B'", "B"),
+    ('"B"', "B"),
+]
+
+
+@pytest.mark.parametrize(("reply", "prediction"), REPLIES)
+def test_no_reply_scores_lower_than_on_main_unless_it_names_no_option(reply, prediction):
+    assert seed_process_result(_doc("A"), [reply])["seedbench_2_plus_all"]["pred"] == prediction
+    for gold in "ABCD":
+        before = 1.0 if _main_prediction(reply).lower() == gold.lower() else 0.0
+        now = _score(gold, reply)["seedbench_2_plus_all"]
+        assert (now == 0.0) if reply in NO_OPTION else (now >= before), (reply, gold, before, now)
 
 
 @pytest.mark.parametrize("image_type", IMAGE_TYPES)
