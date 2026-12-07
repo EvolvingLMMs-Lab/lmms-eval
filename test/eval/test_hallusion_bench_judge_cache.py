@@ -134,7 +134,7 @@ def test_offline_chat_completions_judge_is_keyed_per_prediction(tmp_path):
 
     assert len(server.payloads) == 2 * len(ANSWERS)
     first = server.payloads[0]
-    assert first["model"] == "gpt-4"
+    assert first["model"] == hb_utils._judge_model()
     assert first["max_tokens"] == 16
     assert first["messages"] == [{"role": "user", "content": first["messages"][0]["content"]}]
     assert "Prediction answer:Yes" in first["messages"][0]["content"]
