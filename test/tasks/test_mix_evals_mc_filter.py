@@ -6,48 +6,69 @@ same way they do against the live API.
 """
 
 import importlib
+import importlib.util
 import json
 import sys
+from pathlib import Path
 
+import datasets
 import httpx
 import openai
 import pytest
 
+from lmms_eval.api.instance import Instance
 from lmms_eval.api.metrics import exact_match_hf_evaluate
+from lmms_eval.api.task import ConfigurableTask
 from lmms_eval.filters import build_filter_ensemble
+from lmms_eval.tasks import TaskManager
 
 MODULES = [
     "lmms_eval.tasks.mix_evals.image2text.utils",
     "lmms_eval.tasks.mix_evals.video2text.utils",
 ]
+IMAGE2TEXT_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks" / "mix_evals" / "image2text"
+PROXY_VARS = ("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "https_proxy", "http_proxy")
 GOLDS = ["0", "1", "2", "3"]
 DOC = {"query": "Which one?", "options": ["red", "green", "blue", "yellow"]}
 
 
+def set_judge_env(monkeypatch, tmp_path, **env):
+    """Default judge environment: openai API type, no proxies, no model override."""
+    for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL", *PROXY_VARS):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
+def load_isolated(monkeypatch, tmp_path, module_name, **env):
+    """Execute a fresh copy of the module once, as a normal import would register it.
+
+    An already-imported copy is left untouched; ``monkeypatch`` puts back the
+    previous ``sys.modules`` entry and parent package attribute at teardown.
+    """
+    set_judge_env(monkeypatch, tmp_path, **env)
+    spec = importlib.util.find_spec(module_name)
+    module = importlib.util.module_from_spec(spec)
+    parent_name, _, child = module_name.rpartition(".")
+    monkeypatch.setitem(sys.modules, module_name, module)
+    monkeypatch.setattr(importlib.import_module(parent_name), child, module, raising=False)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "NUM_SECONDS_TO_SLEEP", 0)
+    return module
+
+
 @pytest.fixture
 def load_utils(monkeypatch, tmp_path):
-    """Import a MixEval utils module from a clean default environment."""
-    loaded = []
-
     def load(module_name, **env):
-        for name in ("API_TYPE", "MODEL_VERSION", "OPENAI_BASE_URL"):
-            monkeypatch.delenv(name, raising=False)
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("HF_HOME", str(tmp_path))
-        for name, value in env.items():
-            monkeypatch.setenv(name, value)
-        module = importlib.reload(importlib.import_module(module_name))
-        monkeypatch.setattr(module, "NUM_SECONDS_TO_SLEEP", 0)
-        loaded.append(module)
-        return module
+        return load_isolated(monkeypatch, tmp_path, module_name, **env)
 
-    yield load
-    for module in loaded:
-        sys.modules.pop(module.__name__, None)
+    return load
 
 
-def judge(monkeypatch, module, reply=None, status=200):
-    """Point the module's judge client at a stub transport; return the request log."""
+def stub_client(reply=None, status=200):
+    """Real OpenAI client over a stub transport; returns the client and its request log."""
     requests = []
 
     def handler(request):
@@ -67,6 +88,12 @@ def judge(monkeypatch, module, reply=None, status=200):
         )
 
     client = openai.OpenAI(api_key="test-key", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    return client, requests
+
+
+def judge(monkeypatch, module, reply=None, status=200):
+    """Point the module's judge client at a stub transport; return the request log."""
+    client, requests = stub_client(reply, status)
     monkeypatch.setattr(module, "client", client)
     return requests
 
@@ -79,6 +106,23 @@ def build_filter(module):
 def scores(filtered):
     # Same scoring as the mc yaml: exact_match with ignore_case and ignore_punctuation, after process_results strips.
     return [exact_match_hf_evaluate(predictions=[filtered.strip()], references=[gold], ignore_case=True, ignore_punctuation=True)["exact_match"] for gold in GOLDS]
+
+
+def test_isolated_load_ignores_proxies_and_restores_import_state(monkeypatch, tmp_path):
+    module_name = MODULES[0]
+    parent = importlib.import_module(module_name.rpartition(".")[0])
+    missing = object()
+    before = (sys.modules.get(module_name, missing), getattr(parent, "utils", missing))
+    # httpx would need the optional `socksio` package to build a client behind this proxy.
+    monkeypatch.setenv("ALL_PROXY", "socks5://127.0.0.1:9")
+
+    with pytest.MonkeyPatch.context() as mp:
+        module = load_isolated(mp, tmp_path, module_name)
+        assert sys.modules[module_name] is module
+        assert parent.utils is module
+        assert before[0] is missing or before[0] is not module
+
+    assert (sys.modules.get(module_name, missing), getattr(parent, "utils", missing)) == before
 
 
 @pytest.mark.parametrize("module_name", MODULES)
@@ -142,3 +186,32 @@ def test_freeform_judge_failure_still_scores_zero(load_utils, monkeypatch, modul
     judge(monkeypatch, module, status=404)
 
     assert module.get_eval("Which one?", "blue", '["blue"]', max_tokens=16, retries=2) == "[[0.0]]"
+
+
+@pytest.mark.parametrize(
+    ("gold", "reply", "status", "expected"),
+    [("1", "The option chosen by the model: [[B]].", 200, 1.0), ("0", "[[A]]", 200, 1.0), ("0", None, 404, 0.0)],
+)
+def test_yaml_task_scores_judged_answer(monkeypatch, tmp_path, gold, reply, status, expected):
+    """mix_evals_image2text_mc.yaml through TaskManager and ConfigurableTask; only the dataset download is replaced."""
+    set_judge_env(monkeypatch, tmp_path)
+    row = {"id": "0", "input_file": ["unused.jpg"], "query": DOC["query"], "options": DOC["options"], "reference_answer": [gold]}
+
+    def one_row_download(self, dataset_kwargs=None):
+        self.dataset = datasets.DatasetDict({self.config.test_split: datasets.Dataset.from_list([row])})
+
+    monkeypatch.setattr(ConfigurableTask, "download", one_row_download)
+    task = TaskManager(include_path=str(IMAGE2TEXT_DIR), include_defaults=False).load_task_or_group("mix_evals_image2text_mc")["mix_evals_image2text_mc"]
+    (ensemble,) = task._filters
+    (mc_filter,) = ensemble.filters
+    assert type(mc_filter).__name__ == "GPTMultiChoiceFilter"
+    mc_filter.client, requests = stub_client(reply, status)
+    monkeypatch.setitem(type(mc_filter).apply.__globals__, "NUM_SECONDS_TO_SLEEP", 0)
+
+    instance = Instance("generate_until", (), 0, metadata={"task": "mix_evals_image2text_mc", "doc_id": 0, "repeats": 1}, resps=["B"])
+    task._instances = [instance]
+    task.apply_filters()
+    result = task.process_results(task.test_docs()[0], [instance.filtered_resps[ensemble.name]])
+
+    assert requests and requests[0]["model"] == "gpt-4o-2024-11-20"
+    assert result == {"exact_match": expected}
