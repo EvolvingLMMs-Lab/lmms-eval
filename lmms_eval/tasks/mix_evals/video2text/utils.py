@@ -14,17 +14,20 @@ from PIL import Image
 import lmms_eval.tasks._task_utils.file_utils as file_utils
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.filters import Filter
+from lmms_eval.llm_judge.openai_endpoint import resolve_openai_api_base
 from lmms_eval.tasks._task_utils.default_template_yaml import load_default_template_yaml
 
 config = load_default_template_yaml(__file__)
 
 NUM_SECONDS_TO_SLEEP = 5
 API_TYPE = os.getenv("API_TYPE", "openai")
-MODEL_VERSION = "gpt-3.5-turbo-0125"
+# On Azure, `model` is the deployment name, so keep the existing deployment name there.
+MODEL_VERSION = os.getenv("MODEL_VERSION", "gpt-4o-2024-11-20" if API_TYPE == "openai" else "gpt-3.5-turbo-0125")
 MAX_NEW_TOKENS = 999
 
 if API_TYPE == "openai":
-    client = openai.OpenAI()
+    # Judges read OPENAI_API_URL (or its OPENAI_API_BASE alias), as documented in docs/guides/llm_judge.md.
+    client = openai.OpenAI(base_url=resolve_openai_api_base())
 elif API_TYPE == "azure":
     if "AZURE_ENDPOINT" in os.environ:
         API_URL = os.getenv("AZURE_ENDPOINT", "https://api.cognitive.microsoft.com/sts/v1.0/issueToken")
@@ -340,17 +343,12 @@ Your Judgment:
 
 
 class GPTMultiChoiceFilter(Filter):
-    def __init__(self, gpt_version: str = "gpt-3.5-turbo-0125", retries: int = 5):
+    def __init__(self, gpt_version: str = MODEL_VERSION, retries: int = 5):
         """
         Can define custom behavior here, if an individual instantiation of a Filter class should have state.
         """
         self.gpt_version = gpt_version
-
-        if API_TYPE == "openai":
-            self.client = openai.OpenAI(api_key=API_KEY)
-        elif API_TYPE == "azure":
-            self.client = openai.AzureOpenAI(api_key=API_KEY, azure_endpoint=API_URL)
-
+        self.client = client
         self.retries = retries
 
     def apply(self, resps, docs):
@@ -370,12 +368,13 @@ class GPTMultiChoiceFilter(Filter):
                 "messages": message,
                 "max_tokens": MAX_NEW_TOKENS,
             }
-            result = 0
+            # A failed or unparsable judge call must not count as option A ("0").
+            result = "[invalid]"
             for attempt in range(self.retries):
                 try:
                     # response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
                     # print(payload)
-                    response = client.chat.completions.create(**payload)
+                    response = self.client.chat.completions.create(**payload)
                     # print(response)
                     # response.raise_for_status()
 
@@ -396,7 +395,7 @@ class GPTMultiChoiceFilter(Filter):
                             # print("=====")
                             # print(content, result)
                         else:
-                            result = 0
+                            result = "[invalid]"
                     break  # If successful, break out of the loop
 
                 except Exception as e:
@@ -408,7 +407,7 @@ class GPTMultiChoiceFilter(Filter):
                         time.sleep(NUM_SECONDS_TO_SLEEP)
                     else:  # If this was the last attempt, log and return empty
                         eval_logger.error(f"All {self.retries} attempts failed. Last error message: {e}")
-                        result = 0
+                        result = "[invalid]"
                         break
             results.append(str(result))
         return results
