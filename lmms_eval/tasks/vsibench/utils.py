@@ -44,8 +44,8 @@ _NUMBER_WORDS = {
     "hundred": 100,
     "thousand": 1000,
 }
-# Thousands-separated ("1,200"), plain ("3", "2.5"), or leading-dot (".5") numbers.
-_NUM_RE = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?|(?<!\w)\.\d+)")
+# Plain ("3", "2.5") or leading-dot (".5", not attached to a word) numbers.
+_NUM_RE = re.compile(r"-?(?:\d+(?:\.\d+)?|(?<!\w)\.\d+)")
 
 MCA_QUESTION_TYPES = [
     "object_rel_direction_easy",
@@ -209,7 +209,7 @@ def to_float(pred):
 def extract_number(text):
     """Pull the first numeric value out of a model response.
 
-    Handles bare digits ("3", "3.0", ".5", "1,200"), digits embedded in a sentence
+    Handles bare digits ("3", "3.0", ".5"), digits embedded in a sentence
     ("There are 3 boxes"), and English number words ("three", "Three boxes.",
     "twenty-one", "three hundred and twenty-one"). Returns None if nothing
     numeric is found.
@@ -245,7 +245,7 @@ def extract_number(text):
     digit_first = digit_match is not None and (word_run_start is None or digit_match.start() < word_run_start)
     if digit_first:
         try:
-            return float(digit_match.group(0).replace(",", ""))
+            return float(digit_match.group(0))
         except ValueError:
             pass
 
