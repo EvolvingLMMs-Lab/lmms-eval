@@ -1,4 +1,10 @@
 import json
+import re
+
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
+# An option letter that opens the reply on its own: "B, 2020", "B Shanghai"; not the "B" of "Based".
+_LEADING_CHOICE = re.compile(r"[A-D](?![A-Za-z])", re.IGNORECASE)
 
 
 def seed_doc_to_visual(doc):
@@ -23,9 +29,10 @@ def seed_doc_to_text(doc, model_specific_kwargs=None):
 
 
 def seed_process_result(doc, result):
-    pred = result[0].strip()
-    if len(pred) > 1:
-        pred = pred[0]
+    reply = result[0].strip()
+    pred = extract_final_mcq_answer(reply, list("ABCD"))
+    if not pred and _LEADING_CHOICE.match(reply):
+        pred = reply[0].upper()
     answer = doc["answer"]
     data_type = doc["question_image_type"].capitalize()
 
