@@ -1,6 +1,7 @@
 import random
 import re
 from pathlib import Path
+from unittest.mock import Mock
 
 import datasets
 import pytest
@@ -87,6 +88,37 @@ def main_process_results_mc(doc, result):
             "question": doc["question"],
             "pred_id": index,
             "answer_id": doc["answer_id"],
+            "correct": correct,
+        }
+    }
+
+
+# Copied verbatim from 400392a1:lmms_eval/tasks/perceptiontest/val/utils.py (mcppl scoring before the finite-loss check).
+def previous_process_results_mc_ppl(doc, result):
+    # Initialize minimum value and index
+    min_value = float("inf")
+    min_index = -1
+
+    # Iterate through the results to find the index of the lowest value
+    for i, (value, _) in enumerate(result):
+        if value < min_value:
+            min_value = value
+            min_index = i
+
+    # answer_id is a string ("0".."2") in lmms-eval/PerceptionTest_Val
+    correct = 1 if min_index == int(doc["answer_id"]) else 0
+
+    # Return the result with the index of the lowest value
+    return {
+        "accuracy": {
+            "video_name": doc["video_name"],
+            "question": doc["question"],
+            "question_id": doc["question_id"],
+            "pred_id": min_index,
+            "answer_id": doc["answer_id"],
+            "area": doc["area"],
+            "reasoning": doc["reasoning"],
+            "tag": doc["tag"],
             "correct": correct,
         }
     }
@@ -193,3 +225,56 @@ def test_mcppl_record_keeps_existing_fields():
         "tag": ["place recognition"],
         "correct": 0,
     }
+
+
+def patch_logger(monkeypatch, task):
+    """load_yaml_config imports utils.py by path, so patch the logger the task's own process_results sees."""
+    logger = Mock()
+    monkeypatch.setitem(task.config.process_results.__globals__, "eval_logger", logger)
+    return logger
+
+
+NAN = float("nan")
+INF = float("inf")
+
+
+@pytest.mark.parametrize(
+    "row, losses, expected_warning",
+    [
+        # Reviewer's row: gold "2"; option 0 was never compared, yet 400392a1 credited option 2.
+        (REAL_ROWS[0], [NAN, 2.0, 0.3], "3 option results for 3 options, 1 non-finite"),
+        (REAL_ROWS[0], [NAN, NAN, NAN], "3 option results for 3 options, 3 non-finite"),
+        (REAL_ROWS[0], [0.5, 1.0, -INF], "3 option results for 3 options, 1 non-finite"),
+        # Gold "1": too few / too many option results would otherwise still pick option 1.
+        (REAL_ROWS[2], [0.9, 0.2], "2 option results for 3 options, 0 non-finite"),
+        (REAL_ROWS[2], [0.9, 0.2, 0.5, 0.7], "4 option results for 3 options, 0 non-finite"),
+    ],
+    ids=["nan_option", "all_nan", "neg_inf_at_gold", "too_few_results", "too_many_results"],
+)
+def test_mcppl_incomplete_comparison_scores_wrong_and_warns(monkeypatch, row, losses, expected_warning):
+    task = make_task(monkeypatch, "perceptiontest_mcppl.yaml", [row])
+    logger = patch_logger(monkeypatch, task)
+    output = score(task, [[(loss, False) for loss in losses]])
+
+    [record] = output.sample_metrics[("accuracy", "none")]
+    assert (record["pred_id"], record["correct"]) == (-1, 0)
+    assert output.agg_metrics["accuracy,none"] == 0.0
+    logger.warning.assert_called_once()
+    message = logger.warning.call_args.args[0]
+    assert expected_warning in message
+    assert row["video_name"] in message and f"question_id={row['question_id']}" in message
+
+
+def test_mcppl_finite_losses_score_as_before(monkeypatch):
+    rows = synthetic_rows(FULL_SPLIT_SIZE)
+    rng = random.Random(1)
+    # One decimal place so many rows have tied minima; ties must still go to the first lowest option.
+    responses = [[(round(rng.uniform(0.0, 3.0), 1), False) for _ in row["options"]] for row in rows]
+    task = make_task(monkeypatch, "perceptiontest_mcppl.yaml", rows)
+    logger = patch_logger(monkeypatch, task)
+    output = score(task, responses)
+
+    previous = [previous_process_results_mc_ppl(row, response)["accuracy"] for row, response in zip(rows, responses)]
+    assert output.sample_metrics[("accuracy", "none")] == previous
+    assert output.agg_metrics["accuracy,none"] == main_aggregate_accuracy(previous, None)
+    logger.warning.assert_not_called()

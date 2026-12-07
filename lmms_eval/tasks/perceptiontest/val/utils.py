@@ -1,6 +1,9 @@
+import math
 import os
 import re
 import sys
+
+from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.default_template_yaml import load_default_template_yaml
 
@@ -66,11 +69,16 @@ def perceptiontest_val_process_results_mc_ppl(doc, result):
     min_value = float("inf")
     min_index = -1
 
-    # Iterate through the results to find the index of the lowest value
-    for i, (value, _) in enumerate(result):
-        if value < min_value:
-            min_value = value
-            min_index = i
+    # A prediction needs one finite loss per option; otherwise score the sample as wrong
+    non_finite = sum(1 for value, _ in result if not math.isfinite(value))
+    if len(result) != len(doc["options"]) or non_finite:
+        eval_logger.warning(f"perceptiontest_val_mcppl {doc['video_name']} question_id={doc['question_id']}: {len(result)} option results for {len(doc['options'])} options, {non_finite} non-finite losses; scoring as wrong")
+    else:
+        # Iterate through the results to find the index of the lowest value
+        for i, (value, _) in enumerate(result):
+            if value < min_value:
+                min_value = value
+                min_index = i
 
     # answer_id is a string ("0".."2") in lmms-eval/PerceptionTest_Val
     correct = 1 if min_index == int(doc["answer_id"]) else 0
