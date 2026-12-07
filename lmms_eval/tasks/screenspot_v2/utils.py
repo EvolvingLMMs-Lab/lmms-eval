@@ -112,6 +112,9 @@ def screenspot_v2_process_results(doc, result):
         width, height = int(doc["image_width"]), int(doc["image_height"])
     gt_bbox = _normalize_bbox_to_xyxy(doc["bbox"], width, height)
 
+    # The prompt asks for [x, y] in [0, 1]. A value above 1 is read as a pixel of the original
+    # screenshot (image_width x image_height). Replies on a 0-1000 grid (e.g. Qwen-VL style) are
+    # not rescaled, so a ScreenSpot-v2 score from such a model is not meaningful.
     if point is not None and (point[0] > 1 or point[1] > 1):
         point = (point[0] / width, point[1] / height)
 
