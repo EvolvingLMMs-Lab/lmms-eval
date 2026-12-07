@@ -177,3 +177,18 @@ def test_right_composite_with_wrong_step_is_rote_memorization():
     assert rates["RoteMemorization_strict_rate"] == "100.00%"
     assert rates["RoteMemorization_loose_rate"] == "0.00%"
     assert utils.wemath_aggregate_results_strict(results) == "{:.2%}".format(524 / 525)
+
+
+def test_offset_run_with_a_right_composite_names_what_is_zero(warnings):
+    # --offset 3 --limit 1: only the composite row of the first three-step
+    # problem, answered correctly. The join starts from the first step row,
+    # which the slice skips, so the composite is never classified.
+    results = _results(DOCS[3:4], lambda doc: True)
+    assert [(row["key"], row["acc_score"]) for row in results] == [("3steps_multi", 1.0)]
+
+    assert utils.wemath_aggregate_results_loose(results) == "100.00%"
+    assert utils.wemath_aggregate_results_strict(results) == "100.00%"
+
+    assert not any("answered correctly" in message for message in warnings)
+    assert any("CompleteMastery_strict + RoteMemorization_strict = 0" in message for message in warnings)
+    assert any("1 of 1740 testmini rows" in message and "--offset" in message for message in warnings)

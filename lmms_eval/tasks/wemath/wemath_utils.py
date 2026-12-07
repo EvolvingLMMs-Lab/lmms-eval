@@ -34,13 +34,15 @@ def calculate_metrics(merged_2steps, merged_3steps):
     return metrics
 
 
-# Rote memorization is measured among the multi-step questions answered correctly
-# (CompleteMastery + RoteMemorization). With none of them, the rate is undefined.
+# Rote memorization is measured among the composite questions classified as
+# CompleteMastery or RoteMemorization. With none of them, the rate is undefined.
 def _rote_memorization_rate(total_counts, mode):
     rote = total_counts[f"RoteMemorization_{mode}"]
     denominator = total_counts[f"CompleteMastery_{mode}"] + rote
     if denominator == 0:
-        eval_logger.warning(f"WeMath: no multi-step question answered correctly (CompleteMastery_{mode}=0, RoteMemorization_{mode}=0); RoteMemorization_{mode}_rate is N/A, the score is not affected")
+        eval_logger.warning(
+            f"WeMath: CompleteMastery_{mode} + RoteMemorization_{mode} = 0 (no composite question in these results was classified as mastered or rote-memorized); RoteMemorization_{mode}_rate is N/A, the score is not affected"
+        )
         return "N/A"
     return "{:.2%}".format(rote / denominator)
 

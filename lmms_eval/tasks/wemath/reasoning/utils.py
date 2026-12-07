@@ -67,7 +67,9 @@ def wemath_reasoning_process_results(doc, results):
 def wemath_aggregate_results(results, metric_name):
     data = pd.DataFrame(results)
     if len(data) != TESTMINI_ROWS:
-        eval_logger.warning(f"WeMath: {len(data)} of {TESTMINI_ROWS} testmini rows; the score still divides by all 525 problems and counts missing ones as mastered, so a partial run (e.g. --limit) overstates it")
+        eval_logger.warning(
+            f"WeMath: {len(data)} of {TESTMINI_ROWS} testmini rows; the score still divides by all 525 problems, and problems missing from the run or only partly in it (e.g. --limit, --offset) may add no penalty, so a partial run overstates it"
+        )
     data["joker"] = data["acc_score"] == 1.0
     data_2steps = data[data["key"].str.contains("2steps")]
     data_3steps = data[data["key"].str.contains("3steps")]
