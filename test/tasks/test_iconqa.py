@@ -15,10 +15,21 @@ TASK_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks" / "iconqa
 
 @pytest.fixture(params=["val", "test"])
 def task(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> ConfigurableTask:
+    missing_image_row = {
+        "val": {"question_id": "441", "question": "Which object is beside the baseball?", "ques_type": "choose_img", "choices": "choice_0.png,choice_1.png,choice_2.png,choice_3.png,choice_4.png", "answer": "choice_2.png"},
+        "test": {
+            "question_id": "42",
+            "question": "Which tool would you use to find out how much time you have before dinner?",
+            "ques_type": "choose_img",
+            "choices": "choice_0.png,choice_1.png,choice_2.png,choice_3.png",
+            "answer": "choice_3.png",
+        },
+    }[request.param]
     rows = [
         {"question_id": "1", "question": "How many dice long is the line?", "ques_type": "fill_in_blank", "choices": None, "answer": "3"},
         {"question_id": "39", "question": "What fraction of the shape is purple?", "ques_type": "choose_txt", "choices": "1/4,1/3,1/5,1/2", "answer": "1/2"},
-        {"question_id": "441", "question": "Which object is beside the baseball?", "ques_type": "choose_img", "choices": "choice_0.png,choice_1.png,choice_2.png,choice_3.png,choice_4.png", "answer": "choice_2.png"},
+        {"question_id": "5", "question": "What shape comes next?", "ques_type": "choose_img", "choices": "choice_0.png,choice_1.png", "answer": "choice_1.png"},
+        missing_image_row,
     ]
 
     def download(task: ConfigurableTask, dataset_kwargs: dict | None) -> None:
@@ -41,12 +52,12 @@ def test_fill_in_answer_keeps_fuzzy_anls(task: ConfigurableTask) -> None:
     assert task.process_results(doc, ["  TREE  "])["anls"] == pytest.approx(0.8)
 
 
-@pytest.mark.parametrize(("row", "prediction", "score"), [(1, "D", 1.0), (1, "C", 0.0), (2, "(c)", 1.0), (2, "B", 0.0)])
+@pytest.mark.parametrize(("row", "prediction", "score"), [(1, "D", 1.0), (1, "C", 0.0), (2, "(b)", 1.0), (2, "A", 0.0)])
 def test_multiple_choice_letter_is_scored_against_the_selected_option(task: ConfigurableTask, row: int, prediction: str, score: float) -> None:
     assert task.process_results(task.eval_docs[row], [prediction])["anls"] == score
 
 
-@pytest.mark.parametrize(("row", "prediction", "letter", "score"), [(1, "1/2", "D", 1.0), (1, "1/4", "A", 0.0), (2, "  CHOICE_2.PNG  ", "C", 1.0), (2, "choice_1.png", "B", 0.0)])
+@pytest.mark.parametrize(("row", "prediction", "letter", "score"), [(1, "1/2", "D", 1.0), (1, "1/4", "A", 0.0), (2, "  CHOICE_1.PNG  ", "B", 1.0), (2, "choice_0.png", "A", 0.0)])
 def test_multiple_choice_scores_offered_text_like_its_letter(task: ConfigurableTask, row: int, prediction: str, letter: str, score: float) -> None:
     doc = task.eval_docs[row]
     assert task.process_results(doc, [letter])["anls"] == score
@@ -58,13 +69,34 @@ def test_exact_option_text_takes_precedence_over_its_letter_prefix(task: Configu
     assert task.process_results(doc, ["A. two"])["anls"] == 1.0
 
 
-@pytest.mark.parametrize(("row", "prediction", "score"), [(1, "1/6", 2 / 3), (2, "choice_9.png", 11 / 12)])
-def test_multiple_choice_uses_anls_for_unrecognised_answers(task: ConfigurableTask, row: int, prediction: str, score: float) -> None:
-    assert task.process_results(task.eval_docs[row], [prediction])["anls"] == pytest.approx(score)
+def test_text_choice_uses_anls_for_unrecognized_answers(task: ConfigurableTask) -> None:
+    assert task.process_results(task.eval_docs[1], ["1/6"])["anls"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize("response_format", ["letter", "filename"])
+def test_image_choice_rejects_unshipped_gold(task: ConfigurableTask, response_format: str) -> None:
+    doc = task.eval_docs[3]
+    missing_letter = {"441": "C", "42": "D"}[doc["question_id"]]
+    prediction = missing_letter if response_format == "letter" else doc["answer"]
+    assert task.process_results(doc, [prediction])["anls"] == 0.0
+
+
+@pytest.mark.parametrize("prediction", ["choice_9.png", ""])
+def test_image_choice_gives_no_anls_for_unresolved_answers(task: ConfigurableTask, prediction: str) -> None:
+    assert task.process_results(task.eval_docs[2], [prediction])["anls"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("answer", "prediction", "score"),
+    [("choice_1.png", "The second image.", 1.0), ("choice_1.png", "  THE SECOND   IMAGE.  ", 1.0), ("choice_0.png", "The first image.", 1.0), ("choice_1.png", "The first image.", 0.0)],
+)
+def test_image_choice_accepts_displayed_option_text(task: ConfigurableTask, answer: str, prediction: str, score: float) -> None:
+    doc = {**task.eval_docs[2], "answer": answer}
+    assert task.process_results(doc, [prediction])["anls"] == score
 
 
 def test_prompt_lists_only_the_two_published_image_choices(task: ConfigurableTask) -> None:
-    prompt = task.doc_to_text(task.eval_docs[2])
+    prompt = task.doc_to_text(task.eval_docs[3])
     assert "\nOptions:\nA. The first image.\nB. The second image.\nPlease answer" in prompt
 
 
