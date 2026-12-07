@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import threading
@@ -10,6 +11,7 @@ from lmms_eval.tasks.hallusion_bench import evaluate_hb as hb
 from lmms_eval.tasks.hallusion_bench import utils as hb_utils
 
 ANSWERS = ["yes", "no", "yes", "no"]
+AZURE_DEPLOYMENT = "https://example.openai.azure.com/openai/deployments/{name}/chat/completions?api-version=2024-10-21"
 
 
 class _Judge:
@@ -17,9 +19,11 @@ class _Judge:
 
     def __init__(self):
         self.calls = 0
+        self.models = []
 
     def post(self, url, headers=None, json=None, timeout=None):
         self.calls += 1
+        self.models.append(json.get("model"))
         prompt = json["messages"][0]["content"]
         reference = prompt.split("Reference answer: ")[1].split("\nPrediction answer:")[0]
         prediction = prompt.split("Prediction answer:")[1].split("\nOutput:")[0]
@@ -54,6 +58,21 @@ class _ChatCompletionsHandler(BaseHTTPRequestHandler):
 def judge(monkeypatch):
     judge = _Judge()
     monkeypatch.setattr(hb_utils.requests, "post", judge.post)
+    return judge
+
+
+@pytest.fixture
+def openai_judge(judge, monkeypatch):
+    monkeypatch.setattr(hb_utils, "API_TYPE", "openai")
+    monkeypatch.delenv("MODEL_VERSION", raising=False)
+    return judge
+
+
+@pytest.fixture
+def azure_judge(judge, monkeypatch):
+    monkeypatch.setattr(hb_utils, "API_TYPE", "azure")
+    monkeypatch.setattr(hb_utils, "API_URL", AZURE_DEPLOYMENT.format(name="judge-a"))
+    monkeypatch.delenv("MODEL_VERSION", raising=False)
     return judge
 
 
@@ -107,6 +126,73 @@ def test_aggregation_without_output_path(judge, tmp_path, monkeypatch, args):
 
     assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
     assert os.listdir(tmp_path / "gpt_response")
+
+
+def _cache_files(tmp_path, split="vd"):
+    return sorted((tmp_path / "gpt_response").glob(f"hallusion_output_{split}_*.json"))
+
+
+def _write_gpt_4_era_cache(tmp_path, results):
+    """What a run before this fix left behind: every gpt-4 call failed, so every row was judged 'unclear' ("2").
+
+    The file name is the content-only digest that the old _judge_cache_file computed.
+    """
+    keys = ("category", "subcategory", "set_id", "figure_id", "question_id", "question", "gt_answer_details", "model_prediction")
+    digest = hashlib.sha256(json.dumps([[sample[key] for key in keys] for sample in results]).encode()).hexdigest()[:16]
+    rows = [dict(sample, gpt4v_output_gpt_check="2", gpt_answer="...\nOutput:unclear") for sample in results]
+    path = tmp_path / "gpt_response" / f"hallusion_output_vd_{digest}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows))
+    return path
+
+
+def test_upgraded_judge_does_not_reuse_the_gpt_4_era_cache(openai_judge, tmp_path):
+    args = SimpleNamespace(output_path=str(tmp_path))
+    old = _write_gpt_4_era_cache(tmp_path, _results(_right()))
+
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    assert openai_judge.models == ["gpt-4o-2024-11-20"] * len(ANSWERS)
+    assert json.loads(old.read_text())[0]["gpt4v_output_gpt_check"] == "2"
+
+
+def test_changing_model_version_uses_a_new_cache_file(openai_judge, tmp_path, monkeypatch):
+    args = SimpleNamespace(output_path=str(tmp_path))
+
+    monkeypatch.setenv("MODEL_VERSION", "judge-a")
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    monkeypatch.setenv("MODEL_VERSION", "judge-b")
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+
+    assert openai_judge.models == ["judge-a"] * len(ANSWERS) + ["judge-b"] * len(ANSWERS)
+    assert len(_cache_files(tmp_path)) == 2
+
+
+def test_same_judge_and_predictions_reuse_one_cache_file_across_metrics_and_runs(openai_judge, tmp_path, monkeypatch):
+    args = SimpleNamespace(output_path=str(tmp_path))
+    monkeypatch.setenv("MODEL_VERSION", "judge-a")
+
+    for _ in range(2):
+        assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+        assert hb.hb_aggregation_result_qAcc(_results(_right()), args) == 100.0
+        assert hb.hb_aggregation_result_fAcc(_results(_right()), args) == 100.0
+
+    assert openai_judge.calls == len(ANSWERS)
+    assert len(_cache_files(tmp_path)) == 1
+
+
+def test_azure_cache_is_keyed_on_the_deployment_not_model_version(azure_judge, tmp_path, monkeypatch):
+    args = SimpleNamespace(output_path=str(tmp_path))
+
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    monkeypatch.setenv("MODEL_VERSION", "ignored-on-azure")
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    assert azure_judge.calls == len(ANSWERS)
+    assert azure_judge.models == [None] * len(ANSWERS)
+
+    monkeypatch.setattr(hb_utils, "API_URL", AZURE_DEPLOYMENT.format(name="judge-b"))
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    assert azure_judge.calls == 2 * len(ANSWERS)
+    assert len(_cache_files(tmp_path)) == 2
 
 
 def test_offline_chat_completions_judge_is_keyed_per_prediction(tmp_path):

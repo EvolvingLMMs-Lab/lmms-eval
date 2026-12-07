@@ -6,6 +6,7 @@ from tqdm import tqdm
 
 from lmms_eval.tasks._task_utils.file_utils import generate_submission_file
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
+from lmms_eval.tasks.hallusion_bench import utils as hb_utils
 from lmms_eval.tasks.hallusion_bench.utils import (
     assign_correctness,
     evaluate_by_chatgpt,
@@ -49,11 +50,20 @@ def hb_process_results(doc, result):
     return {k: sample for k in metric}
 
 
+def _judge_identity() -> list:
+    # What selects the judge: the model name on the OpenAI API; on Azure no model is sent and the endpoint names the deployment.
+    if hb_utils.API_TYPE == "openai":
+        return ["openai", hb_utils._judge_model()]
+    return [hb_utils.API_TYPE, getattr(hb_utils, "API_URL", None)]
+
+
 def _judge_cache_file(split: str, data: list, args) -> str:
-    # The GPT judgments are cached on disk, shared by aAcc/qAcc/fAcc. Key the file on the judged content so that
-    # a run never reuses the judgments of an earlier run (another model, another --limit) in the same --output_path.
+    # The GPT judgments are cached on disk, shared by aAcc/qAcc/fAcc. Key the file on the judge and the judged content
+    # so that a run never reuses the judgments of an earlier run (another model, another --limit, another judge)
+    # in the same --output_path.
     keys = ("category", "subcategory", "set_id", "figure_id", "question_id", "question", "gt_answer_details", output_entry)
-    digest = hashlib.sha256(json.dumps([[sample[key] for key in keys] for sample in data]).encode()).hexdigest()[:16]
+    cache_key = {"judge": _judge_identity(), "samples": [[sample[key] for key in keys] for sample in data]}
+    digest = hashlib.sha256(json.dumps(cache_key).encode()).hexdigest()[:16]
     return generate_submission_file(f"hallusion_output_{split}_{digest}.json", args, subpath="gpt_response")
 
 

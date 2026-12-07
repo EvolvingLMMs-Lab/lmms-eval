@@ -65,6 +65,14 @@ def test_model_version_selects_the_openai_judge(openai_judge, tmp_path, monkeypa
     assert [payload["model"] for payload in openai_judge.payloads] == ["my-judge"]
 
 
+def test_empty_model_version_falls_back_to_the_default(openai_judge, tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL_VERSION", "")
+
+    _evaluate(tmp_path)
+
+    assert [payload["model"] for payload in openai_judge.payloads] == ["gpt-4o-2024-11-20"]
+
+
 def test_explicit_gpt_model_argument_still_wins(openai_judge, tmp_path, monkeypatch):
     monkeypatch.setenv("MODEL_VERSION", "my-judge")
 

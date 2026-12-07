@@ -33,7 +33,7 @@ DEFAULT_JUDGE_MODEL = "gpt-4o-2024-11-20"
 
 
 def _judge_model(gpt_model=None):
-    return gpt_model or os.getenv("MODEL_VERSION", DEFAULT_JUDGE_MODEL)
+    return gpt_model or os.getenv("MODEL_VERSION") or DEFAULT_JUDGE_MODEL
 
 
 def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model=None, load_json=False, save_json_path="./hallusion_output.json", retries=3):
