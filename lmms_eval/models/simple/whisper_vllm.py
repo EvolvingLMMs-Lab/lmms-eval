@@ -1,24 +1,19 @@
+import asyncio
 import copy
-import math
 import re
-import zlib
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
 
 from tqdm import tqdm
-from vllm import LLM, SamplingParams
+from vllm import SamplingParams
 
 from lmms_eval.api.instance import Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 
-# Same single-clip ladder as vLLM serving (vllm-project/vllm#58274). That
-# change lives on /v1/audio/transcriptions, so offline LLM.generate applies
-# it here. LibriSpeech clips are one chunk, so gzip 2.4 and average logprob
-# are the checks. 1.35 also matched a normal repeated phrase.
-_HF_TEMPERATURES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
-_HF_COMPRESSION_RATIO_THRESHOLD = 2.4
-_HF_LOGPROB_THRESHOLD = -1.0
-_WHISPER_VOCAB_SIZE = 51866
+# vLLM #58274 runs generate_with_temperature_fallback on the engine client
+# (AsyncLLM.generate), which is what /v1/audio/transcriptions uses. Offline
+# LLM.generate never enters that function. LibriSpeech clips are one chunk,
+# so long_form stays false and the merged single-clip checks apply.
 
 # LibriSpeech-only duration-retry when the first pass emitted no timestamps.
 # English speech is ~2 w/s. Not in HF generate_with_fallback (HF skips silence).
@@ -120,91 +115,115 @@ def _audio_prompt(audio: dict, prompt_text: str) -> dict:
     }
 
 
-def _gzip_ratio(raw: bytes) -> float:
-    if not raw:
-        return 0.0
-    return len(raw) / len(zlib.compress(raw))
+_REQUEST_SEQ = 0
 
 
-def _token_compression_ratio(token_ids: Sequence[int], vocab_size: int) -> float:
-    width = int(math.log2(max(vocab_size, 2)) / 8) + 1
-    raw = b"".join(int(token).to_bytes(width, "little") for token in token_ids)
-    return _gzip_ratio(raw)
+def _next_request_id() -> str:
+    global _REQUEST_SEQ
+    _REQUEST_SEQ += 1
+    return f"whisper-{_REQUEST_SEQ}"
 
 
-def _needs_fallback(completion, vocab_size: int) -> bool:
-    """True when a single clip should be resampled at the next temperature.
+def _imported_fallback() -> Callable[..., Any]:
+    from vllm.entrypoints.speech_to_text.base.temperature_fallback import (
+        generate_with_temperature_fallback,
+    )
 
-    Empty decodes always retry: vLLM strips EOS, so an immediate EOS has no
-    tokens. Otherwise gzip the decoded text (token bytes only if it was not
-    detokenized) and the average logprob.
-    """
-    token_ids = list(getattr(completion, "token_ids", None) or [])
-    if not token_ids:
-        return True
-    text = getattr(completion, "text", "") or ""
-    ratio = _gzip_ratio(text.encode()) if text else _token_compression_ratio(token_ids, vocab_size)
-    if ratio > _HF_COMPRESSION_RATIO_THRESHOLD:
-        return True
-    logprob = getattr(completion, "cumulative_logprob", None)
-    return logprob is not None and logprob / len(token_ids) < _HF_LOGPROB_THRESHOLD
+    return generate_with_temperature_fallback
 
 
-def _clone_sampling_params(sampling_params):
-    cloned = sampling_params.clone() if hasattr(sampling_params, "clone") else copy.copy(sampling_params)
-    return cloned
+def _engine_vocab_size(engine) -> int:
+    config = getattr(engine, "model_config", None)
+    getter = getattr(config, "get_vocab_size", None)
+    if getter is None:
+        return 51866
+    return int(getter())
+
+
+async def _collect_final(stream):
+    last = None
+    async for item in stream:
+        last = item
+    if last is None:
+        raise RuntimeError("vLLM engine client returned no output")
+    return last
+
+
+async def _generate_one(
+    engine,
+    prompt,
+    sampling_params,
+    request_id: str,
+    *,
+    enable_fallback: bool,
+    vocab_size: int,
+    fallback_fn: Callable[..., Any] | None,
+):
+    """One clip through AsyncLLM.generate, or the merged temperature fallback."""
+    temperature = float(getattr(sampling_params, "temperature", 0) or 0)
+    if enable_fallback and temperature == 0.0:
+        fallback = fallback_fn or _imported_fallback()
+        stream = fallback(
+            engine.generate,
+            prompt,
+            sampling_params,
+            request_id,
+            vocab_size,
+            long_form=False,
+        )
+    else:
+        stream = engine.generate(prompt, sampling_params, request_id)
+    return await _collect_final(stream)
 
 
 def _generate_with_fallback(
-    llm,
+    engine,
     prompts,
     sampling_params,
-    use_tqdm: bool = False,
+    *,
     enable_fallback: bool = False,
-    vocab_size: int = _WHISPER_VOCAB_SIZE,
+    vocab_size: int = 51866,
+    fallback_fn: Callable[..., Any] | None = None,
+    loop: asyncio.AbstractEventLoop | None = None,
 ):
-    """Run stock LLM.generate, retrying LibriSpeech clips that fail the ladder.
+    """Run a batch as concurrent engine-client generates.
 
-    Fleurs and other tasks pass enable_fallback=False and stay one generate
-    at the caller's SamplingParams. A non-zero temperature also stays one shot.
-    When every temperature still fails, the last attempt is kept.
+    LibriSpeech passes enable_fallback so each greedy clip goes through
+    vLLM's generate_with_temperature_fallback. Other tasks call
+    engine.generate once. The caller's SamplingParams are not modified.
     """
     prompts_list = list(prompts) if isinstance(prompts, (list, tuple)) else [prompts]
-    temperature = float(getattr(sampling_params, "temperature", 0) or 0)
-    if not enable_fallback or temperature != 0.0:
-        return llm.generate(prompts_list, sampling_params, use_tqdm=use_tqdm)
 
-    chosen = [None] * len(prompts_list)
-    pending = list(range(len(prompts_list)))
-    for step, next_temperature in enumerate(_HF_TEMPERATURES):
-        params = _clone_sampling_params(sampling_params)
-        params.temperature = next_temperature
-        if getattr(params, "logprobs", None) is None:
-            params.logprobs = 0
-        subset = [prompts_list[index] for index in pending]
-        outputs = llm.generate(subset, params, use_tqdm=use_tqdm)
-        still_pending = []
-        for slot, index in enumerate(pending):
-            completion = outputs[slot].outputs[0]
-            failed = _needs_fallback(completion, vocab_size)
-            if not failed or step == len(_HF_TEMPERATURES) - 1:
-                chosen[index] = outputs[slot]
-            else:
-                still_pending.append(index)
-        pending = still_pending
-        if not pending:
-            break
-    return chosen
+    async def _run():
+        tasks = [
+            asyncio.create_task(
+                _generate_one(
+                    engine,
+                    prompt,
+                    sampling_params,
+                    _next_request_id(),
+                    enable_fallback=enable_fallback,
+                    vocab_size=vocab_size,
+                    fallback_fn=fallback_fn,
+                )
+            )
+            for prompt in prompts_list
+        ]
+        return list(await asyncio.gather(*tasks))
+
+    if loop is None:
+        return asyncio.run(_run())
+    return loop.run_until_complete(_run())
 
 
 @register_model("whisper_vllm")
 class WhisperVllm(lmms):
-    """Whisper via vLLM.
+    """Whisper via the vLLM engine client.
 
     LibriSpeech recovers early-EOT (empty / short / mid-clause prefix) and
-    retries greedy clips that fail the vLLM temperature fallback (gzip and
-    average logprob). Fleurs and other tasks keep the original one-shot
-    prompts and sampling parameters.
+    sends greedy clips through the merged temperature fallback on
+    AsyncLLM.generate. Fleurs and other tasks keep one generate at the
+    caller's sampling parameters.
     """
 
     def __init__(
@@ -217,12 +236,25 @@ class WhisperVllm(lmms):
     ) -> None:
         super().__init__()
         self._batch_size = int(batch_size)
-        self._model = LLM(
-            model=pretrained,
-            tensor_parallel_size=tensor_parallel_size,
-            gpu_memory_utilization=gpu_memory_utilization,
-            **model_kwargs,
-        )
+        # The output handler task has to be created on the loop that later
+        # drives generate(). AsyncLLM starts it when a loop is already running.
+        self._loop = asyncio.new_event_loop()
+
+        async def _open():
+            from vllm.engine.arg_utils import AsyncEngineArgs
+            from vllm.v1.engine.async_llm import AsyncLLM
+
+            return AsyncLLM.from_engine_args(
+                AsyncEngineArgs(
+                    model=pretrained,
+                    tensor_parallel_size=tensor_parallel_size,
+                    gpu_memory_utilization=gpu_memory_utilization,
+                    **model_kwargs,
+                )
+            )
+
+        self._model = self._loop.run_until_complete(_open())
+        self._vocab_size = _engine_vocab_size(self._model)
 
     @property
     def config(self):
@@ -272,17 +304,13 @@ class WhisperVllm(lmms):
         return new_list
 
     def _generate(self, prompts, sampling_params, *, enable_fallback: bool = False):
-        vocab_size = _WHISPER_VOCAB_SIZE
-        tokenizer = getattr(self.model, "get_tokenizer", None)
-        if tokenizer is not None:
-            vocab_size = len(tokenizer()) or _WHISPER_VOCAB_SIZE
         return _generate_with_fallback(
             self.model,
             prompts,
             sampling_params,
-            use_tqdm=False,
             enable_fallback=enable_fallback,
-            vocab_size=vocab_size,
+            vocab_size=self._vocab_size,
+            loop=self._loop,
         )
 
     def _recover_unread_tails(
@@ -414,8 +442,8 @@ class WhisperVllm(lmms):
                 audios.append(audio)
                 recover.append(use_libri_recover)
 
-            # Temperature fallback only for LibriSpeech. Other tasks (Fleurs, …)
-            # keep a single generate with the original SamplingParams.
+            # Merged engine-client fallback only for LibriSpeech. Other tasks
+            # (Fleurs, …) keep a single generate with the original SamplingParams.
             outputs = self._generate(batched_prompts, sampling_params, enable_fallback=all(recover))
             transcriptions = [output.outputs[0].text for output in outputs]
             tok = self.model.get_tokenizer()

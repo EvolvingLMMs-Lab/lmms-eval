@@ -165,94 +165,67 @@ class _Params:
         return copy.copy(self)
 
 
-def _completion(token_ids, text="", cumulative_logprob=None):
-    return SimpleNamespace(token_ids=token_ids, text=text, cumulative_logprob=cumulative_logprob)
+class _Engine:
+    def __init__(self):
+        self.calls = []
+
+    async def generate(self, prompt, sampling_params, request_id, **kwargs):
+        self.calls.append((prompt, sampling_params.temperature, request_id))
+        yield SimpleNamespace(outputs=[SimpleNamespace(text="partial", token_ids=[1])])
+        yield SimpleNamespace(outputs=[SimpleNamespace(text=f"final:{prompt}", token_ids=[1, 2])])
 
 
-def _output(completion):
-    return SimpleNamespace(outputs=[completion])
+def test_disabled_calls_engine_generate_directly():
+    engine = _Engine()
+    used = []
 
-
-def test_needs_fallback_empty_and_logprob():
-    assert w._needs_fallback(_completion([]), w._WHISPER_VOCAB_SIZE) is True
-    diverse = list(range(1000, 5000, 13))
-    assert w._needs_fallback(_completion(diverse, text="a ordinary sentence"), w._WHISPER_VOCAB_SIZE) is False
-    assert w._needs_fallback(_completion(diverse, text="a ordinary sentence", cumulative_logprob=-1.5 * len(diverse)), w._WHISPER_VOCAB_SIZE) is True
-
-
-def test_needs_fallback_repeated_sentence_stays():
-    text = "Mary had a little lamb, its fleece was white as snow. " * 2
-    assert w._needs_fallback(_completion(list(range(40)), text=text), w._WHISPER_VOCAB_SIZE) is False
-
-
-def test_needs_fallback_short_loop_retries():
-    assert w._needs_fallback(_completion([7, 8] * 12, text="thank you. " * 12), w._WHISPER_VOCAB_SIZE) is True
-
-
-def test_generate_with_fallback_omits_ladder_when_disabled():
-    captured = []
-
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            captured.append((sampling_params, kwargs))
-            return ["ok"]
+    async def fallback(*args, **kwargs):
+        used.append(kwargs)
+        if False:
+            yield None
 
     params = _Params()
-    out = w._generate_with_fallback(_LLM(), ["p"], params, enable_fallback=False)
-    assert out == ["ok"]
-    assert captured == [(params, {"use_tqdm": False})]
+    out = w._generate_with_fallback(engine, ["a", "b"], params, enable_fallback=False, fallback_fn=fallback)
+    assert used == []
+    assert [call[0] for call in engine.calls] == ["a", "b"]
+    assert len({call[2] for call in engine.calls}) == 2
+    assert [item.outputs[0].text for item in out] == ["final:a", "final:b"]
     assert params.temperature == 0.0
     assert params.logprobs is None
 
 
-def test_generate_with_fallback_retries_only_the_failing_clip():
-    calls = []
-    clean = _completion(list(range(30)), text="the cat sat on the mat and then left")
-    looping = _completion([7, 8] * 12, text="thank you. " * 12)
+def test_librispeech_calls_merged_fallback_on_engine_generate():
+    engine = _Engine()
+    seen = []
 
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            calls.append((sampling_params.temperature, list(prompts), sampling_params.logprobs))
-            if sampling_params.temperature < 0.4:
-                return [_output(looping if prompt == "bad" else clean) for prompt in prompts]
-            return [_output(clean) for prompt in prompts]
+    async def fallback(generate, prompt, sampling_params, request_id, vocab_size, *, long_form=False, **kwargs):
+        seen.append((generate, prompt, vocab_size, long_form, request_id))
+        async for item in generate(prompt, sampling_params, request_id):
+            yield item
 
-    params = _Params()
-    out = w._generate_with_fallback(_LLM(), ["good", "bad"], params, enable_fallback=True)
-    assert [step[0] for step in calls] == [0.0, 0.2, 0.4]
-    assert calls[0][1] == ["good", "bad"]
-    assert calls[1][1] == ["bad"]
-    assert calls[2][1] == ["bad"]
-    assert out[0].outputs[0] is clean
-    assert out[1].outputs[0].text.startswith("the cat")
-    assert params.logprobs is None
+    out = w._generate_with_fallback(engine, ["clip"], _Params(), enable_fallback=True, vocab_size=51866, fallback_fn=fallback)
+    assert len(seen) == 1
+    assert seen[0][0].__self__ is engine
+    assert seen[0][1] == "clip"
+    assert seen[0][2] == 51866
+    assert seen[0][3] is False
+    assert out[0].outputs[0].text == "final:clip"
+    assert out[0].outputs[0].token_ids == [1, 2]
 
 
-def test_generate_with_fallback_keeps_last_attempt_when_all_fail():
-    temperatures = []
+def test_nonzero_temperature_skips_merged_fallback():
+    engine = _Engine()
+    used = []
 
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            temperatures.append(sampling_params.temperature)
-            text = f"t{sampling_params.temperature}"
-            return [_output(_completion([7, 8] * 12, text="thank you. " * 12 + text))]
+    async def fallback(*args, **kwargs):
+        used.append(1)
+        if False:
+            yield None
 
-    out = w._generate_with_fallback(_LLM(), ["bad"], _Params(), enable_fallback=True)
-    assert temperatures == list(w._HF_TEMPERATURES)
-    assert out[0].outputs[0].text.endswith("t1.0")
-
-
-def test_generate_with_fallback_skips_ladder_when_temperature_already_set():
-    calls = []
-
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            calls.append(sampling_params.temperature)
-            return ["ok"]
-
-    out = w._generate_with_fallback(_LLM(), ["p"], _Params(temperature=0.2), enable_fallback=True)
-    assert out == ["ok"]
-    assert calls == [0.2]
+    out = w._generate_with_fallback(engine, ["p"], _Params(temperature=0.2), enable_fallback=True, fallback_fn=fallback)
+    assert used == []
+    assert engine.calls[0][1] == 0.2
+    assert out[0].outputs[0].text == "final:p"
 
 
 class _FakeSP:
