@@ -1,6 +1,5 @@
 import pytest
 
-from lmms_eval.tasks.llava_interleave_bench.utils import mcq_acc
 from lmms_eval.tasks.viewspatial.utils import viewspatial_process_results
 
 
@@ -20,6 +19,10 @@ from lmms_eval.tasks.viewspatial.utils import viewspatial_process_results
     ],
 )
 def test_llava_interleave_bench_mcq_acc_ignores_article(pred, gold, expected):
+    # llava_interleave_bench/utils.py imports rouge at module level; rouge is not in the hermetic CPU set.
+    pytest.importorskip("rouge")
+    from lmms_eval.tasks.llava_interleave_bench.utils import mcq_acc
+
     assert mcq_acc(gold, pred) == expected
 
 
