@@ -25,12 +25,8 @@ def seed_doc_to_text(doc, model_specific_kwargs=None):
 
 
 def seed_process_result(doc, result):
-    pred = result[0].strip()
-    final_answer = extract_final_mcq_answer(pred, list("ABCD"))
-    if final_answer:
-        pred = final_answer
-    elif len(pred) > 1:
-        pred = pred[0]
+    # A reply that states no single option has no prediction; its first character is not an answer.
+    pred = extract_final_mcq_answer(result[0], list("ABCD"))
     answer = doc["answer"]
     data_type = doc["question_image_type"].capitalize()
 

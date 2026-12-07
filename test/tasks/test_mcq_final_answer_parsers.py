@@ -46,10 +46,6 @@ def _seed(parser, response, letters):
     return parser({"answer": "A", "data_type": "x", "question_id": 0}, [response])["seed_x"]["pred"]
 
 
-def _seed_2_plus(parser, response, letters):
-    return parser({"answer": "A", "question_image_type": "chart", "question_id": 0}, [response])["seedbench_2_plus_Chart"]["pred"]
-
-
 # (module under lmms_eval.tasks, function, call style, offered letters)
 #   "choices+index2ans": f(response, all_choices, index2ans)
 #   "choices":           f(response, all_choices)
@@ -114,7 +110,6 @@ PARSERS = [
     ("seedbench.utils", "seed_process_result", _seed, "ABCD"),
     ("seedbench.ko_utils", "seed_process_result", _seed, "ABCD"),
     ("seedbench_2.utils", "seed_process_result", _seed, "ABCD"),
-    ("seedbench_2_plus.utils", "seed_process_result", _seed_2_plus, "ABCD"),
     ("ai2d.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
     ("mantis.utils", "get_prediction", lambda f, response, letters: _scored(lambda gold: f("multi-choice", response, gold, [f"({x}) {INDEX2ANS[x]}" for x in letters])["correct"], letters), "ABCD"),
     ("llava_interleave_bench.utils", "mcq_acc", lambda f, response, letters: _scored(lambda gold: f(gold, response) == 1, letters), "ABCDE"),

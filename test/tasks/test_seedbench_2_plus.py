@@ -1,10 +1,11 @@
-"""SEED-Bench-2-Plus scores the option a reply states, not the reply's first character."""
+"""SEED-Bench-2-Plus scores the option a reply states; a reply that states none is wrong."""
 
 import pytest
 
 from lmms_eval.tasks.seedbench_2_plus.utils import seed_aggregation_result, seed_process_result
 
 METRICS = ["seedbench_2_plus_Chart", "seedbench_2_plus_Map", "seedbench_2_plus_Web", "seedbench_2_plus_all"]
+IMAGE_TYPES = ["chart", "map", "web"]
 
 
 def _doc(answer, image_type="chart", question_id=0):
@@ -17,6 +18,10 @@ def _score(answer, reply, image_type="chart"):
     return {metric: seed_aggregation_result([value]) for metric, value in results.items()}
 
 
+def _expected(image_type, score):
+    return {f"seedbench_2_plus_{image_type.capitalize()}": score, "seedbench_2_plus_all": score}
+
+
 @pytest.mark.parametrize(
     ("reply", "selected"),
     [
@@ -25,23 +30,42 @@ def _score(answer, reply, image_type="chart"):
         ("The answer is B.", "B"),  # was read as "T"
         ("Answer: D", "D"),  # was read as "A"
         ("**C**", "C"),  # was read as "*"
+        ("Option B", "B"),
+        ("\\boxed{C}", "C"),
+        ("<answer>D</answer>", "D"),
+        ("The 2020 bar is the tallest.\n\nTherefore, the correct option is C.", "C"),
     ],
 )
 def test_stated_option_is_scored(reply, selected):
     for gold in "ABCD":
-        expected = 1.0 if gold == selected else 0.0
-        assert _score(gold, reply) == {"seedbench_2_plus_Chart": expected, "seedbench_2_plus_all": expected}, (reply, gold)
+        assert _score(gold, reply) == _expected("chart", 1.0 if gold == selected else 0.0), (reply, gold)
 
 
-@pytest.mark.parametrize("reply", ["A", "B", "C", "D", "b", " C ", "D.", "B. Shanghai"])
+@pytest.mark.parametrize("reply", ["B", "b", "(B)", "B.", " B ", "B. Shanghai", "B: 42%", "**B**"])
 def test_well_formed_answer_keeps_its_score(reply):
-    letter = reply.strip()[0].upper()
     for gold in "ABCD":
-        expected = 1.0 if gold == letter else 0.0
-        assert _score(gold, reply) == {"seedbench_2_plus_Chart": expected, "seedbench_2_plus_all": expected}, (reply, gold)
+        assert _score(gold, reply) == _expected("chart", 1.0 if gold == "B" else 0.0), (reply, gold)
 
 
-@pytest.mark.parametrize("image_type", ["chart", "map", "web"])
+@pytest.mark.parametrize("image_type", IMAGE_TYPES)
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Based on the chart, I cannot tell.",  # the first character is "B"
+        "based on the chart, i cannot tell.",
+        "B or C",
+        "Because the line rises.",
+        "",
+    ],
+)
+def test_reply_without_one_stated_option_scores_zero_on_every_metric(reply, image_type):
+    for gold in "ABCD":
+        assert _score(gold, reply, image_type) == _expected(image_type, 0.0), (reply, gold)
+    results = seed_process_result(_doc("B", image_type), [reply])
+    assert [value["pred"] for value in results.values()] == ["", ""]
+
+
+@pytest.mark.parametrize("image_type", IMAGE_TYPES)
 def test_type_metric_and_all_metric_read_the_same_prediction(image_type):
     results = seed_process_result(_doc("C", image_type), ["Based on the chart, the answer is C."])
     assert set(results) == {f"seedbench_2_plus_{image_type.capitalize()}", "seedbench_2_plus_all"}
