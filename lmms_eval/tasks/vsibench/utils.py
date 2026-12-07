@@ -44,7 +44,8 @@ _NUMBER_WORDS = {
     "hundred": 100,
     "thousand": 1000,
 }
-_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+# Plain ("3", "2.5") or leading-dot (".5", not attached to a word) numbers.
+_NUM_RE = re.compile(r"-?(?:\d+(?:\.\d+)?|(?<!\w)\.\d+)")
 
 MCA_QUESTION_TYPES = [
     "object_rel_direction_easy",
@@ -208,7 +209,7 @@ def to_float(pred):
 def extract_number(text):
     """Pull the first numeric value out of a model response.
 
-    Handles bare digits ("3", "3.0"), digits embedded in a sentence
+    Handles bare digits ("3", "3.0", ".5"), digits embedded in a sentence
     ("There are 3 boxes"), and English number words ("three", "Three boxes.",
     "twenty-one", "three hundred and twenty-one"). Returns None if nothing
     numeric is found.
@@ -308,16 +309,11 @@ def _compute_all_subscores(results) -> dict:
         else:
             raise ValueError(f"Unknown question type: {question_type}")
 
-    output["object_rel_direction_accuracy"] = (
-        sum(
-            [
-                output.pop("object_rel_direction_easy_accuracy"),
-                output.pop("object_rel_direction_medium_accuracy"),
-                output.pop("object_rel_direction_hard_accuracy"),
-            ]
-        )
-        / 3.0
-    )
+    # Average the direction subtypes that are present; a --limit run can miss some or all of them.
+    direction_keys = ["object_rel_direction_easy_accuracy", "object_rel_direction_medium_accuracy", "object_rel_direction_hard_accuracy"]
+    direction_scores = [output.pop(key) for key in direction_keys if key in output]
+    if direction_scores:
+        output["object_rel_direction_accuracy"] = sum(direction_scores) / len(direction_scores)
 
     output["overall"] = sum([_ for _ in output.values()]) / len(output)
     return output
