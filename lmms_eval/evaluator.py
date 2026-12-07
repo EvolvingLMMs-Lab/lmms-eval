@@ -152,7 +152,7 @@ def _enable_reentrant_filelocks() -> None:
     # module that moved in 4.3 (``filelock._api`` no longer exists there).
     lock_meta = type(_fl.BaseFileLock)
     if "__call__" not in vars(lock_meta):
-        # filelock < 3.13 has no singleton metaclass to patch.
+        # filelock < 3.15.3 has no singleton metaclass to patch (FileLockMeta first shipped in 3.15.2, yanked).
         _enable_reentrant_filelocks._patched = True
         return
 

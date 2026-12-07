@@ -1,3 +1,4 @@
+import os
 import sys
 
 import filelock
@@ -55,3 +56,16 @@ def test_enable_reentrant_filelocks_needs_no_private_filelock_module(tmp_path, m
     with fl_instance:
         with ds_instance:
             assert fl_instance.is_locked
+
+
+def test_datasets_locks_request_umask_mode(tmp_path):
+    """datasets.FileLock asks for the current umask mode when no mode is given; the patched constructor must keep that."""
+    _enable_reentrant_filelocks()
+
+    old_umask = os.umask(0o002)
+    try:
+        lock = datasets_filelock.FileLock(str(tmp_path / "umask.lock"))
+    finally:
+        os.umask(old_umask)
+
+    assert lock.mode == 0o664
