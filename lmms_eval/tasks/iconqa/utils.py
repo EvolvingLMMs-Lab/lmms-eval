@@ -1,6 +1,5 @@
 from typing import Any
 
-from lmms_eval.api.metrics import anls
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 _IMAGE_OPTION_LABELS = ("The first image.", "The second image.")
@@ -52,17 +51,18 @@ def doc_to_text(doc, lmms_eval_specific_kwargs):
 
 
 def _normalize_answer(answer: str) -> str:
-    return " ".join(answer.casefold().split())
+    # Case, spacing and a final period do not change an IconQA answer ("7." is "7").
+    return " ".join(answer.casefold().split()).rstrip(" .")
 
 
 def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]:
-    """Score choices exactly, with ANLS for fill-in and unresolved text choices."""
+    """Exact match of the selected option or the fill-in answer, as in the official IconQA accuracy."""
     prediction = results[0]
     answer = doc["answer"]
     ques_type = doc["ques_type"]
+    selected = _normalize_answer(prediction)
     if ques_type in ("choose_img", "choose_txt"):
         choices = [_normalize_answer(choice) for choice in doc["choices"].split(",")]
-        selected = _normalize_answer(prediction)
         if ques_type == "choose_img":
             choices = choices[: len(_IMAGE_OPTION_LABELS)]
             labels = {_normalize_answer(label): filename for label, filename in zip(_IMAGE_OPTION_LABELS, choices)}
@@ -72,9 +72,7 @@ def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]
             letter = extract_final_mcq_answer(prediction, letters)
             if letter:
                 selected = choices[letters.index(letter)]
-        if selected in choices:
-            return {"anls": float(selected == _normalize_answer(answer))}
-        if ques_type == "choose_img":
-            return {"anls": 0.0}
-
-    return anls(references=[answer], predictions=[prediction])
+        if selected not in choices:
+            # A reply that names no offered option is wrong, even if it spells an unshipped gold image.
+            return {"exact_match": 0.0}
+    return {"exact_match": float(selected == _normalize_answer(answer))}

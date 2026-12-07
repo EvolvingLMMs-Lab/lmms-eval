@@ -1,4 +1,4 @@
-"""Offline tests for ICON-QA's configured prompts, targets, and ANLS."""
+"""Offline tests for ICON-QA's configured prompts, targets, and exact-match scoring."""
 
 from pathlib import Path
 
@@ -43,34 +43,38 @@ def task(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Con
 
 def test_exact_fill_in_answer_scores_one(task: ConfigurableTask) -> None:
     doc = task.eval_docs[0]
-    assert (task.doc_to_target(doc), task.process_results(doc, ["3"])["anls"]) == ("3", 1.0)
-    assert task.process_results(doc, ["nine"])["anls"] == 0.0
+    assert (task.doc_to_target(doc), task.process_results(doc, ["3"])["exact_match"]) == ("3", 1.0)
+    assert task.process_results(doc, ["nine"])["exact_match"] == 0.0
 
 
-def test_fill_in_answer_keeps_fuzzy_anls(task: ConfigurableTask) -> None:
+def test_fill_in_answer_needs_an_exact_match(task: ConfigurableTask) -> None:
     doc = {**task.eval_docs[0], "answer": "three"}
-    assert task.process_results(doc, ["  TREE  "])["anls"] == pytest.approx(0.8)
+    assert task.process_results(doc, ["  TREE  "])["exact_match"] == 0.0
+    assert task.process_results(doc, [" Three. "])["exact_match"] == 1.0
+    number = {**task.eval_docs[0], "answer": "10"}
+    assert task.process_results(number, ["1"])["exact_match"] == 0.0
 
 
 @pytest.mark.parametrize(("row", "prediction", "score"), [(1, "D", 1.0), (1, "C", 0.0), (2, "(b)", 1.0), (2, "A", 0.0)])
 def test_multiple_choice_letter_is_scored_against_the_selected_option(task: ConfigurableTask, row: int, prediction: str, score: float) -> None:
-    assert task.process_results(task.eval_docs[row], [prediction])["anls"] == score
+    assert task.process_results(task.eval_docs[row], [prediction])["exact_match"] == score
 
 
 @pytest.mark.parametrize(("row", "prediction", "letter", "score"), [(1, "1/2", "D", 1.0), (1, "1/4", "A", 0.0), (2, "  CHOICE_1.PNG  ", "B", 1.0), (2, "choice_0.png", "A", 0.0)])
 def test_multiple_choice_scores_offered_text_like_its_letter(task: ConfigurableTask, row: int, prediction: str, letter: str, score: float) -> None:
     doc = task.eval_docs[row]
-    assert task.process_results(doc, [letter])["anls"] == score
-    assert task.process_results(doc, [prediction])["anls"] == score
+    assert task.process_results(doc, [letter])["exact_match"] == score
+    assert task.process_results(doc, [prediction])["exact_match"] == score
 
 
 def test_exact_option_text_takes_precedence_over_its_letter_prefix(task: ConfigurableTask) -> None:
     doc = {**task.eval_docs[1], "choices": "one,A. two", "answer": "A. two"}
-    assert task.process_results(doc, ["A. two"])["anls"] == 1.0
+    assert task.process_results(doc, ["A. two"])["exact_match"] == 1.0
 
 
-def test_text_choice_uses_anls_for_unrecognized_answers(task: ConfigurableTask) -> None:
-    assert task.process_results(task.eval_docs[1], ["1/6"])["anls"] == pytest.approx(2 / 3)
+def test_text_choice_scores_unrecognized_answers_as_wrong(task: ConfigurableTask) -> None:
+    assert task.process_results(task.eval_docs[1], ["1/6"])["exact_match"] == 0.0
+    assert task.process_results(task.eval_docs[1], ["1/2."])["exact_match"] == 1.0
 
 
 @pytest.mark.parametrize("response_format", ["letter", "filename"])
@@ -78,12 +82,12 @@ def test_image_choice_rejects_unshipped_gold(task: ConfigurableTask, response_fo
     doc = task.eval_docs[3]
     missing_letter = {"441": "C", "42": "D"}[doc["question_id"]]
     prediction = missing_letter if response_format == "letter" else doc["answer"]
-    assert task.process_results(doc, [prediction])["anls"] == 0.0
+    assert task.process_results(doc, [prediction])["exact_match"] == 0.0
 
 
 @pytest.mark.parametrize("prediction", ["choice_9.png", ""])
-def test_image_choice_gives_no_anls_for_unresolved_answers(task: ConfigurableTask, prediction: str) -> None:
-    assert task.process_results(task.eval_docs[2], [prediction])["anls"] == 0.0
+def test_image_choice_gives_no_credit_for_unresolved_answers(task: ConfigurableTask, prediction: str) -> None:
+    assert task.process_results(task.eval_docs[2], [prediction])["exact_match"] == 0.0
 
 
 @pytest.mark.parametrize(
@@ -92,7 +96,7 @@ def test_image_choice_gives_no_anls_for_unresolved_answers(task: ConfigurableTas
 )
 def test_image_choice_accepts_displayed_option_text(task: ConfigurableTask, answer: str, prediction: str, score: float) -> None:
     doc = {**task.eval_docs[2], "answer": answer}
-    assert task.process_results(doc, [prediction])["anls"] == score
+    assert task.process_results(doc, [prediction])["exact_match"] == score
 
 
 def test_prompt_lists_only_the_two_published_image_choices(task: ConfigurableTask) -> None:
