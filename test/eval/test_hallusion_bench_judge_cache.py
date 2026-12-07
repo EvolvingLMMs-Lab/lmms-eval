@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
@@ -178,6 +179,37 @@ def test_same_judge_and_predictions_reuse_one_cache_file_across_metrics_and_runs
 
     assert openai_judge.calls == len(ANSWERS)
     assert len(_cache_files(tmp_path)) == 1
+
+
+def test_switching_openai_compatible_endpoint_uses_a_new_cache_file(tmp_path, monkeypatch):
+    """Two local judges serve the same MODEL_VERSION; the second must be asked, not the first one's cache read."""
+    first, second = "http://127.0.0.1:9001/v1/chat/completions", "http://127.0.0.1:9002/v1/chat/completions"
+    verdicts = {first: "incorrect", second: "correct"}
+    urls = []
+
+    def post(url, headers=None, json=None, timeout=None):
+        urls.append(url)
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"choices": [{"message": {"content": verdicts[url]}}]})
+
+    monkeypatch.setattr(hb_utils.requests, "post", post)
+    monkeypatch.setattr(hb_utils, "API_TYPE", "openai")
+    monkeypatch.setenv("MODEL_VERSION", "judge-a")
+    args = SimpleNamespace(output_path=str(tmp_path))
+
+    monkeypatch.setattr(hb_utils, "API_URL", first)
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 0.0
+    monkeypatch.setattr(hb_utils, "API_URL", second)
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+
+    assert urls == [first] * len(ANSWERS) + [second] * len(ANSWERS)
+    files = _cache_files(tmp_path)
+    assert len(files) == 2
+    assert all(re.fullmatch(r"hallusion_output_vd_[0-9a-f]{16}\.json", path.name) for path in files)
+
+    # Same model, same endpoint again: the cache is reused and nothing is sent.
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    assert len(urls) == 2 * len(ANSWERS)
+    assert len(_cache_files(tmp_path)) == 2
 
 
 def test_azure_cache_is_keyed_on_the_deployment_not_model_version(azure_judge, tmp_path, monkeypatch):

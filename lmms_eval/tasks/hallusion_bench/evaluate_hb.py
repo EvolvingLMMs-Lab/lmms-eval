@@ -51,9 +51,10 @@ def hb_process_results(doc, result):
 
 
 def _judge_identity() -> list:
-    # What selects the judge: the model name on the OpenAI API; on Azure no model is sent and the endpoint names the deployment.
+    # What selects the judge: the endpoint the request goes to, plus the model name on the OpenAI API
+    # (on Azure no model is sent and the endpoint names the deployment). Only its hash reaches the file name.
     if hb_utils.API_TYPE == "openai":
-        return ["openai", hb_utils._judge_model()]
+        return ["openai", hb_utils.API_URL, hb_utils._judge_model()]
     return [hb_utils.API_TYPE, getattr(hb_utils, "API_URL", None)]
 
 
