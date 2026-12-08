@@ -149,3 +149,13 @@ def vstar_aggregate_results(results):
         return overall_acc
 
     return 0.0
+
+
+def vstar_direct_attributes_docs(dataset):
+    """Keep only the direct_attributes questions (the hub dataset has one config with both categories)."""
+    return dataset.filter(lambda category: category == "direct_attributes", input_columns="category")
+
+
+def vstar_relative_position_docs(dataset):
+    """Keep only the relative_position questions (the hub dataset has one config with both categories)."""
+    return dataset.filter(lambda category: category == "relative_position", input_columns="category")
