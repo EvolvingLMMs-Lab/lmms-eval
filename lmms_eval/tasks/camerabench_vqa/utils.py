@@ -206,6 +206,57 @@ def cambench_process_results(doc, results):
     }
 
 
+# Every group of four rows in the dataset has the answers Yes, No, No, Yes (slot = Index % 4).
+EXPECTED_ANSWER_BY_SLOT = (1, 0, 0, 1)
+
+
+def _cambench_rows(results):
+    """Map each row's ``Index`` to its extracted answer; duplicate ``Index`` values mean corrupted results."""
+    rows = {}
+    for result in results:
+        rows[int(result["id"])] = result["score"]
+    duplicates = len(results) - len(rows)
+    if duplicates:
+        raise ValueError(f"CameraBench VQA: {duplicates} duplicate Index value(s) in {len(results)} results")
+    return rows
+
+
+def _cambench_group_scores(results):
+    """Rebuild the 2x2 question/video groups from per-row results.
+
+    Rows are stored in groups of four consecutive ``Index`` values
+    (q0_i0, q0_i1, q1_i0, q1_i1), so a row belongs to group ``Index // 4``
+    at slot ``Index % 4``. Grouping by ``Index`` instead of list position
+    keeps the score independent of the split size, of result order (for
+    example after a multi-rank gather) and of ``--limit`` / ``--offset``.
+    Groups with missing rows cannot be scored and are skipped with a warning.
+    """
+    groups = {}
+    for index, score in _cambench_rows(results).items():
+        groups.setdefault(index // 4, {})[index % 4] = score
+
+    answers = {}
+    skipped_rows = 0
+    for group_id in sorted(groups):
+        slots = groups[group_id]
+        if len(slots) != 4:
+            skipped_rows += len(slots)
+            continue
+        answers[group_id] = {"q0_i0": slots[0], "q0_i1": slots[1], "q1_i0": slots[2], "q1_i1": slots[3]}
+    if skipped_rows:
+        eval_logger.warning(f"CameraBench VQA: skipped {skipped_rows} of {len(results)} results in {len(groups) - len(answers)} incomplete group(s) of 4; scoring {len(answers)} complete group(s)")
+    if not answers:
+        eval_logger.warning("CameraBench VQA: no complete group of 4 results; group metric is N/A")
+        return None
+    return get_scores(answers)
+
+
+def _cambench_aggregate(results, key):
+    # "N/A" (not NaN) keeps the results JSON valid and the table readable when the score is undefined.
+    scores = _cambench_group_scores(results)
+    return "N/A" if scores is None else scores[key]
+
+
 def cambench_aggregate_results_G_ACC(results):
     """
     Args:
@@ -213,21 +264,7 @@ def cambench_aggregate_results_G_ACC(results):
     Returns:
         A score
     """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"G_Acc: {scores["G_Acc"]:.2f}")
-
-    return scores["G_Acc"]
+    return _cambench_aggregate(results, "G_Acc")
 
 
 def cambench_aggregate_results_Q_ACC(results):
@@ -237,21 +274,7 @@ def cambench_aggregate_results_Q_ACC(results):
     Returns:
         A score
     """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"Q_Acc: {scores["Q_Acc"]:.2f}")
-
-    return scores["Q_Acc"]
+    return _cambench_aggregate(results, "Q_Acc")
 
 
 def cambench_aggregate_results_I_ACC(results):
@@ -261,21 +284,7 @@ def cambench_aggregate_results_I_ACC(results):
     Returns:
         A score
     """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"I_Acc: {scores["I_Acc"]:.2f}")
-
-    return scores["I_Acc"]
+    return _cambench_aggregate(results, "I_Acc")
 
 
 def cambench_aggregate_results_ACC(results):
@@ -283,20 +292,11 @@ def cambench_aggregate_results_ACC(results):
     Args:
         results: a list of values returned by process_results
     Returns:
-        A score
+        Binary accuracy over every scored row, including rows of incomplete groups
     """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"Acc: {scores["Acc"]:.2f}")
-
-    return scores["Acc"]
+    rows = _cambench_rows(results)
+    if not rows:
+        eval_logger.warning("CameraBench VQA: no results; ACC is N/A")
+        return "N/A"
+    correct = sum(1 for index, score in rows.items() if score == EXPECTED_ANSWER_BY_SLOT[index % 4])
+    return correct / float(len(rows))
