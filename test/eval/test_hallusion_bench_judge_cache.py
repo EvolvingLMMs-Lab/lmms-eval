@@ -101,6 +101,41 @@ def test_metrics_of_one_run_share_the_judgments(judge, tmp_path):
     assert judge.calls == len(ANSWERS)
 
 
+@pytest.mark.parametrize("empty_response", [False, True])
+def test_exhausted_judge_retries_do_not_cache_a_borrowed_verdict(judge, tmp_path, monkeypatch, empty_response):
+    args = SimpleNamespace(output_path=str(tmp_path))
+    monkeypatch.setattr(hb_utils.time, "sleep", lambda _: None)
+
+    def fail_after_the_first_verdict(*args, **kwargs):
+        if judge.calls:
+            if empty_response:
+                return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"choices": []})
+            raise hb_utils.requests.ConnectionError("judge unavailable")
+        return judge.post(*args, **kwargs)
+
+    monkeypatch.setattr(hb_utils.requests, "post", fail_after_the_first_verdict)
+    with pytest.raises(RuntimeError, match="HallusionBench judge failed"):
+        hb.hb_aggregation_result_aAcc(_results(_right()), args)
+
+    cache_file = next((tmp_path / "gpt_response").glob("hallusion_output_vd_*.json"))
+    assert len(json.loads(cache_file.read_text())) == 1
+
+    monkeypatch.setattr(hb_utils.requests, "post", judge.post)
+    assert hb.hb_aggregation_result_aAcc(_results(_right()), args) == 100.0
+    assert judge.calls == len(ANSWERS)
+
+
+def test_unversioned_cache_judgments_are_recomputed(judge, tmp_path):
+    args = SimpleNamespace(output_path=str(tmp_path))
+    results = _results(_right())
+    cache_file = hb._judge_cache_file("vd", results, args)
+    with open(cache_file, "w", encoding="utf-8") as cache:
+        json.dump([{**sample, hb.correctness_entry: "0"} for sample in results], cache)
+
+    assert hb.hb_aggregation_result_aAcc(results, args) == 100.0
+    assert judge.calls == len(ANSWERS)
+
+
 @pytest.mark.parametrize("args", [SimpleNamespace(output_path=None), None])
 def test_aggregation_without_output_path(judge, tmp_path, monkeypatch, args):
     monkeypatch.chdir(tmp_path)

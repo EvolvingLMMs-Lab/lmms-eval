@@ -28,13 +28,20 @@ elif API_TYPE == "azure":
 
 from loguru import logger as eval_logger  # noqa: E402
 
+_JUDGE_CACHE_VERSION_KEY = "_hallusion_judge_cache_version"
+_JUDGE_CACHE_VERSION = 1
+
 
 def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4", load_json=False, save_json_path="./hallusion_output.json", retries=3):
+    if retries < 1:
+        raise ValueError("HallusionBench judge retries must be at least 1.")
+
+    output = []
     if load_json and os.path.exists(save_json_path):
         with open(save_json_path, "r") as f:
-            output = json.load(f)
-    else:
-        output = []
+            cached = json.load(f)
+        if isinstance(cached, list) and all(isinstance(row, dict) and row.get(_JUDGE_CACHE_VERSION_KEY) == _JUDGE_CACHE_VERSION for row in cached):
+            output = cached
     for sample in tqdm(data[len(output) :], desc="Eval by GPT"):
         prompt = "Imagine you are an intelligent teacher. Thoroughly read the question, reference answer and the prediction answer to ensure a clear understanding of the information provided. Assess the correctness of the predictions. "
         prompt += 'If the prediction answer does not conflict with the reference answer, please generate “correct”. If the prediction answer conflict with the reference answer, please generate “incorrect”. If the prediction answer is unclear about the answer, please generate "unclear". \n\n Question:'
@@ -58,19 +65,13 @@ def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4"
                     payload["model"] = gpt_model
                 response = requests.post(API_URL, headers=headers, json=payload, timeout=30)
                 response.raise_for_status()
-                response = response.json()
+                output_text = require_chat_message_text(response.json())
                 break
             except Exception as e:
                 eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
-                if attempt < retries - 1:  # If we have retries left, sleep and then continue to next attempt
-                    time.sleep(5)
-                else:  # If this was the last attempt, log and return empty
-                    eval_logger.error(f"All {retries} attempts failed. Last error message: {str(e)}")
-        try:
-            output_text = require_chat_message_text(response)
-        except Exception as e:
-            eval_logger.info(f"Get error {str(e)} when extracting response")
-            output_text = "unclear"
+                if attempt == retries - 1:
+                    raise RuntimeError(f"HallusionBench judge failed after {retries} attempts for judgment {len(output) + 1}.") from e
+                time.sleep(5)
 
         if "incorrect" in output_text.lower():
             gpt_correctness = "0"
@@ -83,7 +84,7 @@ def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4"
         sample[correctness_entry] = gpt_correctness
         sample["gpt_answer"] = prompt + output_text
 
-        output.append(sample)
+        output.append({**sample, _JUDGE_CACHE_VERSION_KEY: _JUDGE_CACHE_VERSION})
 
         with open(save_json_path, "w") as f:
             json.dump(output, f, indent=4)
