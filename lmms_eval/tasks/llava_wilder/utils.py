@@ -1,7 +1,5 @@
-import base64
 import os
 import time
-from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -35,27 +33,14 @@ server_config = ServerConfig(model_name=GPT_EVAL_MODEL_NAME, temperature=0.0, ma
 server = get_server(server_name=API_TYPE, config=server_config)
 
 
-def get_chat_response(base64_image, prompt, max_retries=5, wait_time=10):
-    messages = [
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {
-                    "type": "image_url",
-                    "image_url": f"data:image/jpeg;base64,{base64_image}",
-                },
-            ],
-        }
-    ]
-
+def get_chat_response(image, prompt, max_retries=5, wait_time=10):
     # Update server config with specific parameters for this request
     custom_config = ServerConfig(model_name=GPT_EVAL_MODEL_NAME, temperature=0.0, max_tokens=1024)
 
     for attempt in range(max_retries):
         try:
-            # Create a Request object for the unified judge API
-            request = Request(messages=messages, images=[base64_image], config=custom_config)  # Pass the base64 image
+            # Start with a fresh message because the provider appends the image in place.
+            request = Request(messages=[{"role": "user", "content": prompt}], images=[image], config=custom_config)
 
             # Use the unified judge API
             response = server.evaluate(request)
@@ -70,17 +55,11 @@ def get_chat_response(base64_image, prompt, max_retries=5, wait_time=10):
                 return "", GPT_EVAL_MODEL_NAME
 
 
-def image_to_base64(pil_image):
-    buffered = BytesIO()
-    pil_image.save(buffered, format="PNG")
-    return base64.b64encode(buffered.getvalue()).decode("utf-8")
-
-
 def parse_score(review):
     try:
         score_pair = review.split("\n")[0].strip()
         score_pair = score_pair.replace(",", " ")
-        sp = score_pair.split(" ")
+        sp = score_pair.split()
         if len(sp) == 2:
             return [float(sp[0]), float(sp[1])]
         else:
@@ -104,10 +83,7 @@ def llava_process_results(doc, result):
         ans1 = doc.get("Answer", "")
         ans2 = result[0] if result else ""
         content = f"[Question]\n{question}\n\n" + f"[Assistant 1]\n{ans1}\n\n[End of Assistant 1]\n\n" + f"[Assistant 2]\n{ans2}\n\n[End of Assistant 2]\n\n[System]\n{judge_rules}\n\n"
-        _visuals = llava_doc_to_visual(doc)
-        image_path = doc["image"]
-        base64_image = image_to_base64(image_path)
-        review, model_name = get_chat_response(base64_image, content)
+        review, model_name = get_chat_response(doc["image"], content)
         scores = parse_score(review)
     except Exception as e:
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
@@ -140,9 +116,17 @@ def llava_aggregation(results, category):
     try:
         scores = []
         for result in results:
-            if -999 in result["scores"]:
+            if result["scores"] == [-1, -1] or -999 in result["scores"]:
                 continue
             scores.append(result["scores"])
+
+        excluded = len(results) - len(scores)
+        if excluded:
+            eval_logger.warning(f"llava_wilder {category}: {excluded}/{len(results)} judgments failed or could not be parsed and are excluded from the score")
+
+        if not scores:
+            eval_logger.warning(f"No valid judge scores for llava_wilder category: {category}")
+            return None
 
         stats = np.asarray(scores).mean(0).tolist()
         stats = [round(x, 3) for x in stats]
