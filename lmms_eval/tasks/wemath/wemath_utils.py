@@ -1,4 +1,5 @@
 import pandas as pd
+from loguru import logger as eval_logger
 
 
 # Function to process steps data and merge results
@@ -33,6 +34,19 @@ def calculate_metrics(merged_2steps, merged_3steps):
     return metrics
 
 
+# Rote memorization is measured among the composite questions classified as
+# CompleteMastery or RoteMemorization. With none of them, the rate is undefined.
+def _rote_memorization_rate(total_counts, mode):
+    rote = total_counts[f"RoteMemorization_{mode}"]
+    denominator = total_counts[f"CompleteMastery_{mode}"] + rote
+    if denominator == 0:
+        eval_logger.warning(
+            f"WeMath: CompleteMastery_{mode} + RoteMemorization_{mode} = 0 (no composite question in these results was classified as mastered or rote-memorized); RoteMemorization_{mode}_rate is N/A, the score is not affected"
+        )
+        return "N/A"
+    return "{:.2%}".format(rote / denominator)
+
+
 # Function to compute evaluation rates and final scores
 def compute_final_scores(metrics, total_count):
     total_counts = {
@@ -48,8 +62,8 @@ def compute_final_scores(metrics, total_count):
         "InsufficientKnowledge_rate": "{:.2%}".format(total_counts["InsufficientKnowledge"] / total_count),
         "CompleteMastery_loose_rate": "{:.2%}".format(total_counts["CompleteMastery_loose"] / total_count),
         "CompleteMastery_strict_rate": "{:.2%}".format(total_counts["CompleteMastery_strict"] / total_count),
-        "RoteMemorization_loose_rate": "{:.2%}".format(total_counts["RoteMemorization_loose"] / (total_counts["CompleteMastery_loose"] + total_counts["RoteMemorization_loose"])),
-        "RoteMemorization_strict_rate": "{:.2%}".format(total_counts["RoteMemorization_strict"] / (total_counts["CompleteMastery_strict"] + total_counts["RoteMemorization_strict"])),
+        "RoteMemorization_loose_rate": _rote_memorization_rate(total_counts, "loose"),
+        "RoteMemorization_strict_rate": _rote_memorization_rate(total_counts, "strict"),
     }
     return total_counts, rates
 
