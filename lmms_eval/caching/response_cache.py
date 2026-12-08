@@ -886,16 +886,14 @@ class ResponseCache:
         if response is None:
             return False
         if isinstance(response, GenerationResult):
-            if not task_name.startswith("omnicompass_"):
-                return bool(response.text and response.text.strip())
             return ResponseCache._is_valid_response(response.text, request_type, task_name)
         if request_type == "loglikelihood":
             return isinstance(response, (list, tuple)) and len(response) == 2
-        if isinstance(response, str) and response.strip() == "":
-            return False
-        if isinstance(response, str) and task_name.startswith("omnicompass_"):
-            if response.startswith(("[LMMS_EVAL_REQUEST_FAILED", "[LMMS_EVAL_BUDGET_EXCEEDED]")):
+        if isinstance(response, str):
+            stripped = response.strip()
+            if stripped == "" or stripped.startswith(("[LMMS_EVAL_REQUEST_FAILED", "[LMMS_EVAL_BUDGET_EXCEEDED]")):
                 return False
+        if isinstance(response, str) and task_name.startswith("omnicompass_"):
             try:
                 decoded = json.loads(response)
             except (ValueError, TypeError):
