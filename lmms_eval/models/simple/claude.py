@@ -207,6 +207,7 @@ class Claude(lmms):
             if "num_beams" not in gen_kwargs:
                 gen_kwargs["num_beams"] = 1
 
+            message = None
             for attempt in range(5):
                 retry_flag = True
                 try:
@@ -218,12 +219,15 @@ class Claude(lmms):
                         time.sleep(NUM_SECONDS_TO_SLEEP)
                     else:  # If this was the last attempt, log and return empty
                         eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}")
-                        res.append(GenerationResult(text="", token_counts=None))
-                        pbar.update(1)
-                        continue
                 if not retry_flag:
                     break
-                eval_logger.info("Retrying...")
+                if attempt < 5 - 1:
+                    eval_logger.info("Retrying...")
+
+            if message is None:
+                res.append(GenerationResult(text="", token_counts=None))
+                pbar.update(1)
+                continue
 
             token_counts = None
             if hasattr(message, "usage") and message.usage:
