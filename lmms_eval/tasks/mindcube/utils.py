@@ -38,7 +38,10 @@ def _mindcube_interleaved_messages(prompt, images):
             content.append({"type": "text", "text": text})
         if idx != len(prompt_parts) - 1 and idx < len(images):
             content.append({"type": "image", "url": images[idx]})
-    return [{"role": "user", "content": content}]
+    # MindCube prompts carry no <image> markers, so the images go before the text; images past the last marker follow it
+    placed = min(len(prompt_parts) - 1, len(images))
+    leftover = [{"type": "image", "url": image} for image in images[placed:]]
+    return [{"role": "user", "content": leftover + content if placed == 0 else content + leftover}]
 
 
 def _mindcube_neo_ov_messages(doc, images):
