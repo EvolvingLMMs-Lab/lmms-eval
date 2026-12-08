@@ -59,7 +59,7 @@ def parse_score(review):
     try:
         score_pair = review.split("\n")[0].strip()
         score_pair = score_pair.replace(",", " ")
-        sp = score_pair.split(" ")
+        sp = score_pair.split()
         if len(sp) == 2:
             return [float(sp[0]), float(sp[1])]
         else:
@@ -119,6 +119,10 @@ def llava_aggregation(results, category):
             if result["scores"] == [-1, -1] or -999 in result["scores"]:
                 continue
             scores.append(result["scores"])
+
+        excluded = len(results) - len(scores)
+        if excluded:
+            eval_logger.warning(f"llava_wilder {category}: {excluded}/{len(results)} judgments failed or could not be parsed and are excluded from the score")
 
         if not scores:
             eval_logger.warning(f"No valid judge scores for llava_wilder category: {category}")

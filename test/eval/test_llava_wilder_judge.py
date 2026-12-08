@@ -88,3 +88,20 @@ def test_failed_judgments_do_not_count_in_the_ratio(judge):
     assert failed["scores"] == [-1, -1]
     assert utils.llava_all_aggregation([failed]) is None
     assert utils.llava_all_aggregation([failed, {"scores": [8, 6]}, {"scores": [-999, -999]}]) == 75.0
+
+
+@pytest.mark.parametrize("review", ["8 6", "8\t6\nThe answer is fine.", "8  6", "8, 6", " 8 6 \nReason"])
+def test_parse_score_accepts_any_whitespace_between_the_two_scores(judge, review):
+    utils, _ = judge
+    assert utils.parse_score(review) == [8.0, 6.0]
+
+
+def test_aggregation_logs_how_many_judgments_were_excluded(judge):
+    utils, _ = judge
+    messages = []
+    sink = utils.eval_logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        assert utils.llava_all_aggregation([{"scores": [-1, -1]}, {"scores": [8, 6]}, {"scores": [8, 6]}]) == 75.0
+    finally:
+        utils.eval_logger.remove(sink)
+    assert any("1/3 judgments failed or could not be parsed" in m for m in messages)
