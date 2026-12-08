@@ -1372,11 +1372,21 @@ class ConfigurableTask(Task):
                 #     else:
                 #         return labeled_examples + str(example), labeled_examples_multimodal
 
+    def _docs_for_instances(self):
+        """Returns the docs aligned with `self._instances`, so filters can pair `resps[i]` with `docs[i]`."""
+        doc_ids = [instance.doc_id for instance in self._instances]
+        if doc_ids == list(range(len(self.task_docs))):
+            return self.task_docs
+        if not isinstance(self.task_docs, datasets.Dataset):
+            return [self.task_docs[doc_id] for doc_id in doc_ids]
+        return self.task_docs.select(doc_ids)
+
     def apply_filters(self) -> Optional[List[Instance]]:
         """Iterates over FilterEnsembles and applies them to instances"""
         if hasattr(self, "_filters"):
+            docs = self._docs_for_instances()
             for f in self._filters:
-                f.apply(self._instances, self.task_docs)
+                f.apply(self._instances, docs)
         else:
             eval_logger.warning("No filter defined, passing through instances")
             return self._instances
