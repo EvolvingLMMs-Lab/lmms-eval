@@ -28,8 +28,15 @@ elif API_TYPE == "azure":
 
 from loguru import logger as eval_logger  # noqa: E402
 
+# gpt-4 passed its announced OpenAI shutdown date (2026-10-23). MODEL_VERSION pins the judge, as in the other GPT-judged tasks.
+DEFAULT_JUDGE_MODEL = "gpt-4o-2024-11-20"
 
-def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4", load_json=False, save_json_path="./hallusion_output.json", retries=3):
+
+def _judge_model(gpt_model=None):
+    return gpt_model or os.getenv("MODEL_VERSION") or DEFAULT_JUDGE_MODEL
+
+
+def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model=None, load_json=False, save_json_path="./hallusion_output.json", retries=3):
     if load_json and os.path.exists(save_json_path):
         with open(save_json_path, "r") as f:
             output = json.load(f)
@@ -55,7 +62,7 @@ def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4"
                 }
                 # set model when using openai api_key. Azure api_key does not need model since the endpoint fixed the model.
                 if API_TYPE == "openai":
-                    payload["model"] = gpt_model
+                    payload["model"] = _judge_model(gpt_model)
                 response = requests.post(API_URL, headers=headers, json=payload, timeout=30)
                 response.raise_for_status()
                 response = response.json()
@@ -91,7 +98,7 @@ def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model="gpt-4"
     return output
 
 
-def check_same_by_chatgpt(data, output_entry, gpt_model="gpt-4", load_json=False, save_json_path="./hallusion_output.json", retries=3):
+def check_same_by_chatgpt(data, output_entry, gpt_model=None, load_json=False, save_json_path="./hallusion_output.json", retries=3):
     orig_response = {}
 
     for r in data:
@@ -123,7 +130,7 @@ def check_same_by_chatgpt(data, output_entry, gpt_model="gpt-4", load_json=False
                     messages = [{"role": "user", "content": prompt}]
 
                     payload = {
-                        "model": gpt_model,
+                        "model": _judge_model(gpt_model),
                         "messages": messages,
                         "max_tokens": 16,
                     }
