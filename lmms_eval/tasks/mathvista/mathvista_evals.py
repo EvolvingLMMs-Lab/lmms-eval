@@ -310,7 +310,7 @@ class MathVistaEvaluator:
 
         elif answer_type == "float":
             try:
-                extraction = str(round(float(extraction), precision))
+                extraction = str(round(float(extraction), int(precision)))
             except Exception:
                 extraction = None
 
