@@ -3,7 +3,6 @@
 # Core metric libraries
 python-Levenshtein>=0.27.0       # edit distance computation
 apted>=1.0.3                      # tree edit distance for TEDS
-lynxteds>=0.2.0                   # the same TEDS scores from a compiled kernel
 lxml>=4.9.0                       # HTML/XML parsing for TEDS
 scipy>=1.9.0                      # Hungarian algorithm (linear_sum_assignment)
 func-timeout>=4.3.5               # reference 30s matcher timeout and fallback

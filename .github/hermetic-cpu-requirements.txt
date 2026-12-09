@@ -57,7 +57,6 @@ levenshtein==0.27.4
 linkify-it-py==2.1.0
 loguru==0.7.3
 lxml==6.1.2
-lynxteds==0.2.0
 markdown-it-py==4.2.0
 markupsafe==3.0.3
 math-verify==0.9.0

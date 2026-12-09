@@ -1546,8 +1546,9 @@ name = "eva-decord"
 version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and sys_platform != 'linux') or (python_full_version >= '3.11' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2') or (sys_platform == 'linux' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32') or (python_full_version != '3.11.*' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2') or (sys_platform == 'emscripten' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2') or (sys_platform == 'linux' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2') or (sys_platform == 'win32' and extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'extra-9-lmms-eval-extractbench' and extra != 'extra-9-lmms-eval-parsebench2') or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/f5/9dff2cab03be3eb59c7ffc64e7c5573f9c4d303c7692efecf8f4a1e05895/eva_decord-0.6.1-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:a81c49d11c3f93c23b40fb106854d6c0b5548508e4b7971ade50c4d1ae4ad68f", size = 12948253, upload-time = "2023-04-20T05:52:33.658Z" },
@@ -3414,7 +3415,6 @@ dependencies = [
     { name = "levenshtein", version = "0.27.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
     { name = "levenshtein", version = "0.27.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
     { name = "loguru" },
-    { name = "lynxteds" },
     { name = "math-verify" },
     { name = "mpmath" },
     { name = "nltk" },
@@ -3598,8 +3598,8 @@ swanlab = [
 ]
 tabverse = [
     { name = "beautifulsoup4" },
-    { name = "markdown", version = "3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
+    { name = "markdown", version = "3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "markdown", version = "3.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 tui = [
     { name = "fastapi" },
@@ -3675,7 +3675,6 @@ requires-dist = [
     { name = "loguru" },
     { name = "lxml", marker = "extra == 'cc-ocr-v2'", specifier = ">=4.9.0" },
     { name = "lxml", marker = "extra == 'olmocr-bench'" },
-    { name = "lynxteds", specifier = ">=0.2.0" },
     { name = "markdown", marker = "extra == 'tabverse'" },
     { name = "math-verify", specifier = ">=0.9.0,<0.10.0" },
     { name = "matplotlib", marker = "extra == 'mmsearch'" },
@@ -3924,47 +3923,6 @@ wheels = [
 ]
 
 [[package]]
-name = "lynxteds"
-version = "0.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "lxml" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "rapidfuzz", version = "3.14.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-    { name = "rapidfuzz", version = "3.14.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' or (extra == 'extra-9-lmms-eval-extractbench' and extra == 'extra-9-lmms-eval-parsebench2')" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/65/f1/288fde4124427330d27deeebfb363ef952e5d8ba9d06645b01ac9a69ed13/lynxteds-0.2.0.tar.gz", hash = "sha256:e266e2fcb1d087e8eed5742fdc04894dc3a41ad63d001859a254022f58f608f8", size = 22053, upload-time = "2026-12-05T12:03:43.257Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/13/21/ab41cc50d4daaed7542a95e5ee31797c73efecae5f450ba9733a3565510c/lynxteds-0.2.0-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:085199423aedc692b23c5642677ca2f358c8b0c934f839373bfd698938895b95", size = 98086, upload-time = "2026-12-05T12:03:12.768Z" },
-    { url = "https://files.pythonhosted.org/packages/97/88/5808ae5c9a56473aeeedad0951743471e83758f6c0cfb0b37bd87be917e4/lynxteds-0.2.0-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:741b4101f6efeeb7fb18aaf473c42e15081a6e9c6d18bb404381acd5fe1cd0bb", size = 98762, upload-time = "2026-12-05T12:03:14.151Z" },
-    { url = "https://files.pythonhosted.org/packages/65/a3/5ed019b1cf35458c87408d2b13ab33028ae1e389d299c7f62140a9fe212e/lynxteds-0.2.0-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:20d080539de209920fe4f9391d24a9af6950a5da87402d0a131adb4af7eaead0", size = 526737, upload-time = "2026-12-05T12:03:15.482Z" },
-    { url = "https://files.pythonhosted.org/packages/37/55/25ac25a9bdd3504d5e9d3f4a610a0afc255350d8378651a08c31fba22e94/lynxteds-0.2.0-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f27fe94df72236243e74352f512b06e0f8f3d6220b387a8bd624edb8a838c7fe", size = 526346, upload-time = "2026-12-05T12:03:16.854Z" },
-    { url = "https://files.pythonhosted.org/packages/6f/fd/614e53c7a8b26e2a60578516d1a9aaef3655e97929af36eb559bec1e831b/lynxteds-0.2.0-cp310-cp310-win_amd64.whl", hash = "sha256:b96d5b7eef3d553a623938c3d57cb3d49220c1c2073e3bf792dd900363e6fba1", size = 86824, upload-time = "2026-12-05T12:03:18.331Z" },
-    { url = "https://files.pythonhosted.org/packages/be/33/4467717bc6f169dc104c3f8b6f88b4d24a207193cf8169849b59c7c588fa/lynxteds-0.2.0-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:dd9f1fd3fad3c80affca15e5bec2b743a35a555f167114093af5845fc9a2fe87", size = 97493, upload-time = "2026-12-05T12:03:19.252Z" },
-    { url = "https://files.pythonhosted.org/packages/46/d8/eda86697fe08d30b68ae5877ec24db57c1b25998a6b7b4bc81ecddbf2b0a/lynxteds-0.2.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:db9ba0d65b880e4f710912d24b9d7211826bff5b7bcb901e63743fe02cb7a76f", size = 98290, upload-time = "2026-12-05T12:03:20.415Z" },
-    { url = "https://files.pythonhosted.org/packages/0b/29/7b262900b750dd393f7aea7b3a1369006c4bf78391bc566ccbccb27b3acb/lynxteds-0.2.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:99b3afab1760b4f8abe7a34c5ed4c84ce4659eba372164af0b7a135514679f2d", size = 550837, upload-time = "2026-12-05T12:03:21.528Z" },
-    { url = "https://files.pythonhosted.org/packages/87/83/94a433e9ea352f5c9f4aeff4d6bc9972505bda72b4b5d6b038588aff4c64/lynxteds-0.2.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1929d58731ef4c3e31e9b5f83d12f6265f3ebf355b791011b1b18de15b7a4fc0", size = 550898, upload-time = "2026-12-05T12:03:22.759Z" },
-    { url = "https://files.pythonhosted.org/packages/ab/27/becf9207da700468d70dd5039b14b017afb200f0bb8715a67e34e45e50bb/lynxteds-0.2.0-cp311-cp311-win_amd64.whl", hash = "sha256:f3332c8d0dd6a331887d58f5afa92054629d51100ea7748253fb59f4ffba1c22", size = 86531, upload-time = "2026-12-05T12:03:24.082Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/95/ec8b837ad52e8fc239d0e37d1690ea35ec40628b7ed0e0a34d2ec9203f46/lynxteds-0.2.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:597ba063a1d7f10e7557babb9831bea01a202a7e3203ccd840045dc5fa6f8b4c", size = 98645, upload-time = "2026-12-05T12:03:25.527Z" },
-    { url = "https://files.pythonhosted.org/packages/54/04/ef99faa78273b749ecd00233224738b8d71c6873e20a55feb6cd55e4816d/lynxteds-0.2.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b62441cd2a7762c25cbf21f836184c1d8b0520d40274db9eb033acdf1f0917bc", size = 99068, upload-time = "2026-12-05T12:03:26.591Z" },
-    { url = "https://files.pythonhosted.org/packages/a1/48/9862cfe12f5240fa79f5cb1ba25933b2ad56d9b1867e0aff7b82f6d0d38a/lynxteds-0.2.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:7b7d2d9cef144c9fa8ae9e6596b759e0aedb09ba8fcebb247de3981e301195cc", size = 553845, upload-time = "2026-12-05T12:03:27.691Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/71/62bf61cf689c24008fb704a3e98062d40bdd476b88120f399b576c7a9ece/lynxteds-0.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:3fade5e573fcf63ef5adec815166887fb05da355e7dbe0e7e6d1d647475d7eac", size = 551204, upload-time = "2026-12-05T12:03:29.508Z" },
-    { url = "https://files.pythonhosted.org/packages/18/f5/f20f9072e1d0c01d20e640c0a1932a15a47c606aef626f18a1c190da85c8/lynxteds-0.2.0-cp312-cp312-win_amd64.whl", hash = "sha256:82cd027544dc5488fe2d679a691c105d92c1fc1a996e5bc583d2530d9bff2906", size = 87240, upload-time = "2026-12-05T12:03:31.045Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/e1/75ea51940a853c070c0dc540b637ad7aa7dde4bdc90879984ed8b7e43c6b/lynxteds-0.2.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:7ce02942f79d97cec5fa86a6801f327a00b38d859ece91242ad924b655753d6d", size = 98431, upload-time = "2026-12-05T12:03:32.088Z" },
-    { url = "https://files.pythonhosted.org/packages/d5/08/d6ac47808ff4356bd8d514fd472c3d13858344bf8b0ebeffd9142c124147/lynxteds-0.2.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:9ae1a347180a8ffa3dd284cec19621a5368ba622d265067224566236cb1e4a8a", size = 98463, upload-time = "2026-12-05T12:03:33.316Z" },
-    { url = "https://files.pythonhosted.org/packages/65/65/916c7cc1c053df33249e97be7ae48ff8a5ad3c0dc54cdcf77710ef35f17a/lynxteds-0.2.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:adfc25dd32ed2aab90829a52a9349b1c7892d6fff28dd996d2d9775844ecb4e7", size = 546420, upload-time = "2026-12-05T12:03:34.367Z" },
-    { url = "https://files.pythonhosted.org/packages/b9/f4/1400ba4488a24293aa094c3679060aadbf48ed839934392c83993f3b7c00/lynxteds-0.2.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9cec11ad6921252e7ea63e91631b4cdc2e9a93697524215eb1de6b8566740ef2", size = 543874, upload-time = "2026-12-05T12:03:35.777Z" },
-    { url = "https://files.pythonhosted.org/packages/3b/c3/fa4eddd7223f35f01f8cb0482e56a2ad0f61307cf1e26882a3596cef9fb9/lynxteds-0.2.0-cp313-cp313-win_amd64.whl", hash = "sha256:57b25fb09927ffad361517487c0a7e9ed1a349409acaa84a8e9d6f2882aee941", size = 86465, upload-time = "2026-12-05T12:03:36.95Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/20/98e0ad0c9b9aee096b504cdf371b790be464703a00f92b129a4e8d1a89a6/lynxteds-0.2.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:8e0465c58b895d3b2e8392f54ff8e122690cfd02eb2ad0507cc3e8c931cc2788", size = 98463, upload-time = "2026-12-05T12:03:37.887Z" },
-    { url = "https://files.pythonhosted.org/packages/24/a5/34331a59df9888d7a69f50c141c1ba0bd36665117ab7aa4716213e426c1b/lynxteds-0.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:2939a66aeaf10ab4538a42582909de4ecfc9862bed299e8ba1adff3b61d61c5c", size = 99116, upload-time = "2026-12-05T12:03:38.89Z" },
-    { url = "https://files.pythonhosted.org/packages/5b/6d/b61ade8d611ba87c641af2b539b4064af45fc0fbca400df332e69b169d56/lynxteds-0.2.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fa3dab7dc3bd105c163641cedec6c3505ceb754d8d1093a7c7536a3e02f10cc6", size = 545230, upload-time = "2026-12-05T12:03:39.932Z" },
-    { url = "https://files.pythonhosted.org/packages/03/14/f665bc3b834b7d9c2b3eaece4eb3f3179408eabcf37107c15a12aad5883c/lynxteds-0.2.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f6db1fed8ba25677750ab905be8702f91d91015e230485ca6acfd6f076b98181", size = 538021, upload-time = "2026-12-05T12:03:41.087Z" },
-    { url = "https://files.pythonhosted.org/packages/ef/37/b57f93687efe757a8606348da806799bec1dfd0970e4e08b8c9a2e76eea2/lynxteds-0.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:0d71f2cc03748314fa8a5e11c3e14decd0b51bd95fece88550414dfa614eb511", size = 88790, upload-time = "2026-12-05T12:03:42.285Z" },
-]
-
-[[package]]
 name = "lz4"
 version = "4.4.5"
 source = { registry = "https://pypi.org/simple" }
@@ -4041,6 +3999,7 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and sys_platform == 'linux'",
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -4050,7 +4009,6 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'linux'",
     "python_full_version == '3.11.*' and sys_platform == 'win32'",
     "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -6052,6 +6010,12 @@ name = "pdfminer-six"
 version = "20260107"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "python_full_version == '3.11.*' and sys_platform == 'linux'",
+    "python_full_version < '3.11' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version < '3.11' and sys_platform != 'linux'",
     "python_full_version >= '3.14' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'linux'",
@@ -6064,12 +6028,6 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'linux'",
-    "python_full_version < '3.11' and sys_platform == 'linux'",
-    "python_full_version == '3.11.*' and sys_platform == 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11' and sys_platform != 'linux'",
 ]
 dependencies = [
     { name = "charset-normalizer", marker = "python_full_version < '3.12' or extra == 'extra-9-lmms-eval-extractbench' or extra != 'extra-9-lmms-eval-parsebench2'" },
@@ -6113,6 +6071,12 @@ name = "pdfplumber"
 version = "0.11.10"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "python_full_version == '3.11.*' and sys_platform == 'linux'",
+    "python_full_version < '3.11' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version < '3.11' and sys_platform != 'linux'",
     "python_full_version >= '3.14' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'linux'",
@@ -6125,12 +6089,6 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'linux'",
-    "python_full_version < '3.11' and sys_platform == 'linux'",
-    "python_full_version == '3.11.*' and sys_platform == 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11' and sys_platform != 'linux'",
 ]
 dependencies = [
     { name = "pdfminer-six", version = "20260107", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-9-lmms-eval-extractbench' or extra != 'extra-9-lmms-eval-parsebench2'" },
@@ -7125,6 +7083,12 @@ name = "pypdfium2"
 version = "5.13.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "python_full_version == '3.11.*' and sys_platform == 'linux'",
+    "python_full_version < '3.11' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version < '3.11' and sys_platform != 'linux'",
     "python_full_version >= '3.14' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'linux'",
@@ -7137,12 +7101,6 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'linux'",
-    "python_full_version < '3.11' and sys_platform == 'linux'",
-    "python_full_version == '3.11.*' and sys_platform == 'win32'",
-    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11' and sys_platform != 'linux'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ec/78/a52cb80611339ec95f35c7a10d7bfe7a6f97f3b50a35a9f94283d062512e/pypdfium2-5.13.0.tar.gz", hash = "sha256:7ca2d8e31bd8d0d40c496416b7d8bea423388669ffd494929f50e8c3a82326b8", size = 273639, upload-time = "2026-08-13T10:58:15.837Z" }
 wheels = [

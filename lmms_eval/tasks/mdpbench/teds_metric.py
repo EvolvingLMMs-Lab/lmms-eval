@@ -16,10 +16,13 @@ import Levenshtein
 # import rapidfuzz.distance as distance
 from apted import APTED, Config
 from apted.helpers import Tree
+from loguru import logger as eval_logger
 from lxml import etree, html
 
 # from parallel import parallel_process
 from tqdm import tqdm
+
+from lmms_eval.imports import optional_import
 
 
 class TableTree(Tree):
@@ -61,7 +64,7 @@ class CustomConfig(Config):
         return 0.0
 
 
-class TEDS(object):
+class _PythonTEDS(object):
     """Tree Edit Distance basead Similarity"""
 
     def __init__(self, structure_only=False, n_jobs=1, ignore_nodes=None):
@@ -146,11 +149,10 @@ class TEDS(object):
         return scores
 
 
-try:
-    # The same TEDS scores from a compiled kernel; the class above is used when lynxteds is not installed.
-    from lynxteds import TEDS  # noqa: F811
-except ImportError:
-    pass
+# The same TEDS scores from a compiled kernel when lynxteds is installed; the pure-Python class above otherwise.
+TEDS, _lynxteds_available = optional_import("lynxteds", "TEDS", fallback=_PythonTEDS)
+if _lynxteds_available:
+    eval_logger.info("TEDS backend: lynxteds (compiled, the same scores as the pure-Python class)")
 
 
 if __name__ == "__main__":
