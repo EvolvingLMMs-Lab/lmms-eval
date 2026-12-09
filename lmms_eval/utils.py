@@ -779,9 +779,15 @@ def _lmms_eval_repo_root() -> pathlib.Path:
 
 
 def _git_output(*args: str) -> str:
+    repo_root = _lmms_eval_repo_root()
+    git = ["git", "-C", str(repo_root)]
+    top_level = subprocess.check_output([*git, "rev-parse", "--show-toplevel"], stderr=subprocess.DEVNULL)
+    # Git can discover a user's project above an installed package.
+    if not repo_root.samefile(os.fsdecode(top_level.removesuffix(b"\n"))):
+        return ""
     return (
         subprocess.check_output(
-            ["git", "-C", str(_lmms_eval_repo_root()), *args],
+            [*git, *args],
             stderr=subprocess.DEVNULL,
         )
         .strip()
@@ -809,8 +815,8 @@ def get_git_commit_hash():
     try:
         git_hash = _git_output("describe", "--always")
     except (subprocess.CalledProcessError, FileNotFoundError):
-        git_hash = _first_env("LMMS_EVAL_GIT_COMMIT", "GIT_COMMIT", "GITHUB_SHA")
-    return git_hash
+        git_hash = ""
+    return git_hash or _first_env("LMMS_EVAL_GIT_COMMIT", "GIT_COMMIT", "GITHUB_SHA")
 
 
 def get_git_branch_name():
@@ -845,9 +851,9 @@ def get_lmms_eval_version_string():
 def get_lmms_eval_cache_version() -> str:
     """Return a version string for cache key isolation.
 
-    For dev/editable installs the git commit hash is preferred because the
-    PyPI version stays constant while the code changes.  For pip installs
-    (no git repo) we fall back to ``importlib.metadata.version``.
+    For dev/editable installs the lmms-eval checkout's git commit is preferred
+    because the PyPI version stays constant while the code changes. Without a
+    checkout, we use the commit environment fallback or the installed package version.
     """
     commit = get_git_commit_hash()
     if commit:

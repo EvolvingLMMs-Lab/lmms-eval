@@ -129,9 +129,15 @@ sha256({
     "idx": <idx>,                   # multiple-choice option index within a doc
     "gk":  <canonicalized_gen_kwargs>,
     "ch":  <content_hash>,          # loglikelihood only: conditional vs unconditional
-    "tf":  <task_fingerprint>       # sha256 of task YAML config
+    "tf":  <task_fingerprint>,      # sha256 of task YAML config
+    "ev":  <lmms_eval_version>      # isolates responses across lmms-eval versions
 })
 ```
+
+The lmms-eval version comes from its own checkout's Git commit when available.
+Wheel installs use the installed package version, including inside a separate
+Git project's virtual environment, unless a commit is supplied through
+`LMMS_EVAL_GIT_COMMIT`, `GIT_COMMIT`, or `GITHUB_SHA` (in that order).
 
 Only generation parameters that affect output are included in `gk`:
 
