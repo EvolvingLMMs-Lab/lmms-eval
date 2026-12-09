@@ -3,6 +3,7 @@ import datetime
 import fnmatch
 import functools
 import hashlib
+import importlib.metadata
 import importlib.util
 import inspect
 import json
@@ -781,18 +782,53 @@ def _lmms_eval_repo_root() -> pathlib.Path:
 def _git_output(*args: str) -> str:
     repo_root = _lmms_eval_repo_root()
     git = ["git", "-C", str(repo_root)]
-    top_level = subprocess.check_output([*git, "rev-parse", "--show-toplevel"], stderr=subprocess.DEVNULL)
+    # Keep the caller's Git repository and worktree settings out of discovery.
+    env = os.environ.copy()
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_IMPLICIT_WORK_TREE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_REPLACE_REF_BASE",
+        "GIT_SHALLOW_FILE",
+    ):
+        env.pop(name, None)
+    top_level = subprocess.check_output([*git, "rev-parse", "--show-toplevel"], stderr=subprocess.DEVNULL, env=env)
     # Git can discover a user's project above an installed package.
-    if not repo_root.samefile(os.fsdecode(top_level.removesuffix(b"\n"))):
+    try:
+        if not repo_root.samefile(os.fsdecode(top_level.removesuffix(b"\n"))):
+            return ""
+    except OSError:
         return ""
     return (
         subprocess.check_output(
             [*git, *args],
             stderr=subprocess.DEVNULL,
+            env=env,
         )
         .strip()
         .decode()
     )
+
+
+def _installed_git_commit() -> str | None:
+    try:
+        direct_url = importlib.metadata.distribution("lmms-eval").read_text("direct_url.json")
+        origin = json.loads(direct_url) if direct_url else None
+    except (importlib.metadata.PackageNotFoundError, OSError, ValueError, RecursionError):
+        return None
+    vcs_info = origin.get("vcs_info") if isinstance(origin, dict) else None
+    commit = vcs_info.get("commit_id") if isinstance(vcs_info, dict) else None
+    if isinstance(commit, str) and re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", commit):
+        return commit.lower()
+    return None
 
 
 def _first_env(*names: str) -> str | None:
@@ -811,12 +847,13 @@ def _is_exact_git_ref_name(branch: str) -> bool:
     return bool(branch and branch != "undefined" and "^" not in branch and "~" not in branch)
 
 
-def get_git_commit_hash():
+def get_git_commit_hash() -> str | None:
+    """Return the checkout or installed commit, with environment fallbacks."""
     try:
         git_hash = _git_output("describe", "--always")
     except (subprocess.CalledProcessError, FileNotFoundError):
         git_hash = ""
-    return git_hash or _first_env("LMMS_EVAL_GIT_COMMIT", "GIT_COMMIT", "GITHUB_SHA")
+    return git_hash or _first_env("LMMS_EVAL_GIT_COMMIT") or _installed_git_commit() or _first_env("GIT_COMMIT", "GITHUB_SHA")
 
 
 def get_git_branch_name():
@@ -851,16 +888,14 @@ def get_lmms_eval_version_string():
 def get_lmms_eval_cache_version() -> str:
     """Return a version string for cache key isolation.
 
-    For dev/editable installs the lmms-eval checkout's git commit is preferred
-    because the PyPI version stays constant while the code changes. Without a
-    checkout, we use the commit environment fallback or the installed package version.
+    Prefer the lmms-eval checkout's commit. Without a checkout commit, use
+    LMMS_EVAL_GIT_COMMIT, the Git URL install's commit, generic commit environment
+    variables, or the installed package version, in that order.
     """
     commit = get_git_commit_hash()
     if commit:
         return commit
     try:
-        import importlib.metadata
-
         return importlib.metadata.version("lmms-eval")
     except Exception:
         return "unknown"

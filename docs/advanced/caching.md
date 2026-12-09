@@ -134,10 +134,13 @@ sha256({
 })
 ```
 
-The lmms-eval version comes from its own checkout's Git commit when available.
-Wheel installs use the installed package version, including inside a separate
-Git project's virtual environment, unless a commit is supplied through
-`LMMS_EVAL_GIT_COMMIT`, `GIT_COMMIT`, or `GITHUB_SHA` (in that order).
+The first available entry determines the lmms-eval version used in the cache key.
+
+1. The Git commit of the lmms-eval checkout, including editable installs.
+2. `LMMS_EVAL_GIT_COMMIT`, an explicit override for installed packages.
+3. The commit recorded in `direct_url.json` for a Git URL install.
+4. `GIT_COMMIT`, then `GITHUB_SHA`.
+5. The installed package version.
 
 Only generation parameters that affect output are included in `gk`:
 
