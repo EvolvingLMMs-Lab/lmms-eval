@@ -1,0 +1,4 @@
+group: dimbench_rfq
+task:
+- dimbench_rfq_test
+- dimbench_rfq_hard

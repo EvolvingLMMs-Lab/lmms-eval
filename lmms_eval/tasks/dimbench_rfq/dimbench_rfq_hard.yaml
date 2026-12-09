@@ -1,0 +1,3 @@
+task: "dimbench_rfq_hard"
+test_split: hard
+include: _default_template_dimbench_rfq_yaml
