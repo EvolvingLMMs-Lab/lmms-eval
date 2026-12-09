@@ -95,6 +95,61 @@ def test_open_ended_scores_correct_when_any_generation_matches():
 
 
 # ===========================================================================
+# Gold answers stored as the string of a list
+# ===========================================================================
+
+# The three validation rows of lmms-lab-encoder/MMMU whose answer is a stringified list;
+# the official MMMU answer_dict_val.json stores these as real lists.
+LIST_ANSWER_ROWS = [
+    ("validation_Chemistry_30", "['$MgS$', 'MgS']", "MgS"),
+    ("validation_Chemistry_30", "['$MgS$', 'MgS']", "The answer is MgS."),
+    ("validation_Geography_4", "['Tampa', 'Florida']", "Tampa"),
+    ("validation_Geography_4", "['Tampa', 'Florida']", "Florida"),
+    ("validation_Math_15", "['24/7', '3.429']", "3.429"),
+    ("validation_Math_15", "['24/7', '3.429']", "24/7"),
+]
+
+
+@pytest.mark.parametrize(("doc_id", "answer", "reply"), LIST_ANSWER_ROWS)
+def test_stringified_list_answer_credits_each_listed_answer(doc_id, answer, reply):
+    doc = _open_doc(answer, doc_id=doc_id)
+
+    result = utils.mmmu_process_results(doc, [reply])["mmmu_acc"]
+
+    assert utils.mmmu_aggregate_results([result]) == 1.0
+
+
+def test_stringified_list_answer_still_rejects_a_wrong_reply():
+    doc = _open_doc("['Tampa', 'Florida']", doc_id="validation_Geography_4")
+
+    result = utils.mmmu_process_results(doc, ["Orlando"])["mmmu_acc"]
+
+    assert utils.mmmu_aggregate_results([result]) == 0.0
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["B", "1.06", "-120", "1/64", "trans-1-Chloro-4-methylcyclohexane", "[1, 2) interval", "[1, 2]", "[]"],
+)
+def test_other_gold_answers_are_left_as_stored(answer):
+    assert utils.parse_gold_answer(answer) == answer
+
+
+def test_well_formed_answers_keep_their_score_next_to_a_list_answer():
+    rows = [
+        (_open_doc("1.06", doc_id="validation_Architecture_and_Engineering_14"), "The answer is 1.06"),
+        (_open_doc("Transformation", doc_id="validation_Basic_Medical_Science_14"), "Transformation"),
+        (_multi_choice_doc("B", doc_id="validation_Math_2"), "B"),
+        (_open_doc("['Tampa', 'Florida']", doc_id="validation_Geography_4"), "Tampa"),
+    ]
+
+    results = [utils.mmmu_process_results(doc, [reply])["mmmu_acc"] for doc, reply in rows]
+
+    assert [r["answer"] for r in results] == ["1.06", "Transformation", "B", ["Tampa", "Florida"]]
+    assert utils.mmmu_aggregate_results(results) == 1.0
+
+
+# ===========================================================================
 # Submission files still carry a single scalar answer
 # ===========================================================================
 

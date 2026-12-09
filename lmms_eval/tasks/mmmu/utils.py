@@ -194,6 +194,24 @@ def to_submission_answer(parsed_pred):
     return str(parsed_pred)
 
 
+def parse_gold_answer(answer):
+    """
+    Return the list of accepted answers when the dataset stores one as a string.
+
+    Three validation open questions (Chemistry_30, Geography_4, Math_15) store e.g.
+    ``"['Tampa', 'Florida']"``. The official answer_dict_val.json holds the list itself,
+    and eval_open would otherwise look for the whole bracketed string in the prediction.
+    """
+    if isinstance(answer, str) and answer.startswith("[") and answer.endswith("]"):
+        try:
+            parsed = ast.literal_eval(answer)
+        except (ValueError, SyntaxError):
+            return answer
+        if isinstance(parsed, list) and parsed and all(isinstance(item, str) for item in parsed):
+            return parsed
+    return answer
+
+
 def mmmu_process_results(doc, results):
     parsed_preds = []
     for pred in results:
@@ -206,7 +224,7 @@ def mmmu_process_results(doc, results):
             parsed_pred = parse_open_response(pred)
         parsed_preds.append(parsed_pred)
     mmmu_submission = {doc["id"]: to_submission_answer(parsed_preds[0])}
-    mmmu_exact_acc = {"id": doc["id"], "subdomain": extract_subset_name(doc["id"]), "question_type": doc["question_type"], "answer": doc["answer"], "parsed_pred": parsed_preds}
+    mmmu_exact_acc = {"id": doc["id"], "subdomain": extract_subset_name(doc["id"]), "question_type": doc["question_type"], "answer": parse_gold_answer(doc["answer"]), "parsed_pred": parsed_preds}
     return {"mmmu_acc": mmmu_exact_acc, "mmmu_acc_pass_at_k": mmmu_exact_acc, "submission": mmmu_submission}
 
 
