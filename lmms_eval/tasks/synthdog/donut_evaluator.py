@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Union
 
+import Levenshtein
 from loguru import logger as eval_logger
-from nltk import edit_distance
 
 try:
     import zss
@@ -63,7 +63,7 @@ class JSONParseEvaluator:
         label1_leaf = "<leaf>" in label1
         label2_leaf = "<leaf>" in label2
         if label1_leaf and label2_leaf:
-            return edit_distance(label1.replace("<leaf>", ""), label2.replace("<leaf>", ""))
+            return Levenshtein.distance(label1.replace("<leaf>", ""), label2.replace("<leaf>", ""))
         elif not label1_leaf and label2_leaf:
             return 1 + len(label2.replace("<leaf>", ""))
         elif label1_leaf and not label2_leaf:

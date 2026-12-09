@@ -6,8 +6,8 @@ Ported from CC-OCR kie_evaluator.py, which itself derives from the Donut paper.
 import json
 from typing import Any, Dict, List, Union
 
+import Levenshtein
 import zss
-from nltk import edit_distance
 from zss import Node
 
 from lmms_eval.tasks.cc_ocr.evaluators.common import (
@@ -57,7 +57,7 @@ def _update_cost(a: Node, b: Node) -> int:
     la, lb = a.label, b.label
     a_leaf, b_leaf = "<leaf>" in la, "<leaf>" in lb
     if a_leaf and b_leaf:
-        return edit_distance(la.replace("<leaf>", ""), lb.replace("<leaf>", ""))
+        return Levenshtein.distance(la.replace("<leaf>", ""), lb.replace("<leaf>", ""))
     if not a_leaf and b_leaf:
         return 1 + len(lb.replace("<leaf>", ""))
     if a_leaf and not b_leaf:
