@@ -26,6 +26,7 @@ def git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "GIT_CONFIG_COUNT",
         "GIT_CONFIG_PARAMETERS",
         "GIT_INDEX_FILE",
+        "GIT_TEST_ASSUME_DIFFERENT_OWNER",
         "LMMS_EVAL_GIT_COMMIT",
         "GIT_COMMIT",
         "GITHUB_SHA",
@@ -95,14 +96,19 @@ def test_wheel_without_git_uses_package_version(tmp_path: Path, monkeypatch: pyt
     assert utils.get_git_branch_name() is None
 
 
-def test_git_url_install_uses_recorded_commit_before_generic_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    origin = {"url": "file:///source", "vcs_info": {"vcs": "git", "commit_id": INSTALLED_COMMIT}}
+@pytest.mark.parametrize(
+    "commit",
+    [INSTALLED_COMMIT, "0123456789abcdef" * 4, INSTALLED_COMMIT.upper()],
+    ids=["sha1", "sha256", "uppercase-sha1"],
+)
+def test_git_url_install_uses_recorded_commit_before_generic_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commit: str) -> None:
+    origin = {"url": "file:///source", "vcs_info": {"vcs": "git", "commit_id": commit}}
     _point_utils_at_install(tmp_path / "site-packages", monkeypatch, json.dumps(origin))
     monkeypatch.setenv("GIT_COMMIT", "consumer-commit")
     monkeypatch.setenv("GITHUB_SHA", "consumer-sha")
 
-    assert utils.get_git_commit_hash() == INSTALLED_COMMIT
-    assert utils.get_lmms_eval_cache_version() == INSTALLED_COMMIT
+    assert utils.get_git_commit_hash() == commit.lower()
+    assert utils.get_lmms_eval_cache_version() == commit.lower()
 
     monkeypatch.setenv("LMMS_EVAL_GIT_COMMIT", "lmms-eval-override")
     assert utils.get_git_commit_hash() == "lmms-eval-override"
@@ -158,6 +164,30 @@ def test_install_falls_back_when_git_root_cannot_be_compared(tmp_path: Path, mon
     assert utils.get_git_commit_hash() is None
     assert utils.get_git_branch_name() is None
     assert utils.get_lmms_eval_cache_version() == PACKAGE_VERSION
+
+
+@pytest.mark.parametrize(
+    "git_config",
+    [
+        pytest.param({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}, id="config-count"),
+        pytest.param({"GIT_CONFIG_PARAMETERS": "'safe.directory'='*'"}, id="config-parameters"),
+    ],
+)
+def test_checkout_honors_command_scope_safe_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git_config: dict[str, str]) -> None:
+    checkout = tmp_path / "checkout"
+    commit = _init_checkout(checkout)
+    _point_utils_at(checkout, monkeypatch)
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    result = subprocess.run(["git", "-C", str(checkout), "rev-parse", "--show-toplevel"], capture_output=True)
+    if result.returncode == 0:
+        pytest.skip("Git does not honor GIT_TEST_ASSUME_DIFFERENT_OWNER")
+
+    for name, value in git_config.items():
+        monkeypatch.setenv(name, value)
+    assert _git(checkout, "describe", "--always") == commit
+    assert utils.get_git_commit_hash() == commit
+    assert utils.get_lmms_eval_cache_version() == commit
+    assert utils.get_git_branch_name() == "test-checkout"
 
 
 @pytest.mark.parametrize("layout", ["checkout", "worktree", "symlink"])

@@ -782,17 +782,13 @@ def _lmms_eval_repo_root() -> pathlib.Path:
 def _git_output(*args: str) -> str:
     repo_root = _lmms_eval_repo_root()
     git = ["git", "-C", str(repo_root)]
-    # Keep the caller's Git repository and worktree settings out of discovery.
+    # Strip repository overrides from git rev-parse --local-env-vars while preserving command-scope config.
     env = os.environ.copy()
     for name in (
         "GIT_DIR",
         "GIT_WORK_TREE",
         "GIT_COMMON_DIR",
         "GIT_IMPLICIT_WORK_TREE",
-        "GIT_CEILING_DIRECTORIES",
-        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_PARAMETERS",
         "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
         "GIT_NAMESPACE",
