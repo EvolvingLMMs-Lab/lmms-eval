@@ -8,6 +8,7 @@ from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.video_loader import get_cache_dir, get_video
+from lmms_eval.tasks.nextqa._scoring_worker import scoring_executor
 
 OPTIONS = ["A", "B", "C", "D", "E"]
 
@@ -255,6 +256,10 @@ def get_wups(pred, truth, alpha):
 
 
 def nextqa_process_results(doc, results):
+    return scoring_executor.submit(_score_open_ended, doc, results).result()
+
+
+def _score_open_ended(doc, results):
     pred = results[0]
     answer = doc["answer"]
     pred_ans = remove_stop(pred)
