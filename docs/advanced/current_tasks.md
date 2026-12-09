@@ -35,6 +35,7 @@ python -m lmms_eval --tasks list_with_num
 ## 1. Image Tasks
 
 ### Core VQA & Understanding Benchmarks
+- [FRAMED](https://huggingface.co/datasets/bilaljawaid980/FRAMED) (framed): propaganda detection, technique identification, and paired caption robustness
 - [AI2D](https://arxiv.org/abs/1603.07396) (ai2d)
 - [BLINK](https://github.com/zeyofu/BLINK_Benchmark) (blink)
 - [ChartQA](https://github.com/vis-nlp/ChartQA) (chartqa)
