@@ -23,18 +23,15 @@ with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
 
 if config["metadata"]["load_package"]:
     try:
-        from pywsd.utils import lemmatize_sentence
-    except ImportError:
-        eval_logger.debug("pywsd not installed. Please install pywsd to use this module. You can install it by running 'pip install pywsd'")
-
-    try:
         import nltk
         from nltk.corpus import wordnet
         from nltk.tokenize import word_tokenize
 
         nltk.download("averaged_perceptron_tagger", quiet=True)
+        nltk.download("averaged_perceptron_tagger_eng", quiet=True)
         nltk.download("wordnet", quiet=True)
         nltk.download("punkt", quiet=True)
+        nltk.download("punkt_tab", quiet=True)
     except ImportError:
         eval_logger.debug("nltk not installed. Please install nltk to use this module. You can install it by running 'pip install nltk'")
 
@@ -149,6 +146,11 @@ def nextqa_doc_to_target(doc):
 
 
 def remove_stop(sentence):
+    try:
+        from pywsd.utils import lemmatize_sentence
+    except ImportError as exc:
+        raise ImportError("NExT-QA open-ended scoring requires pywsd. Run `pip install pywsd` or install the `lmms-eval[metrics]` extra.") from exc
+
     sentence.replace("</s>", "")  # video-llava
     words = lemmatize_sentence(sentence)
     words = [w for w in words if w not in stopwords]
