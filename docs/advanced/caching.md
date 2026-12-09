@@ -129,9 +129,18 @@ sha256({
     "idx": <idx>,                   # multiple-choice option index within a doc
     "gk":  <canonicalized_gen_kwargs>,
     "ch":  <content_hash>,          # loglikelihood only: conditional vs unconditional
-    "tf":  <task_fingerprint>       # sha256 of task YAML config
+    "tf":  <task_fingerprint>,      # sha256 of task YAML config
+    "ev":  <lmms_eval_version>      # isolates responses across lmms-eval versions
 })
 ```
+
+The first available entry determines the lmms-eval version used in the cache key.
+
+1. The Git commit of the lmms-eval checkout, including editable installs.
+2. `LMMS_EVAL_GIT_COMMIT`, an explicit override for installed packages.
+3. The commit recorded in `direct_url.json` for a Git URL install.
+4. `GIT_COMMIT`, then `GITHUB_SHA`.
+5. The installed package version.
 
 Only generation parameters that affect output are included in `gk`:
 
