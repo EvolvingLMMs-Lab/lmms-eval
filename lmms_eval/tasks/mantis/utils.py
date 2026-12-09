@@ -56,10 +56,14 @@ def parse_answer(raw_answer):
 
 
 def get_option(final_answer):
-    if re.match(r"Answer: [A-Z]", final_answer):
-        return final_answer[8]
-    for s in final_answer:
+    match = re.match(r"Answer: ([A-Z])(?![A-Za-z])", final_answer)
+    if match:
+        return match.group(1)
+    for i, s in enumerate(final_answer):
         if s.isalpha():
+            # A letter that only starts a word ("Based on ...") selects no option.
+            if re.match(r"[A-Za-z]", final_answer[i + 1 :]):
+                return None
             return s.upper()
     return None
 
