@@ -21,16 +21,7 @@ import re
 import immutabledict
 import nltk
 
-
-def download_nltk_resources():
-    """Download 'punkt' if not already installed"""
-    try:
-        nltk.data.find("tokenizers/punkt")
-    except LookupError:
-        nltk.download("punkt")
-
-
-download_nltk_resources()
+from lmms_eval.tasks._task_utils.nltk_utils import ensure_punkt_data
 
 WORD_LIST = [
     "western",
@@ -1667,6 +1658,7 @@ def count_words(text):
 
 @functools.lru_cache(maxsize=None)
 def _get_sentence_tokenizer():
+    ensure_punkt_data()
     return nltk.data.load("nltk:tokenizers/punkt/english.pickle")
 
 

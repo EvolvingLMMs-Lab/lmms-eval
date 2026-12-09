@@ -1,6 +1,5 @@
 from importlib import import_module
 
-import nltk
 import pytest
 
 LANGUAGE_AND_WORD_COUNT_DOC = {
@@ -13,9 +12,28 @@ PARK_RESPONSE = "Children play under the trees while their parents read books an
 
 
 @pytest.fixture(autouse=True)
-def skip_punkt_download(monkeypatch):
-    # IFEval attempts this download on import. These rows don't use sentence tokenization.
-    monkeypatch.setattr(nltk, "download", lambda resource: None)
+def configure_voicebench_judge(monkeypatch):
+    # VoiceBench creates its judge at import time. The IFEval scorer never calls it.
+    monkeypatch.setenv("API_TYPE", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+
+@pytest.fixture(
+    params=[
+        pytest.param(
+            ("length_constraints:number_sentences", {"num_sentences": 2, "relation": "at least"}, "Dr. Rivera arrived. She brought coffee.", "Dr. Rivera arrived."),
+            id="sentence_count",
+        ),
+        pytest.param(
+            ("change_case:capital_word_frequency", {"capital_frequency": 2, "capital_relation": "at least"}, "Use NASA and ESA references.", "Use NASA-ESA references."),
+            id="capital_word_frequency",
+        ),
+    ]
+)
+def tokenizer_case(request):
+    instruction_id, kwargs, passing_response, failing_response = request.param
+    doc = {"key": 3, "prompt": "Follow the instruction.", "instruction_id_list": [instruction_id], "kwargs": [kwargs]}
+    return doc, passing_response, failing_response
 
 
 def test_ifeval_scores_language_and_word_count():
@@ -35,6 +53,27 @@ def test_voicebench_ifeval_scores_language_and_word_count():
     # Surface missing dependencies directly. The scoring callback catches import failures.
     import_module("lmms_eval.tasks.voicebench.instruction_following_eval.instructions_registry")
     assert utils.voicebench_process_results_ifeval(LANGUAGE_AND_WORD_COUNT_DOC, [PARK_RESPONSE]) == {"accuracy": 1.0}
+
+
+def test_ifeval_scores_tokenizer_instructions(tokenizer_case):
+    from lmms_eval.tasks.ifeval import utils
+
+    doc, passing_response, failing_response = tokenizer_case
+    for response, expected in ((passing_response, True), (failing_response, False)):
+        assert utils.process_results(doc, [response]) == {
+            "prompt_level_strict_acc": expected,
+            "inst_level_strict_acc": [expected],
+            "prompt_level_loose_acc": expected,
+            "inst_level_loose_acc": [expected],
+        }
+
+
+def test_voicebench_ifeval_scores_tokenizer_instructions(tokenizer_case):
+    from lmms_eval.tasks.voicebench import utils
+
+    doc, passing_response, failing_response = tokenizer_case
+    assert utils.voicebench_process_results_ifeval(doc, [passing_response]) == {"accuracy": 1.0}
+    assert utils.voicebench_process_results_ifeval(doc, [failing_response]) == {"accuracy": 0.0}
 
 
 def test_punctuation_only_scores():

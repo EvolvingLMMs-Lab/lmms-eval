@@ -22,6 +22,8 @@ import re
 import immutabledict
 import nltk
 
+from lmms_eval.tasks._task_utils.nltk_utils import ensure_punkt_data
+
 WORD_LIST = [
     "western",
     "sentence",
@@ -1657,6 +1659,7 @@ def count_words(text):
 
 @functools.lru_cache(maxsize=None)
 def _get_sentence_tokenizer():
+    ensure_punkt_data()
     return nltk.data.load("nltk:tokenizers/punkt/english.pickle")
 
 
