@@ -66,3 +66,26 @@ def test_several_parenthesized_options_are_ambiguous():
 def test_empty_and_missing_replies_score_zero():
     assert _score("") == 0.0
     assert vstar_process_results(_doc(), [])["vstar_overall_acc"]["score"] == 0.0
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "The answer is C.",  # C is not offered by a two-option question
+        "Answer: C",
+        "(C)",
+        "Option A is wrong; the answer is C.",  # the rejected option A is not the pick
+        "Option A is wrong.",
+        "Option B isn't right.",
+    ],
+)
+def test_two_option_questions_do_not_credit_an_unoffered_or_rejected_letter(reply):
+    assert extract_answer_letter(reply, ["A", "B"]) is None
+    for label in "AB":
+        assert _score(reply, text=TWO, label=label) == 0.0
+
+
+def test_a_rejected_option_does_not_hide_the_declared_answer():
+    assert extract_answer_letter("Option A is wrong; the answer is C.") == "C"
+    assert extract_answer_letter("Option A is not correct. Option C is correct.") == "C"
+    assert extract_answer_letter("The answer is B because option A is wrong.") == "B"

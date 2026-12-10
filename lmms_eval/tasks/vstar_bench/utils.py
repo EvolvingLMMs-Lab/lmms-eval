@@ -49,7 +49,7 @@ _OPTION_LETTERS = ["A", "B", "C", "D"]
 # alone: a word that starts or ends with A-D ("Based", "bed.", "a tea cup.")
 # names no option.
 _LEADING_LABEL = re.compile(r"^\(?([A-D])(?:\s*[.):\]]|\s*$)")
-_DECLARED = re.compile(r"(?i:\b(?:the\s+)?(?:answer|choice|option)(?:\s+is)?)\s*[:\s]\s*\(?([A-D])\)?(?![A-Za-z0-9])")
+_DECLARED = re.compile(r"(?i:\b(?:the\s+)?(?:answer|choice|option)(?:\s+is)?)\s*[:\s]\s*\(?([A-D])\)?(?![A-Za-z0-9])(?!\s+(?:is|are)\s+(?:not|wrong|incorrect|false)\b|\s+isn't\b)")
 _PARENTHESIZED = re.compile(r"\(([A-D])\)")
 
 
