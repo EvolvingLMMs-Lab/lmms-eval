@@ -891,7 +891,7 @@ class ResponseCache:
             return isinstance(response, (list, tuple)) and len(response) == 2
         if isinstance(response, str):
             stripped = response.strip()
-            if stripped == "" or stripped.startswith(("[LMMS_EVAL_REQUEST_FAILED", "[LMMS_EVAL_BUDGET_EXCEEDED]")):
+            if stripped == "" or stripped.startswith(("[LMMS_EVAL_REQUEST_FAILED", "[LMMS_EVAL_BUDGET_EXCEEDED]", "[GENERATION_FAILED]")):
                 return False
         if isinstance(response, str) and task_name.startswith("omnicompass_"):
             try:

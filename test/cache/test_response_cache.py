@@ -141,6 +141,13 @@ class TestPoisoningPrevention(unittest.TestCase):
 
         self.assertTrue(ResponseCache._is_valid_response(GenerationResult(text="answer"), "generate_until", task_name="gsm8k"))
 
+    def test_generation_failed_marker_rejected(self):
+        # Emitted by generation_api, cosmos_wm, diffusers_wm_base, magi1_wm and wan2_1_t2i when all retries fail.
+        for marker in ("[GENERATION_FAILED] Connection refused", "[GENERATION_FAILED] MAGI-1 produced no output"):
+            with self.subTest(marker=marker):
+                self.assertFalse(ResponseCache._is_valid_response(marker, "generate_until", task_name="wan_t2v"))
+                self.assertIsNone(ResponseCache._decode_valid_response(json.dumps(marker), "generate_until", task_name="wan_t2v"))
+
 
 # ===========================================================================
 # Integration - cache hit/miss
