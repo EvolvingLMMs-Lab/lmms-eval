@@ -47,7 +47,7 @@ elif API_TYPE == "azure":
     API_URL = os.getenv("AZURE_ENDPOINT", "https://api.cognitive.microsoft.com/sts/v1.0/issueToken")
     API_KEY = os.getenv("AZURE_API_KEY", "YOUR_API_KEY")
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "api-key": API_KEY,
         "Content-Type": "application/json",
     }
 else:
@@ -76,21 +76,9 @@ def egothink_doc_to_answer(doc):
 
 # Process result for evaluation in generic task
 def chat_compeletion_openai(model, messages, temperature, max_tokens):
-    # headers = {
-    #     "Authorization": f"Bearer {API_KEY}",
-    #     "Content-Type": "application/json",
-    # }
-    # headers = {
-    #     "Authorization": f"Bearer {API_KEY}",
-    #     "Content-Type": "application/json",
-    # }
-    headers = {
-        "Content-Type": "application/json",
-        "api-key": API_KEY,
-    }
     _output = API_ERROR_OUTPUT
     payload = {
-        # "model": model,
+        "model": model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
@@ -176,7 +164,11 @@ def egothink_aggregate_results(results):
     Returns:
         A score
     """
-    total_score = 0
-    for result in results:
-        total_score += result["score"]
-    return total_score / len(results)
+    # -1 marks a failed or unparsable judgment; the official show_result.py drops these before averaging.
+    scores = [result["score"] for result in results if result["score"] != -1]
+    excluded = len(results) - len(scores)
+    if excluded:
+        eval_logger.warning(f"egothink: {excluded}/{len(results)} judgments failed or could not be parsed and are excluded from the score")
+    if not scores:
+        return None
+    return sum(scores) / len(scores)
