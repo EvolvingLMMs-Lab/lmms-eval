@@ -28,11 +28,9 @@ if config["metadata"]["load_package"]:
         from nltk.corpus import wordnet
         from nltk.tokenize import word_tokenize
 
-        nltk.download("averaged_perceptron_tagger", quiet=True)
-        nltk.download("averaged_perceptron_tagger_eng", quiet=True)
-        nltk.download("wordnet", quiet=True)
-        nltk.download("punkt", quiet=True)
-        nltk.download("punkt_tab", quiet=True)
+        failed = [resource for resource in ("averaged_perceptron_tagger", "averaged_perceptron_tagger_eng", "wordnet", "punkt", "punkt_tab") if not nltk.download(resource, quiet=True)]
+        if failed:
+            eval_logger.warning(f"Could not download NLTK data {failed}. Open-ended NExT-QA scoring fails if the data the installed NLTK needs is missing; install it with `python -m nltk.downloader <name>`.")
     except ImportError:
         eval_logger.debug("nltk not installed. Please install nltk to use this module. You can install it by running 'pip install nltk'")
 

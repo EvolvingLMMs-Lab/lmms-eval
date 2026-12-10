@@ -106,3 +106,17 @@ def test_nextqa_oe_parallel_scores_match_serial(cached_oe_resources):
 
     with ThreadPoolExecutor(max_workers=4) as workers:
         assert list(workers.map(score_in_worker, rows)) == serial
+
+
+def test_nextqa_warns_when_nltk_download_fails(nltk_download):
+    from loguru import logger
+
+    nltk_download.return_value = False
+    messages = []
+    sink = logger.add(messages.append, level="WARNING")
+    try:
+        _load_nextqa()
+    finally:
+        logger.remove(sink)
+
+    assert any("Could not download NLTK data" in str(m) and "punkt_tab" in str(m) for m in messages)
