@@ -85,10 +85,10 @@ _COUNT_LETTER_PATTERNS = [
     re.compile(r"^[\s*]*(?:[(\[]([A-Z])[)\]]|([A-Z])[.:)])", re.IGNORECASE),
     # A letter named as an option, e.g. "Option A is correct".
     re.compile(r"\b(?:option|choice)\s*[(\[*]*([A-Z])\b", re.IGNORECASE),
-    # A letter given as the answer, e.g. "The answer is A.", but not "Answer: A total of 3.".
-    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([A-Z])\b(?!\s+[a-z])", re.IGNORECASE),
-    # An uppercase letter on its own, unless it starts a phrase like "A total of 3".
-    re.compile(r"\b([A-Z])\b(?!\s+[a-z])"),
+    # A letter given as the answer, e.g. "The answer is A.", but not "Answer: A total of 3." or "The answer is a 3.".
+    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([A-Z])\b(?!\s+[a-z0-9])", re.IGNORECASE),
+    # An uppercase letter on its own, unless it starts a phrase like "A total of 3" or "A 3-second clip".
+    re.compile(r"\b([A-Z])\b(?!\s+[a-z0-9])"),
 ]
 
 
@@ -97,7 +97,8 @@ def _extract_count_choice_letter(text, candidates, all_choices):
 
     A lowercase ``a`` in prose is the article and the ``A`` of ``Answer`` is part of a
     word, so neither is read as option A. A number must be a whole number equal to a
-    candidate, so ``14``, ``-4`` and ``4.7`` do not match option ``4``.
+    candidate, so ``14``, ``-4`` and ``4.7`` do not match option ``4``. A range such as
+    ``3-4`` or a decimal such as ``3.5`` anywhere in the reply gives no answer.
     """
     for pattern in _COUNT_LETTER_PATTERNS:
         for match in pattern.finditer(text):
@@ -105,8 +106,9 @@ def _extract_count_choice_letter(text, candidates, all_choices):
             if letter in all_choices:
                 return letter
 
-    numbers = {int(token) for token in re.findall(r"-?\d+(?:\.\d+)?", text) if token.isdigit()}
-    if len(numbers) == 1:
+    tokens = re.findall(r"-?\d+(?:[.-]\d+)*", text)
+    numbers = {int(token) for token in tokens if token.isdigit()}
+    if len(numbers) == 1 and all(token.isdigit() for token in tokens):
         number = numbers.pop()
         for index, candidate in enumerate(candidates):
             if int(candidate) == number:

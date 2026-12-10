@@ -38,3 +38,15 @@ def test_correct_count_reply_is_credited(reply: str) -> None:
 def test_wrong_count_reply_is_not_credited(reply: str) -> None:
     """A wrong count is not credited through the A of Answer, the article a, or a partial number match."""
     assert tvbench_process_results(COUNT_DOC, [reply]) == {"tvbench_acc": 0.0}
+
+
+@pytest.mark.parametrize("reply", ["The answer is a 3.", "A 3", "a 3", "A 3-second clip shows 3.", "3-4", "3.5 and 4", "4 or 3.5", "between 4-5"])
+def test_article_before_a_number_and_ranges_are_not_credited(reply: str) -> None:
+    """An article before a number is not option A, and a range or a decimal gives no whole-number answer."""
+    assert tvbench_process_results(COUNT_DOC, [reply]) == {"tvbench_acc": 0.0}
+
+
+@pytest.mark.parametrize("reply", ["The answer is a 4", "Answer: a 4.", "It is 4 times."])
+def test_whole_number_after_an_article_is_still_credited(reply: str) -> None:
+    """The gold count is still credited by its number when the reply has no letter."""
+    assert tvbench_process_results(COUNT_DOC, [reply]) == {"tvbench_acc": 1.0}
