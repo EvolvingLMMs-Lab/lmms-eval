@@ -134,3 +134,29 @@ def score_choice(reply, gold):
 def test_only_the_stated_option_is_credited(reply, stated):
     assert [gold for gold in CHOICES if score_choice(reply, gold)["correct"]] == ([stated] if stated in CHOICES else [])
     assert score_choice(reply, "A")["pred_answer"] == stated
+
+
+# Option shapes from the validation split: validation_158 ends in " .", validation_552 is wrapped in "( ... )".
+PADDED_CHOICES = {
+    "A": "Users of this language may form a stronger spatial perception of absolute directions .",
+    "B": "( omega_f = omega_0 )",
+    "C": "( omega_f = dfrac{I_0}{I_0 + 2mL^2} omega_0 )",
+    "D": "budding",
+    "E": "fragmentation",
+}
+
+
+@pytest.mark.parametrize(
+    "reply, stated",
+    [
+        ("Users of this language may form a stronger spatial perception of absolute directions", "A"),
+        ("Users of this language may form a stronger spatial perception of absolute directions .", "A"),
+        ("omega_f = omega_0", "B"),
+        ("( omega_f = omega_0 )", "B"),
+        ("omega_f = dfrac{I_0}{I_0 + 2mL^2} omega_0", "C"),
+    ],
+)
+def test_option_text_with_padded_punctuation_is_matched(reply, stated):
+    doc = {"id": "q1", "video_path": "videos/Biology/q1.mp4", "question_type": "multiple-choice", "answer": stated, "choices": PADDED_CHOICES}
+    assert utils.mmvu_process_results(doc, [reply])["accuracy"]["pred_answer"] == stated
+    assert [g for g in PADDED_CHOICES if utils.mmvu_process_results({**doc, "answer": g}, [reply])["accuracy"]["correct"]] == [stated]

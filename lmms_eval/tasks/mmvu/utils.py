@@ -178,8 +178,9 @@ def _extract_choice(doc: Dict[str, Any], prediction: str) -> str:
         return letter
     # A reply may give the option text instead of its letter. Only a reply that is
     # nothing but that text counts, so "It is not mitosis" does not pick mitosis.
-    reply = prediction.strip().strip(string.punctuation).lower()
-    matches = [key for key, text in doc["choices"].items() if text.strip().strip(string.punctuation).lower() == reply]
+    # Strip whitespace again after the punctuation: option text such as "... directions ." or "( x = 1 )" leaves a space there.
+    reply = prediction.strip().strip(string.punctuation).strip().lower()
+    matches = [key for key, text in doc["choices"].items() if text.strip().strip(string.punctuation).strip().lower() == reply]
     return matches[0] if len(matches) == 1 else ""
 
 
