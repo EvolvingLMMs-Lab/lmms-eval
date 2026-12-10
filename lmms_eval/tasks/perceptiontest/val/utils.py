@@ -65,6 +65,11 @@ def perceptiontest_val_doc_to_answer(doc):
 
 # Process result for mc_ppl
 def perceptiontest_val_process_results_mc_ppl(doc, result):
+    """Score one question by the option with the lowest loss.
+
+    `result` holds one (loss, is_greedy) pair per option, in option order. A sample with a missing or
+    non-finite option loss has no valid comparison, so it gets pred_id -1 and counts as wrong.
+    """
     # Initialize minimum value and index
     min_value = float("inf")
     min_index = -1
