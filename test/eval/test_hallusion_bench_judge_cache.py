@@ -145,6 +145,26 @@ def test_exhausted_judge_retries_do_not_cache_a_borrowed_verdict(judge, tmp_path
     assert judge.calls == len(ANSWERS)
 
 
+def test_exhausted_judge_retries_make_exactly_the_configured_attempts_and_say_how_to_resume(judge, tmp_path, monkeypatch):
+    args = SimpleNamespace(output_path=str(tmp_path))
+    monkeypatch.setattr(hb_utils.time, "sleep", lambda _: None)
+    attempts = []
+
+    def fail_after_the_first_verdict(*args, **kwargs):
+        if judge.calls:
+            attempts.append(1)
+            raise hb_utils.requests.ConnectionError("judge unavailable")
+        return judge.post(*args, **kwargs)
+
+    monkeypatch.setattr(hb_utils.requests, "post", fail_after_the_first_verdict)
+    with pytest.raises(RuntimeError, match="same --output_path") as error:
+        hb.hb_aggregation_result_aAcc(_results(_right()), args)
+
+    assert len(attempts) == 3
+    assert "1 judgments finished so far" in str(error.value)
+    assert isinstance(error.value.__cause__, hb_utils.requests.ConnectionError)
+
+
 def test_unversioned_cache_judgments_are_recomputed(judge, tmp_path):
     args = SimpleNamespace(output_path=str(tmp_path))
     results = _results(_right())

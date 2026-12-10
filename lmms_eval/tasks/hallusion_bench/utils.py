@@ -76,7 +76,7 @@ def evaluate_by_chatgpt(data, output_entry, correctness_entry, gpt_model=None, l
             except Exception as e:
                 eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
                 if attempt == retries - 1:
-                    raise RuntimeError(f"HallusionBench judge failed after {retries} attempts for judgment {len(output) + 1}.") from e
+                    raise RuntimeError(f"HallusionBench judge failed after {retries} attempts for judgment {len(output) + 1}. {len(output)} judgments finished so far are cached; rerun with the same --output_path.") from e
                 time.sleep(5)
 
         if "incorrect" in output_text.lower():
