@@ -125,6 +125,16 @@ def test_free_form_judge_prompt_is_unchanged(mmecot, judge, doc):
     assert prompt == _judge_prompt(mmecot, judge, DOC, PREDICTION)
 
 
+def test_braces_in_question_options_and_answer_reach_the_judge_unchanged(mmecot, judge):
+    # Rows of CaraJ/MME-CoT hold LaTeX braces, and some gold answers are the string form of a list.
+    # The judge prompt is filled with str.format, so these values must be inserted, not re-parsed.
+    doc = {"index": 1, "question": "Evaluate $\\frac{N}{2^{N-1}}$ for {N}.", "answer": "['$\\frac{N}{2^{N-1}}$']", "A": "$x^{2}$", "B": "{}", **{letter: "nan" for letter in "CDEFGHIJKL"}}
+    prompt = _judge_prompt(mmecot, judge, doc, "The value is $\\frac{N}{2^{N-1}}$.")
+
+    assert f"Question: {doc['question']}\nA. $x^{{2}}$\nB. {{}}\n\nSolution: " in prompt
+    assert prompt.endswith(f"Correct answer: {doc['answer']}")
+
+
 def test_model_prompt_is_unchanged(mmecot):
     # Byte-for-byte what the model was shown before the option code was shared with the judge.
     expected = (
