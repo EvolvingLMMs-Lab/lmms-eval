@@ -1,5 +1,6 @@
 import logging
 import re
+import string
 from typing import List
 
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
@@ -68,6 +69,12 @@ def get_option(final_answer):
     return None
 
 
+def _same_text(reply, option_text):
+    """True if the reply is the option text, ignoring case, punctuation or space at its ends and a leading "Answer:"."""
+    reply = re.sub(r"^\s*(?:the\s+)?(?:final\s+)?answer(?:\s+is\b|\s*:)", "", reply, flags=re.IGNORECASE).strip(string.punctuation + " ").lower()
+    return bool(reply) and reply == option_text.strip().strip(string.punctuation + " ").lower()
+
+
 def get_prediction(question_type: str, raw_answer: str, ref_answer: str, options: List[str]):
     answer = parse_answer(raw_answer)
     ref_answer = ref_answer.strip("()\n ")  # important for some datasets
@@ -91,13 +98,13 @@ def get_prediction(question_type: str, raw_answer: str, ref_answer: str, options
             else:
                 ref_raw_answer = options[ref_option_idx]
                 if ref_raw_answer.startswith(ref_answer + "."):
-                    correct = raw_answer.strip() == ref_raw_answer[len(ref_answer + ".") :].strip()
+                    correct = _same_text(raw_answer, ref_raw_answer[len(ref_answer + ".") :].strip())
                 elif ref_raw_answer.startswith(ref_answer + ":"):
-                    correct = raw_answer.strip() == ref_raw_answer[len(ref_answer + ":") :].strip()
+                    correct = _same_text(raw_answer, ref_raw_answer[len(ref_answer + ":") :].strip())
                 elif ref_raw_answer.startswith("(" + ref_answer + ")"):
-                    correct = raw_answer.strip() == ref_raw_answer[len(ref_answer) + 2 :].strip()
+                    correct = _same_text(raw_answer, ref_raw_answer[len(ref_answer) + 2 :].strip())
                 else:
-                    correct = raw_answer.strip() == ref_raw_answer.strip()
+                    correct = _same_text(raw_answer, ref_raw_answer.strip())
             parsed_answer = raw_answer
     elif question_type == "short-answer":
         correct = ref_answer.lower() == answer.lower()
