@@ -2,6 +2,8 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
+from loguru import logger as eval_logger
+
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 
@@ -72,7 +74,10 @@ def cv_bench_aggregate_results(results: List[Dict]) -> float:
     source_accuracies = {source: sum(scores) / len(scores) for source, scores in source_samples.items()}
 
     type_accuracies = []
-    accuracies_2d = [source_accuracies[source] for source in ("ADE20K", "COCO") if source in source_accuracies]
+    sources_2d = [source for source in ("ADE20K", "COCO") if source in source_accuracies]
+    accuracies_2d = [source_accuracies[source] for source in sources_2d]
+    if len(sources_2d) == 1:
+        eval_logger.warning("CV-Bench results hold only the {} 2D source, so the 2D accuracy is not the mean of ADE20K and COCO (a --limit run may not match the dataset card).", sources_2d[0])
     if accuracies_2d:
         type_accuracies.append(sum(accuracies_2d) / len(accuracies_2d))
     if "Omni3D" in source_accuracies:

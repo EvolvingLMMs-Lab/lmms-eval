@@ -1,4 +1,5 @@
 import pytest
+from loguru import logger
 
 from lmms_eval.tasks.cv_bench import utils
 
@@ -35,3 +36,22 @@ def test_limited_run_with_one_source_does_not_crash() -> None:
 
 def test_no_results_scores_zero() -> None:
     assert utils.cv_bench_aggregate_results([]) == 0
+
+
+def test_unequal_source_sizes_are_weighted_by_source_not_by_question() -> None:
+    # ADE20K 1/1 (1 question) and COCO 0/9 (9 questions): the card gives (1 + 0) / 2 = 0.5; the pooled mean would be 0.1.
+    assert utils.cv_bench_aggregate_results(_results("ADE20K", 1, 0) + _results("COCO", 0, 9)) == pytest.approx(0.5)
+
+
+def test_missing_2d_source_logs_a_warning() -> None:
+    messages: list[str] = []
+    handler = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        utils.cv_bench_aggregate_results(_results("ADE20K", 1, 3))
+        utils.cv_bench_aggregate_results(_results("ADE20K", 1, 1) + _results("COCO", 1, 1))
+        utils.cv_bench_aggregate_results(_results("Omni3D", 3, 1))
+    finally:
+        logger.remove(handler)
+
+    assert len(messages) == 1
+    assert "ADE20K" in messages[0]
