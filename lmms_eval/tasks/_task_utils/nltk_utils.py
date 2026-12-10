@@ -18,4 +18,7 @@ def ensure_punkt_data() -> None:
         try:
             nltk.data.find(resource)
         except LookupError:
-            nltk.download(package, quiet=True, raise_on_error=True)
+            try:
+                nltk.download(package, quiet=True, raise_on_error=True)
+            except ValueError as exc:
+                raise LookupError(f"NLTK data '{package}' is missing and could not be downloaded ({exc}). Install it with `python -m nltk.downloader {package}`, or point NLTK_DATA at a writable directory that already contains it.") from exc

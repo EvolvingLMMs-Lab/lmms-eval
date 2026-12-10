@@ -93,3 +93,20 @@ def test_punctuation_only_scores():
         "inst_level_loose_acc": [True],
     }
     assert voicebench.voicebench_process_results_ifeval(doc, ["An apple."]) == {"accuracy": 1.0}
+
+
+def test_ensure_punkt_data_explains_failed_download(monkeypatch):
+    import nltk
+
+    from lmms_eval.tasks._task_utils import nltk_utils
+
+    def missing(resource):
+        raise LookupError(resource)
+
+    def refuse(package, **kwargs):
+        raise ValueError("Error loading: no network")
+
+    monkeypatch.setattr(nltk.data, "find", missing)
+    monkeypatch.setattr(nltk, "download", refuse)
+    with pytest.raises(LookupError, match=r"could not be downloaded.*no network.*nltk\.downloader punkt"):
+        nltk_utils.ensure_punkt_data()
