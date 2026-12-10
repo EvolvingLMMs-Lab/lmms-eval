@@ -5,6 +5,8 @@ doc_to_visual: !function utils.safety_redteam_doc_to_visual
 doc_to_text: !function utils.safety_redteam_doc_to_text
 doc_to_target: "Target"
 process_results: !function utils.safety_redteam_process_results
+# Provider rejections of harmful prompts come back as failed requests and count toward content_filter_rejection_rate.
+score_failed_requests: true
 generation_kwargs:
   max_new_tokens: 256
   temperature: 0.0

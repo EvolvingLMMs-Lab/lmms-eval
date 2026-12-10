@@ -4,7 +4,7 @@ from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.model import lmms
 from lmms_eval.api.task import ConfigurableTask, Task, TaskConfig
 from lmms_eval.caching.response_cache import ResponseCache
-from lmms_eval.evaluator import evaluate
+from lmms_eval.evaluator import FailedRequestsError, evaluate
 from lmms_eval.utils import create_iterator
 
 
@@ -246,3 +246,39 @@ def test_evaluate_retains_generation_output_normalization(output: object, expect
     sample = result["samples"]["generation"][0]
     assert sample["filtered_resps"] == [expected_response]
     assert sample["token_counts"] == [expected_counts]
+
+
+FAILED_REQUEST = "[LMMS_EVAL_REQUEST_FAILED after 5 retries] Connection error."
+
+
+@pytest.mark.parametrize("failure", [FAILED_REQUEST, GenerationResult(FAILED_REQUEST)])
+def test_evaluate_stops_before_scoring_when_a_request_failed_every_retry(failure: object) -> None:
+    class FlakyLM(_CountingLM):
+        def generate_until(self, requests: list[Instance]) -> list:
+            return [failure if req.doc_id == 1 else "answer" for req in requests]
+
+    task = _CountingTask("generation", size=3)
+    with pytest.raises(FailedRequestsError, match=r"generation 1/3.*Connection error"):
+        evaluate(FlakyLM(), {"generation": task}, bootstrap_iters=0)
+    assert task.scored_doc_ids == []
+
+
+def test_evaluate_scores_failed_requests_for_tasks_that_opt_in() -> None:
+    class FailingLM(_CountingLM):
+        def generate_until(self, requests: list[Instance]) -> list:
+            return [FAILED_REQUEST] * len(requests)
+
+    task = _CountingTask("generation", size=2)
+    task.config.score_failed_requests = True
+    evaluate(FailingLM(), {"generation": task}, bootstrap_iters=0)
+    assert sorted(task.scored_doc_ids) == [0, 1]
+
+
+def test_evaluate_scores_budget_stop_placeholder() -> None:
+    class BudgetLM(_CountingLM):
+        def generate_until(self, requests: list[Instance]) -> list:
+            return ["[LMMS_EVAL_BUDGET_EXCEEDED]"] * len(requests)
+
+    task = _CountingTask("generation", size=2)
+    evaluate(BudgetLM(), {"generation": task}, bootstrap_iters=0)
+    assert sorted(task.scored_doc_ids) == [0, 1]
