@@ -9,6 +9,7 @@ from typing import Any, Dict
 import yaml
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.verifiers import VerificationPipeline
 from lmms_eval.verifiers.extractors import StripReasoningExtractor
 from lmms_eval.verifiers.openai import OpenAIVerifier
@@ -170,46 +171,25 @@ def normalize_math_notation(text: str) -> str:
     return normalized
 
 
+def _extract_choice(doc: Dict[str, Any], prediction: str) -> str:
+    """Return the one option a reply states as its answer, or "" if it states none."""
+    letter = extract_final_mcq_answer(prediction, list(doc["choices"]))
+    if letter:
+        return letter
+    # A reply may give the option text instead of its letter. Only a reply that is
+    # nothing but that text counts, so "It is not mitosis" does not pick mitosis.
+    reply = prediction.strip().strip(string.punctuation).lower()
+    matches = [key for key, text in doc["choices"].items() if text.strip().strip(string.punctuation).lower() == reply]
+    return matches[0] if len(matches) == 1 else ""
+
+
 def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
     """Rule-based evaluation - returns True if correct, False otherwise"""
     answer = doc["answer"]
     question_type = doc["question_type"]
 
     if question_type == "multiple-choice":
-        # Rule-based evaluation for multiple-choice questions
-        pred_str = str(prediction).strip()
-        answer_str = str(answer).strip()
-
-        # Method 1: Extract letter from prediction and compare
-        letter_match = re.search(r"\b([A-E])\b", pred_str, re.IGNORECASE)
-        if letter_match:
-            extracted_letter = letter_match.group(1).upper()
-            if extracted_letter == answer_str.upper():
-                return True
-
-        # Method 2: Check if answer letter appears in prediction (case-insensitive)
-        if answer_str.upper() in pred_str.upper():
-            # Make sure it's a standalone letter, not part of another word
-            if re.search(rf"\b{re.escape(answer_str)}\b", pred_str, re.IGNORECASE):
-                return True
-
-        # Method 3: Check if the full answer text (letter + content) matches
-        if answer_str in doc.get("choices", {}):
-            choice_text = doc["choices"][answer_str].strip().lower()
-            pred_lower = pred_str.lower()
-            # Check if choice text appears in prediction
-            if choice_text in pred_lower:
-                return True
-            # Check if prediction contains both the letter and key words from choice
-            if answer_str.upper() in pred_str.upper():
-                # Extract key words from choice (remove common words)
-                words = [w.strip(string.punctuation) for w in choice_text.split() if len(w.strip(string.punctuation)) > 2]
-                if len(words) > 0:
-                    # Check if at least one key word appears in prediction
-                    if any(word in pred_lower for word in words):
-                        return True
-
-        return False
+        return _extract_choice(doc, str(prediction)) == str(answer).strip().upper()
     else:
         # Rule-based evaluation for open-ended questions
         pred_normalized = str(prediction).strip().lower()
@@ -348,9 +328,7 @@ def mmvu_process_results(doc, results):
 
     # Extract predicted answer for logging (best effort)
     if doc["question_type"] == "multiple-choice":
-        # Try to extract the letter choice from the prediction
-        letter_match = re.search(r"\b([A-E])\b", pred_ans)
-        extracted_answer = letter_match.group(1) if letter_match else "N/A"
+        extracted_answer = _extract_choice(doc, pred_ans) or "N/A"
     else:
         # For open-ended, just use the prediction as-is (truncated for logging)
         extracted_answer = pred_ans[:100] + "..." if len(pred_ans) > 100 else pred_ans
