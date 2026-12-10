@@ -214,3 +214,15 @@ def test_video_metadata_does_not_leak_from_first_request(processed_visuals):
     assert processed_visuals[1] == [frames[0], frames[5]]
     assert processed_visuals[2] == frames
     assert "image_sizes" in model._model.calls[2]
+
+
+def test_video_metadata_with_multiple_token_strategy_uses_one_image_token_per_frame(processed_visuals):
+    """token_strategy="multiple" with sampled-frame metadata puts one <image> token per sampled frame."""
+    frames = _frames(10)
+    model = _make_model({"frames_task": {"test": [{"id": 0}]}})
+    model.token_strategy = "multiple"
+
+    [(loss, _)] = model.loglikelihood([_request("frames_task", 0, lambda doc: frames, task_type="video", sample_frames=4)])
+
+    assert math.isfinite(loss)
+    assert model._model.calls[0]["input_ids"][0].tolist().count(IMAGE_TOKEN_INDEX) == 4

@@ -296,6 +296,7 @@ class Llava_OneVision(lmms):
                     sample_indices = np.linspace(0, len(visual) - 1, metadata["sample_frames"], dtype=int)
                     visual = [visual[i] for i in sample_indices]
                     assert len(visual) == metadata["sample_frames"]
+                    frames = visual  # token_strategy="multiple" counts one <image> token per sampled frame
 
                     image_tensor = process_images(visual, self._image_processor, self._config)
                     if type(image_tensor) is list:
