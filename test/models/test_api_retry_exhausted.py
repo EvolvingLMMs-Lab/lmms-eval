@@ -176,3 +176,61 @@ def test_qwen_vl_api_retry_exhausted_on_first_request():
         results = model.generate_until([_make_request("q1", 0)])
 
     assert results == [""]
+
+
+def test_claude_succeeds_after_transient_failures():
+    model = claude_module.Claude.__new__(claude_module.Claude)
+    model.model_version = "claude-test"
+    model.image_token = "<image>"
+    model.system_prompt = ""
+    model._rank = 0
+    model._world_size = 1
+    model.task_dict = {"dummy_task": {"test": {0: {}, 1: {}}}}
+
+    fake_client = MagicMock()
+    fake_client.messages.create.side_effect = [
+        RuntimeError("boom"),
+        RuntimeError("boom"),
+        SimpleNamespace(content=[SimpleNamespace(text="late answer")], usage=None),
+        SimpleNamespace(content=[SimpleNamespace(text="next answer")], usage=None),
+    ]
+    fake_anthropic = SimpleNamespace(Anthropic=MagicMock(return_value=fake_client))
+
+    with (
+        patch.object(claude_module, "anthropic", fake_anthropic, create=True),
+        patch.object(claude_module, "is_budget_exceeded", return_value=False),
+        patch.object(claude_module.time, "sleep"),
+    ):
+        results = model.generate_until([_make_request("q1", 0), _make_request("q2", 1)])
+
+    assert [r.text for r in results] == ["late answer", "next answer"]
+    assert fake_client.messages.create.call_count == 4
+
+
+def test_qwen_vl_api_succeeds_after_transient_failures():
+    model = qwen_module.Qwen_VL_API.__new__(qwen_module.Qwen_VL_API)
+    model.model_version = "qwen-vl-max"
+    model.image_token = "<image>"
+    model.system_prompt = ""
+    model._rank = 0
+    model._world_size = 1
+    model.task_dict = {"dummy_task": {"test": {0: {}, 1: {}}}}
+
+    fake_call = MagicMock(
+        side_effect=[
+            RuntimeError("boom"),
+            RuntimeError("boom"),
+            {"output": {"choices": [{"message": {"content": [{"text": "late answer"}]}}]}},
+            {"output": {"choices": [{"message": {"content": [{"text": "next answer"}]}}]}},
+        ]
+    )
+    fake_dashscope = SimpleNamespace(MultiModalConversation=SimpleNamespace(call=fake_call))
+
+    with (
+        patch.object(qwen_module, "dashscope", fake_dashscope, create=True),
+        patch.object(qwen_module.time, "sleep"),
+    ):
+        results = model.generate_until([_make_request("q1", 0), _make_request("q2", 1)])
+
+    assert results == ["late answer", "next answer"]
+    assert fake_call.call_count == 4
