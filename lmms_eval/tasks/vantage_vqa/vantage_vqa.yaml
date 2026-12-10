@@ -1,8 +1,8 @@
 task: "vantage_vqa"
-dataset_path: nvidia/PhysicalAI-VANTAGE-Bench
+dataset_path: json
 dataset_kwargs:
   data_files:
-    test: data/vqa/data_jsons/annotations/*.json
+    test: hf://datasets/nvidia/PhysicalAI-VANTAGE-Bench/data/vqa/data_jsons/annotations/*.json
 test_split: test
 output_type: generate_until
 process_docs: !function utils.vantage_vqa_process_docs
