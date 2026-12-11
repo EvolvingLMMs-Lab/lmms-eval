@@ -145,7 +145,7 @@ def send_to_gemini(prompt: str, image_paths: Optional[Sequence[str]], retries: i
         except Exception as e:
             eval_logger.error(f"Gemini API error (attempt {attempt + 1}): {e}")
             if attempt < retries - 1:
-                time.sleep(min(2 ** (attempt + 1), 60))
+                time.sleep(min(2 ** (attempt + 1), 30))
             else:
                 eval_logger.error(f"All {retries} attempts failed: {e}")
                 return ""
@@ -199,6 +199,8 @@ def get_eval(doc, model_text, model_images):
     Returns:
         List of evaluation results for each rubric
     """
+    if not GOOGLE_API_KEY:
+        raise RuntimeError("UEval is scored by a Gemini judge: set GOOGLE_API_KEY (and optionally MODEL_VERSION, default gemini-2.5-pro) before running this task.")
     question = doc["prompt"]
     question_type = ueval_question_type(doc)
 
@@ -229,12 +231,12 @@ def get_eval(doc, model_text, model_images):
 
 
 def judged_rubric(rubric, parsed, rubric_type) -> Dict[str, Any]:
-    """One rubric's judgment. A rubric the judge could not score stays in the
-    denominator as not met, with judge_error set, instead of being dropped:
-    dropping it would score the item on the remaining rubrics only. The
+    """One rubric's judgment. A rubric the judge could not score is flagged with
+    judge_error; ueval_process_results then excludes the whole sample from the
+    aggregate (and counts it) instead of scoring the rubric as not met. The
     official scorer retries until every rubric is judged."""
     if not parsed:
-        eval_logger.error(f"Judge gave no usable verdict; counting {rubric_type} rubric as not met: {rubric.get('criterion', '')[:120]}")
+        eval_logger.error(f"Judge gave no usable verdict for a {rubric_type} rubric: {rubric.get('criterion', '')[:120]}")
     return {
         "criterion": rubric.get("criterion", ""),
         "criteria_met": normalize_criteria_value(parsed.get("criteria_met")) if parsed else False,
@@ -291,7 +293,12 @@ def ueval_process_results(doc, results):
 
     judge_errors = sum(1 for r in eval_results if r.get("judge_error"))
 
-    eval_logger.info(f"[{domain}] Sample {doc.get('id', 'N/A')}: Text={text_met}/{text_total}, Image={image_met}/{image_total}, Overall={overall_score:.4f}, judge errors={judge_errors}")
+    if judge_errors:
+        # Not scored: a zero here would be a judge outage, not a model result.
+        eval_logger.error(f"[{domain}] Sample {doc.get('id', 'N/A')}: {judge_errors} rubric(s) could not be judged; sample excluded from the scores")
+        text_score = image_score = overall_score = None
+    else:
+        eval_logger.info(f"[{domain}] Sample {doc.get('id', 'N/A')}: Text={text_met}/{text_total}, Image={image_met}/{image_total}, Overall={overall_score:.4f}")
 
     return {
         "text_score": {"score": text_score, "domain": domain, "id": doc.get("id", "N/A"), "judge_errors": judge_errors},
@@ -314,11 +321,17 @@ def _compute_domain_breakdown(results: List[Dict], metric_key: str) -> Dict:
     from collections import defaultdict
 
     domain_scores = defaultdict(list)
+    excluded = 0
 
     for result in results:
+        if result.get("score") is None:
+            excluded += 1
+            continue
         domain = result.get("domain", "unknown")
-        score = result.get("score", 0.0)
-        domain_scores[domain].append(score)
+        domain_scores[domain].append(result["score"])
+
+    if excluded:
+        eval_logger.error(f"{metric_key}: {excluded} of {len(results)} samples excluded because the judge could not score them; the aggregate covers {len(results) - excluded}")
 
     # Compute per-domain averages
     per_domain = {}
@@ -333,7 +346,7 @@ def _compute_domain_breakdown(results: List[Dict], metric_key: str) -> Dict:
         domain_avgs.append(avg_score)
 
     # Compute macro average (average of domain averages)
-    macro_avg = sum(domain_avgs) / len(domain_avgs) if domain_avgs else 0.0
+    macro_avg = sum(domain_avgs) / len(domain_avgs) if domain_avgs else float("nan")
 
     eval_logger.info(f"\n{metric_key.upper()} Per-Domain Breakdown:")
     for domain, stats in sorted(per_domain.items()):
