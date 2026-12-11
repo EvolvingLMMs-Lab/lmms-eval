@@ -32,6 +32,15 @@ def mmecot_doc_to_visual(doc):
     return visual_list
 
 
+def _mmecot_options(doc):
+    """The answer options in columns A, B, C, ... that are shown to the model."""
+    return {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand])}
+
+
+def _format_options(options):
+    return "\n".join([f"{key}. {item}" for key, item in options.items()])
+
+
 def mmecot_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     # Get base prompt from question
     prompt = doc["question"].strip()
@@ -44,9 +53,9 @@ def mmecot_doc_to_text(doc, lmms_eval_specific_kwargs=None):
             prompt = f"{prompt}{lmms_eval_specific_kwargs['post_prompt']}"
 
     # Add options if available
-    options = {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand])}
+    options = _mmecot_options(doc)
     if options:
-        prompt = prompt + "\n" + "\n".join([f"{key}. {item}" for key, item in options.items()])
+        prompt = prompt + "\n" + _format_options(options)
 
     if lmms_eval_specific_kwargs["postfix_type"] == "direct":
         prompt += "\nPlease directly provide the final answer without any other output."
@@ -71,13 +80,24 @@ def mmecot_process_results(doc, results):
     prediction = results[0].strip()
     question = doc["question"]
     answer = doc["answer"]
+    # Multiple-choice answers are letters, so the judge needs the options the model saw.
+    # The dataset fills unused option columns with the string "nan"; those are left out.
+    options = {key: item for key, item in _mmecot_options(doc).items() if item != "nan"}
+    if options:
+        question = question + "\n" + _format_options(options)
 
     # Define custom prompt for MME-CoT evaluation
     custom_prompt = """You are given a question, the solution and the correct answer. Please determine if the solution matches the correct answer.
 Focus only on the mathematical or semantic correctness of the content. Ignore any differences in formatting, such as LaTeX syntax, symbols, styles, or additional wrappers (e.g., \boxed, $...$, or similar). Compare only the core mathematical or textual meaning of the solution and the correct answer.
 The process or reasoning leading to the Solution is irrelevant, ONLY the correctness of the result matters.
 Return only "Yes" if the solution is correct or "No" if it is incorrect.
-Only return "Yes" or "No" with no additional text or formatting."""
+Only return "Yes" or "No" with no additional text or formatting.
+
+Question: {question}
+
+Solution: {prediction}
+
+Correct answer: {answer}"""
 
     try:
         # Use the llm_judge API for binary evaluation
@@ -86,7 +106,8 @@ Only return "Yes" or "No" with no additional text or formatting."""
         # Parse the result
         if result["success"]:
             judge_response = result["result"]
-            judge_result = 1 if judge_response and judge_response.lower() == "yes" else 0
+            # evaluate_binary already parsed the yes/no reply into a bool
+            judge_result = 1 if judge_response else 0
         else:
             eval_logger.error(f"Judge evaluation failed: {result.get('raw_response', 'Unknown error')}")
             judge_result = 0
