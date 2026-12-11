@@ -272,7 +272,10 @@ class Llava_OneVision(lmms):
 
         origin_image_aspect_ratio = getattr(self._config, "image_aspect_ratio", None)
 
-        for contexts, doc_to_target, doc_to_visual, doc_id, task, split in [reg.args for reg in requests]:
+        for request in requests:
+            contexts, doc_to_target, doc_to_visual, doc_id, task, split = request.args
+            # Requests from different tasks share one list, so read each request's own metadata.
+            metadata = request.metadata
             visual = doc_to_visual(self.task_dict[task][split][doc_id])
 
             if origin_image_aspect_ratio is not None and self._config.image_aspect_ratio != origin_image_aspect_ratio:
@@ -288,11 +291,12 @@ class Llava_OneVision(lmms):
                     self._config.image_aspect_ratio = "pad"
                     eval_logger.info(f"In Multi-Image setting, image aspect ratio: {self._config.image_aspect_ratio}")
 
-                if "task_type" in self.metadata and self.metadata["task_type"] == "video" and "sample_frames" in self.metadata:
+                if "task_type" in metadata and metadata["task_type"] == "video" and "sample_frames" in metadata:
                     assert type(visual) is list, "sample_frames must be specified for video task"
-                    sample_indices = np.linspace(0, len(visual) - 1, self.metadata["sample_frames"], dtype=int)
+                    sample_indices = np.linspace(0, len(visual) - 1, metadata["sample_frames"], dtype=int)
                     visual = [visual[i] for i in sample_indices]
-                    assert len(visual) == self.metadata["sample_frames"]
+                    assert len(visual) == metadata["sample_frames"]
+                    frames = visual  # token_strategy="multiple" counts one <image> token per sampled frame
 
                     image_tensor = process_images(visual, self._image_processor, self._config)
                     if type(image_tensor) is list:
