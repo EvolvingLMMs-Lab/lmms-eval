@@ -43,37 +43,46 @@ def vstar_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return question
 
 
-def extract_answer_letter(response):
-    """Extract the answer letter from model response."""
-    final_answer = extract_final_mcq_answer(response, list("ABCD"))
+_OPTION_LETTERS = ["A", "B", "C", "D"]
+
+# Fallbacks for replies the shared reader abstains on. The letter must stand
+# alone: a word that starts or ends with A-D ("Based", "bed.", "a tea cup.")
+# names no option.
+_LEADING_LABEL = re.compile(r"^\(?([A-D])(?:\s*[.):\]]|\s*$)")
+_DECLARED = re.compile(r"(?i:\b(?:the\s+)?(?:answer|choice|option)(?:\s+is)?)\s*[:\s]\s*\(?([A-D])\)?(?![A-Za-z0-9])(?!\s+(?:is|are)\s+(?:not|wrong|incorrect|false)\b|\s+isn't\b)")
+_PARENTHESIZED = re.compile(r"\(([A-D])\)")
+
+
+def vstar_option_letters(doc):
+    """Letters of the options listed inline in ``doc["text"]`` ("(A) ... (B) ..."), A-D if none are found."""
+    letters = sorted(set(re.findall(r"\(([A-D])\)", doc.get("text", "") or "")))
+    return letters or list(_OPTION_LETTERS)
+
+
+def extract_answer_letter(response, options=None):
+    """Extract the answer letter from model response, or ``None`` if it states none.
+
+    ``options`` limits the result to the letters the question offers
+    (two-option relative-position questions only have A and B).
+    """
+    options = [letter.upper() for letter in (options or _OPTION_LETTERS)]
+    if not isinstance(response, str):
+        return None
+    final_answer = extract_final_mcq_answer(response, options)
     if final_answer:
         return final_answer
 
-    # Clean the response
-    response = response.strip().upper()
+    # Case is kept: a lowercase letter or an uppercase letter inside a word is not a label.
+    response = response.strip()
+    for pattern in (_LEADING_LABEL, _DECLARED):
+        match = pattern.search(response)
+        if match and match.group(1) in options:
+            return match.group(1)
 
-    # Try to find patterns like "A", "(A)", "A.", "A)", "Answer: A", etc.
-    patterns = [
-        r"^([A-D])\s*[\.)\]]*",  # Starts with letter
-        r"(?:THE\s+)?(?:ANSWER|CHOICE|OPTION)(?:\s+IS)?[\s:]+([A-D])",  # Answer: A or The answer is A format
-        r"\(([A-D])\)",  # (A) format
-        r"([A-D])\s*(?:\.|\)|])",  # A. or A) or A] format
-        r"(?:^|\s)([A-D])(?:\s|$)",  # Standalone letter
-    ]
-
-    for pattern in patterns:
-        match = re.search(pattern, response, re.IGNORECASE)
-        if match:
-            return match.group(1).upper()
-
-    # If no pattern matches, check if response contains only one letter A-D
-    letters = re.findall(r"[A-D]", response)
-    if len(letters) == 1:
-        return letters[0]
-
-    # Default to first character if it's A-D
-    if response and response[0] in "ABCD":
-        return response[0]
+    # A single parenthesized option, "... so I pick (B) ...". Several distinct ones are ambiguous.
+    parenthesized = {letter for letter in _PARENTHESIZED.findall(response) if letter in options}
+    if len(parenthesized) == 1:
+        return parenthesized.pop()
 
     return None
 
@@ -91,7 +100,7 @@ def vstar_process_results(doc, results):
     pred = results[0] if results else ""
 
     # Extract predicted answer letter
-    pred_letter = extract_answer_letter(pred)
+    pred_letter = extract_answer_letter(pred, vstar_option_letters(doc))
 
     # The label in the dataset should be the correct answer letter (A, B, C, or D)
     gt_letter = doc["label"].strip().upper()
