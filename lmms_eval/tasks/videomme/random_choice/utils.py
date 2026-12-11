@@ -1,5 +1,6 @@
 # VideoMME Random Choice Setting Utils
 import random
+import zlib
 
 import datasets
 
@@ -27,8 +28,8 @@ def videomme_process_docs_random_choice(dataset: datasets.Dataset) -> datasets.D
         answer_idx = letters.index(answer.upper()) if answer.upper() in letters else 0
         answer_content = contents[answer_idx]
 
-        # Create shuffled indices with fixed seed based on question_id for reproducibility
-        seed = hash(example.get("question_id", str(example))) % (2**32)
+        # Create shuffled indices with fixed seed based on question_id for reproducibility (crc32: str hash() changes per process)
+        seed = zlib.crc32(str(example.get("question_id", example)).encode("utf-8"))
         rng = random.Random(seed)
         indices = list(range(len(contents)))
         rng.shuffle(indices)
