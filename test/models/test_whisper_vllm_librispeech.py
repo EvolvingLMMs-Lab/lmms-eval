@@ -6,6 +6,7 @@ the CPU contract suite can import `whisper_vllm.py`.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import importlib.util
 import pathlib
@@ -226,6 +227,30 @@ def test_nonzero_temperature_skips_merged_fallback():
     assert used == []
     assert engine.calls[0][1] == 0.2
     assert out[0].outputs[0].text == "final:p"
+
+
+def test_missing_vllm_fallback_module_runs_plain_generation(monkeypatch):
+    # The stubbed `vllm` has no entrypoints.speech_to_text, like every released vLLM <= 0.34.
+    warnings = []
+    monkeypatch.setattr(w, "_FALLBACK_MISSING_WARNED", False)
+    monkeypatch.setattr(w.eval_logger, "warning", warnings.append)
+    assert w._imported_fallback() is None
+    engine = _Engine()
+    out = w._generate_with_fallback(engine, ["a", "b"], _Params(), enable_fallback=True)
+    assert [item.outputs[0].text for item in out] == ["final:a", "final:b"]
+    assert [call[0] for call in engine.calls] == ["a", "b"]
+    assert len(warnings) == 1 and "58274" in warnings[0]
+
+
+def test_close_shuts_down_engine_once():
+    inst = w.WhisperVllm.__new__(w.WhisperVllm)
+    shut = []
+    inst._model = SimpleNamespace(shutdown=lambda: shut.append(1))
+    inst._loop = asyncio.new_event_loop()
+    inst.close()
+    inst.close()
+    assert shut == [1]
+    assert inst._loop.is_closed()
 
 
 class _FakeSP:

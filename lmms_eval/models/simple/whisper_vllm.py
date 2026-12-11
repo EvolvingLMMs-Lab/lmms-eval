@@ -1,8 +1,10 @@
 import asyncio
+import atexit
 import copy
 import re
 from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
 
+from loguru import logger as eval_logger
 from tqdm import tqdm
 from vllm import SamplingParams
 
@@ -124,11 +126,25 @@ def _next_request_id() -> str:
     return f"whisper-{_REQUEST_SEQ}"
 
 
-def _imported_fallback() -> Callable[..., Any]:
-    from vllm.entrypoints.speech_to_text.base.temperature_fallback import (
-        generate_with_temperature_fallback,
-    )
+_FALLBACK_MISSING_WARNED = False
 
+
+def _imported_fallback() -> Optional[Callable[..., Any]]:
+    """The merged vLLM fallback, or None on a vLLM release that predates #58274.
+
+    No released vLLM (<= 0.34) ships the module; then LibriSpeech runs plain
+    generation, as before the fallback existed. The warning is logged once.
+    """
+    global _FALLBACK_MISSING_WARNED
+    try:
+        from vllm.entrypoints.speech_to_text.base.temperature_fallback import (
+            generate_with_temperature_fallback,
+        )
+    except ImportError:
+        if not _FALLBACK_MISSING_WARNED:
+            _FALLBACK_MISSING_WARNED = True
+            eval_logger.warning("vLLM has no temperature fallback (vllm-project/vllm#58274, not in a release yet): running plain generation without it")
+        return None
     return generate_with_temperature_fallback
 
 
@@ -161,8 +177,8 @@ async def _generate_one(
 ):
     """One clip through AsyncLLM.generate, or the merged temperature fallback."""
     temperature = float(getattr(sampling_params, "temperature", 0) or 0)
-    if enable_fallback and temperature == 0.0:
-        fallback = fallback_fn or _imported_fallback()
+    fallback = (fallback_fn or _imported_fallback()) if enable_fallback and temperature == 0.0 else None
+    if fallback is not None:
         stream = fallback(
             engine.generate,
             prompt,
@@ -255,6 +271,25 @@ class WhisperVllm(lmms):
 
         self._model = self._loop.run_until_complete(_open())
         self._vocab_size = _engine_vocab_size(self._model)
+        # Stop the engine's output handler before the interpreter exits, else
+        # every run ends with "Event loop is closed" errors.
+        atexit.register(self.close)
+
+    def close(self) -> None:
+        model, self._model = self._model, None
+        if model is None:
+            return
+        model.shutdown()
+        if self._loop.is_closed():
+            return
+        # Let the cancelled output handler finish on its own loop; closing the
+        # loop under a pending task is what prints "Event loop is closed".
+        pending = asyncio.all_tasks(self._loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            self._loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+        self._loop.close()
 
     @property
     def config(self):
