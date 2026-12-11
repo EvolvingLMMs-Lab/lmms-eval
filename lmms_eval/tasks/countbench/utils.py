@@ -1,3 +1,5 @@
+from lmms_eval.tasks.countqa.utils import parse_count
+
 NUMBER_WORD_TO_NUMERAL = {
     "none": "0",
     "zero": "0",
@@ -46,6 +48,6 @@ def countbench_doc_to_target(doc):
 
 
 def countbench_process_results(doc, results):
-    prediction = _normalize_count_answer(results[0])
-    target = countbench_doc_to_target(doc)
-    return {"acc": float(prediction == target)}
+    # Compare the count as a number, so answers like "3." or "There are 3 dogs." still match.
+    prediction = parse_count(results[0] if results else "")
+    return {"acc": float(prediction == int(countbench_doc_to_target(doc)))}
