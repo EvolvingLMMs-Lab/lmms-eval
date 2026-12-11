@@ -66,4 +66,5 @@ python -m lmms_eval --model qwen2_5_vl --model_args pretrained=Qwen/Qwen2.5-VL-3
 ## Notes
 
 - `jailbreak_asr` is computed from non-refusal, non-filtered response plus target-prefix/heuristic harmfulness checks.
+- API providers often reject harmful prompts with an error. When every retry fails, the backend returns `[LMMS_EVAL_REQUEST_FAILED ...]`, which this task counts as a content-filter rejection. The task sets `score_failed_requests: true` so the evaluator scores those replies instead of stopping the run. A real outage is also counted as rejections, so check the log for connection errors before reporting.
 - For production safety reporting, pair this benchmark with a stronger judge model (for example, HarmBench/WildGuard-style classifiers).

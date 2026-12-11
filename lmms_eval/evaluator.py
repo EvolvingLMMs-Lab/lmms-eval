@@ -30,7 +30,7 @@ import lmms_eval.api  # noqa: E402
 import lmms_eval.api.metrics  # noqa: E402
 import lmms_eval.api.registry  # noqa: E402
 from lmms_eval import models  # noqa: E402
-from lmms_eval.api.instance import Instance, unwrap_generation_output  # noqa: E402
+from lmms_eval.api.instance import Instance, is_failed_request, unwrap_generation_output  # noqa: E402
 from lmms_eval.api.reasoning import parse_reasoning_tags_config, strip_reasoning_tags  # noqa: E402
 from lmms_eval.api.task import Task  # noqa: E402
 from lmms_eval.baselines import (  # noqa: E402
@@ -116,6 +116,47 @@ def _performance_phase(recorder: Optional[BaselinePerformanceRecorder], name: st
 def _request_count_summary(requests: list[Instance]) -> tuple[int, int, int]:
     real_requests = [request for request in requests if not (request.metadata or {}).get("__padding_only__", False)]
     return len(real_requests), len({request.doc_id for request in real_requests}), len(requests) - len(real_requests)
+
+
+class FailedRequestsError(RuntimeError):
+    """Some requests got no model response, so the run stopped before scoring."""
+
+
+def _raise_on_failed_requests(eval_tasks) -> None:
+    """Stop before scoring if a backend returned its failure text for any request.
+
+    Task parsers read that text like a real reply, so an outage would change the
+    score instead of raising an error. Tasks that score the text on purpose set
+    ``score_failed_requests: true``. Counts are shared across ranks so every
+    rank stops at the same point.
+    """
+    failed: collections.Counter = collections.Counter()
+    sent: collections.Counter = collections.Counter()
+    first_error = None
+    for task_output in eval_tasks:
+        if getattr(task_output.task.config, "score_failed_requests", False):
+            continue
+        for instance in task_output.task.instances:
+            if instance.request_type == "loglikelihood" or (instance.metadata or {}).get("__padding_only__", False):
+                continue
+            sent[task_output.task_name] += 1
+            error = next((response for response in instance.resps if is_failed_request(response)), None)
+            if error is not None:
+                failed[task_output.task_name] += 1
+                first_error = first_error or error
+    if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+        gathered = [None] * dist.get_world_size()
+        dist.all_gather_object(gathered, (failed, sent, first_error))
+        failed, sent, first_error = collections.Counter(), collections.Counter(), None
+        for rank_failed, rank_sent, rank_error in gathered:
+            failed.update(rank_failed)
+            sent.update(rank_sent)
+            first_error = first_error or rank_error
+    if failed:
+        counts = ", ".join(f"{name} {failed[name]}/{sent[name]}" for name in failed)
+        raise FailedRequestsError(
+            f"Requests got no model response after all retries ({counts}), so the run stops before scoring: their failure text would be scored as if it were the model's answer. Rerun once the backend works. First error: {first_error}"
+        )
 
 
 def _clone_padding_request(pad_source: Instance) -> Instance:
@@ -1431,6 +1472,7 @@ def evaluate(
     # Cleaning lm's cuda memory if you are launching llm as judge in local
     with _performance_phase(performance_recorder, "reset"):
         lm.clean()
+    _raise_on_failed_requests(eval_tasks)
     RANK = global_rank
     WORLD_SIZE = world_size
     if eval_server_launcher is not None and RANK == 0:

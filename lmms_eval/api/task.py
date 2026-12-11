@@ -159,6 +159,11 @@ class TaskConfig(dict):
     # extraction. Defaults False so scoring inputs for existing tasks are
     # unchanged; ignored when `reasoning_tags` is configured (that path already strips).
     auto_strip_thinking: bool = False
+    # When an API backend gives up on a request it returns
+    # "[LMMS_EVAL_REQUEST_FAILED after N retries] <error>" as the reply, and the
+    # evaluator stops before scoring. Set True only for tasks whose scoring
+    # handles that text on purpose (e.g. counting it as a provider rejection).
+    score_failed_requests: bool = False
 
     def __post_init__(self) -> None:
         if self.dataset_path and os.path.exists(os.path.dirname(self.dataset_path)):

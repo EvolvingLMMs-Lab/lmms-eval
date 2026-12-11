@@ -40,6 +40,14 @@ class GenerationResult:
 
 GenerationOutput = Union[str, GenerationResult]
 
+# Text the API backends return in place of a model response when every retry fails.
+REQUEST_FAILED_PREFIX = "[LMMS_EVAL_REQUEST_FAILED"
+
+
+def is_failed_request(response: Any) -> bool:
+    """True for the text a backend returns when every retry of a request failed."""
+    return isinstance(response, str) and response.startswith(REQUEST_FAILED_PREFIX)
+
 
 def unwrap_generation_output(output: Any) -> Tuple[Any, Optional[TokenCounts]]:
     """Normalize a model output into ``(text_or_rounds, token_counts | None)``.
