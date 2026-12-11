@@ -36,21 +36,21 @@ def illusionbench_doc_to_text(doc: dict[str, Any], lmms_eval_specific_kwargs: di
 
 
 def _parse_tf_answer(response: str) -> str:
-    """Parse True/False answer from response."""
+    """Parse True/False answer from response.
+
+    The first stated ``true``/``false`` word wins wherever it appears, so a verbose reply such as
+    "The statement is false." is read as false rather than guessed from its first letter.
+    """
     response = response.lower().strip()
 
-    if "true" in response[:15]:
-        return "true"
-    elif "false" in response[:15]:
-        return "false"
-    elif response.startswith("t"):
-        return "true"
-    elif response.startswith("f"):
-        return "false"
-    elif "yes" in response[:15]:
-        return "true"
-    elif "no" in response[:15]:
-        return "false"
+    verdict = re.search(r"\b(true|false)\b", response)
+    if verdict:
+        return verdict.group(1)
+    if re.fullmatch(r"[tf]\W*", response):
+        return "true" if response.startswith("t") else "false"
+    yes_no = re.search(r"\b(yes|no)\b", response[:15])
+    if yes_no:
+        return "true" if yes_no.group(1) == "yes" else "false"
     return "unknown"
 
 
