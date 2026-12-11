@@ -25,6 +25,23 @@ from lmms_eval.api.task import Task
 from lmms_eval.utils import eval_logger, positional_deprecated
 
 
+def _percent_scale(aggregate: Any, scores: List[float]) -> float:
+    """Return 100 when the reported metric is the per-sample mean as a percentage, else 1.
+
+    CLT and clustered stderr are computed on the per-sample scores (0/1 for accuracy), so a task that
+    reports ``100 * mean`` needs its stderr scaled by the same factor to be on the scale of the score.
+    """
+    if not scores or isinstance(aggregate, bool) or not isinstance(aggregate, (int, float)):
+        return 1.0
+    mean = float(np.mean(scores))
+    if math.isclose(aggregate, mean, rel_tol=1e-9, abs_tol=1e-12):
+        return 1.0
+    # Tasks often round the percentage (osi_bench to 2 decimals), so allow half a unit of the 2nd decimal.
+    if math.isclose(aggregate, 100.0 * mean, rel_tol=1e-9, abs_tol=5e-3):
+        return 100.0
+    return 1.0
+
+
 class TaskOutput:
     """
     Wrapper class for Task outputs.It contains various attributes and methods to manage and calculate metrics for the task.
@@ -155,12 +172,13 @@ class TaskOutput:
                     numeric_items.append(x[score_key])
                     cluster_ids.append(x.get(cluster_key) if cluster_key else None)
             n = len(numeric_items)
+            scale = _percent_scale(self.agg_metrics.get(f"{metric},{filter_key}"), numeric_items)
             # Naive CLT stderr: std / sqrt(n)
-            self.agg_metrics[f"{metric}_stderr_clt,{filter_key}"] = np.std(numeric_items, ddof=1) / np.sqrt(n) if n > 1 else "N/A"
+            self.agg_metrics[f"{metric}_stderr_clt,{filter_key}"] = scale * np.std(numeric_items, ddof=1) / np.sqrt(n) if n > 1 else "N/A"
             # Clustered stderr: only if cluster_ids are available and have >1 unique clusters
             valid_clusters = [c for c in cluster_ids if c is not None]
             if valid_clusters and len(set(valid_clusters)) > 1 and n > 1:
-                self.agg_metrics[f"{metric}_stderr_clustered,{filter_key}"] = clustered_stderr(numeric_items, cluster_ids)
+                self.agg_metrics[f"{metric}_stderr_clustered,{filter_key}"] = scale * clustered_stderr(numeric_items, cluster_ids)
             else:
                 self.agg_metrics[f"{metric}_stderr_clustered,{filter_key}"] = "N/A"
 
