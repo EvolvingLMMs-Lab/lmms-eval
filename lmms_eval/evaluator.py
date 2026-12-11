@@ -310,7 +310,10 @@ def _thread_map_ordered(function: Callable, items, max_workers: int, on_complete
     return [result for _, result in completed]
 
 
-def _per_repeat_filtered_results(requests: list, *, doc, task: Task, filter_key: str, repeats: int, reasoning_tags) -> list[list]:
+_REPEAT_MISMATCH_WARNED: set = set()
+
+
+def _per_repeat_filtered_results(requests: list, *, doc, task: Task, filter_key: str, repeats: int, reasoning_tags, split_responses: bool = False) -> list[list]:
     """Return one ``process_results`` input per repeated generation of a document.
 
     With ``repeats=K`` the task builds one ``Instance`` per request and the
@@ -322,11 +325,23 @@ def _per_repeat_filtered_results(requests: list, *, doc, task: Task, filter_key:
 
     A layout with one request per repeat, each holding a single response,
     is scored from ``filtered_resps`` directly.
+
+    Splitting the responses of one request is only valid when ``repeats`` came
+    from the CLI ``--repeats`` (``split_responses=True``). Tasks that set
+    ``repeats`` in their YAML (pass@k, maj@k, ``take_first_k``) score all
+    responses together, so they are left to the default scoring.
     """
     if len(requests) == repeats and all(len(req.resps) <= 1 for req in requests):
         return [[req.filtered_resps[filter_key]] for req in requests]
 
-    if not requests or any(len(req.resps) != repeats for req in requests):
+    if not split_responses or not requests:
+        return []
+
+    if any(len(req.resps) != repeats for req in requests):
+        task_name = getattr(getattr(task, "config", None), "task", None)
+        if task_name not in _REPEAT_MISMATCH_WARNED:
+            _REPEAT_MISMATCH_WARNED.add(task_name)
+            eval_logger.warning(f"[Model Stability] {task_name}: expected {repeats} responses per request but got {sorted({len(req.resps) for req in requests})}; skipping the per-repeat stability metrics for these documents.")
         return []
 
     ensemble = next((f for f in getattr(task, "_filters", []) if f.name == filter_key), None)
@@ -367,7 +382,8 @@ def _process_document_results(item, *, task: Task, filter_key: str, reasoning_ta
     per_sample_scores = {}
     repeats = task.config.repeats if hasattr(task, "config") and hasattr(task.config, "repeats") else 1
     if repeats > 1:
-        for repeat_results in _per_repeat_filtered_results(requests, doc=doc, task=task, filter_key=filter_key, repeats=repeats, reasoning_tags=reasoning_tags):
+        split_responses = getattr(task, "_cli_repeats", False) is True
+        for repeat_results in _per_repeat_filtered_results(requests, doc=doc, task=task, filter_key=filter_key, repeats=repeats, reasoning_tags=reasoning_tags, split_responses=split_responses):
             sample_metrics = task.process_results(doc, repeat_results)
             for metric_name, value in sample_metrics.items():
                 per_sample_scores.setdefault(metric_name, []).append(value)
@@ -666,6 +682,8 @@ def simple_evaluate(
                     default_repeats = task_obj.get_config("repeats") or 1
                     eval_logger.info(f"[Model Stability] Setting repeats={repeats} for {task_name} (was: {default_repeats})")
                     task_obj.set_config(key="repeats", value=repeats)
+                    # Only a CLI repeat count scores every repeat on its own; YAML ``repeats`` tasks (pass@k, maj@k) keep scoring all responses together.
+                    task_obj._cli_repeats = default_repeats <= 1
 
                 adjusted_task_dict[task_name] = task_obj
 

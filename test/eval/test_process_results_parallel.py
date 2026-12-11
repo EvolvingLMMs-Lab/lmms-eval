@@ -149,6 +149,7 @@ def test_process_document_results_scores_every_repeat_of_one_request():
 
     class FakeTask:
         config = SimpleNamespace(repeats=3)
+        _cli_repeats = True
         _filters = [build_filter_ensemble("none", [["take_first", None]])]
 
         def process_results(self, current_doc, results):
@@ -171,6 +172,7 @@ def test_process_document_results_runs_the_filter_pipeline_on_each_repeat():
 
     class FakeTask:
         config = SimpleNamespace(repeats=3)
+        _cli_repeats = True
         _filters = [
             build_filter_ensemble("strict-match", [["regex", {"regex_pattern": "#### (\\-?[0-9\\.\\,]+)"}], ["take_first", None]]),
             build_filter_ensemble("none", [["take_first", None]]),
@@ -205,6 +207,7 @@ def test_repeats_produce_stability_metrics_in_task_output():
 
     class FakeTask:
         config = SimpleNamespace(repeats=3)
+        _cli_repeats = True
         _filters = [build_filter_ensemble("none", [["take_first", None]])]
 
         def process_results(self, current_doc, results):
@@ -228,3 +231,59 @@ def test_repeats_produce_stability_metrics_in_task_output():
     assert task_output.agg_metrics["acc_consensus_accuracy,none"] == 1.0
     assert task_output.agg_metrics["acc_consistency_rate,none"] == 0.5
     assert task_output.agg_metrics["acc_internal_variance,none"] == pytest.approx((1 / 3) / 2)
+
+
+def test_yaml_repeats_with_take_first_k_keep_the_default_scoring():
+    """Tasks that set ``repeats`` in YAML score all responses together; no per-repeat split, no crash."""
+    from lmms_eval.filters import build_filter_ensemble
+
+    doc = {"target": "4"}
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=8)
+        _filters = [build_filter_ensemble("none", [["take_first_k", {"k": 8}]]), build_filter_ensemble("maj@8", [["take_first_k", {"k": 8}], ["majority_vote", None]])]
+
+        def process_results(self, current_doc, results):
+            return {"hit": float(current_doc["target"] in results[0]), "n": float(len(results[0]))}
+
+    task = FakeTask()
+    request = _repeated_request(["1", "2", "4", "4", "4", "5", "6", "7"])
+    _apply_ensembles(task, request, doc)
+
+    for key in ("none", "maj@8"):
+        processed = _process_document_results((7, doc, [request]), task=task, filter_key=key, reasoning_tags=None, log_samples=False)
+        assert processed.per_sample_scores == {}
+        # take_first_k sees all 8 responses; majority_vote reduces them to one value.
+        assert processed.metrics["hit"] == 1.0
+
+
+def test_cli_repeats_with_mismatched_response_count_warns_and_skips():
+    from loguru import logger
+
+    from lmms_eval import evaluator
+    from lmms_eval.filters import build_filter_ensemble
+
+    doc = {"target": "4"}
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=3, task="mismatch_task")
+        _cli_repeats = True
+        _filters = [build_filter_ensemble("none", [["take_first", None]])]
+
+        def process_results(self, current_doc, results):
+            return {"acc": float(results[0] == current_doc["target"])}
+
+    task = FakeTask()
+    request = _repeated_request(["4", "5"])
+    request.metadata["repeats"] = 3
+    _apply_ensembles(task, request, doc)
+
+    messages = []
+    sink_id = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    evaluator._REPEAT_MISMATCH_WARNED.discard("mismatch_task")
+    try:
+        processed = _process_document_results((7, doc, [request]), task=task, filter_key="none", reasoning_tags=None, log_samples=False)
+    finally:
+        logger.remove(sink_id)
+    assert processed.per_sample_scores == {}
+    assert any("mismatch_task" in message and "expected 3 responses" in message for message in messages)
