@@ -2,6 +2,9 @@
 
 To evaluate a model with `lmms_eval`, you implement a wrapper class that subclasses `lmms_eval.api.model.lmms`. This guide walks through the full process.
 
+To run an existing agent from Python or score its saved answers, see
+[Evaluate an external reasoning workflow](../advanced/external_usage.md#evaluate-an-external-reasoning-workflow).
+
 ## Architecture Overview
 
 ```
@@ -70,17 +73,18 @@ Reference implementations: `lmms_eval/models/chat/qwen2_5_vl.py` (chat) and `lmm
 
 ## Core Methods
 
-All models must subclass `lmms_eval.api.model.lmms` and implement two methods. Each receives a list of `Instance` objects (defined in [`lmms_eval.api.instance`](https://github.com/EvolvingLMMs-Lab/lmms-eval/tree/main/lmms_eval/api/instance.py)) whose `.args` carry the request payload.
+All models must subclass `lmms_eval.api.model.lmms` and implement `generate_until`, `loglikelihood`, and `generate_until_multi_round`. Unsupported request types can raise `NotImplementedError`. Each method receives a list of `Instance` objects (defined in [`lmms_eval.api.instance`](https://github.com/EvolvingLMMs-Lab/lmms-eval/tree/main/lmms_eval/api/instance.py)) whose `.args` carry the request payload.
 
 ### `generate_until`
 
 Open-ended generation. The model produces text given an input prompt + media.
 
-**`Instance.args` for chat models** (5 elements):
+**`Instance.args` for chat models** (6 elements):
 
 | Element | Type | Description |
 |---------|------|-------------|
-| `doc_to_messages` | `Callable` | Function that converts a doc into structured `ChatMessages` |
+| `contexts` | `str` | Formatted task context |
+| `doc_to_messages` | `Callable` | Function that converts a doc into a list of message dictionaries |
 | `gen_kwargs` | `dict` | Generation config: `max_new_tokens`, `temperature`, `until`, etc. |
 | `doc_id` | `int` | Index into the dataset split |
 | `task` | `str` | Task name (used to look up the dataset via `self.task_dict`) |
@@ -217,7 +221,7 @@ class MyImageModel(lmms):
     def generate_until(self, requests: list[Instance]) -> list[str]:
         results = []
         for request in requests:
-            doc_to_messages, gen_kwargs, doc_id, task, split = request.args
+            _, doc_to_messages, gen_kwargs, doc_id, task, split = request.args
 
             # Build structured messages from the doc
             doc = self.task_dict[task][split][doc_id]
@@ -260,6 +264,9 @@ class MyImageModel(lmms):
             # given the context + visual inputs.
             # ...
         return results
+
+    def generate_until_multi_round(self, requests: list[Instance]) -> list[str]:
+        raise NotImplementedError
 ```
 
 For video and audio models the pattern is identical - the only difference is which media you extract from `messages.extract_media()`. See `lmms_eval/models/chat/qwen2_5_vl.py` for a production-quality reference.

@@ -197,8 +197,10 @@ See the [Task Guide](../guides/task_guide.md) for the full specification.
 
 ```python
 from lmms_eval.evaluator import simple_evaluate
+
+results = simple_evaluate(
     model="qwen2_5_vl",
-    model_args={"pretrained": "Qwen/Qwen2.5-VL-3B-Instruct"},
+    model_args="pretrained=Qwen/Qwen2.5-VL-3B-Instruct",
     tasks=["mme"],
     batch_size=1,
     limit=8,           # set to None for full evaluation
@@ -212,14 +214,82 @@ print(results["results"]["mme"])
 Key parameters:
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `model` | `str` | Registered model name (e.g. `"qwen2_5_vl"`, `"vllm"`, `"openai"`) |
-| `model_args` | `str \| dict` | Model constructor arguments |
+| `model` | `str \| lmms` | Registered model name or an initialized model adapter |
+| `model_args` | `str` | Comma-separated constructor arguments for a registered model |
 | `tasks` | `list` | Task names, dicts, or Task objects |
 | `limit` | `int \| float` | Cap the number of samples per task (useful for testing) |
 | `batch_size` | `int` | Inference batch size |
 | `task_manager` | `TaskManager` | Pre-configured TaskManager (optional) |
 | `gen_kwargs` | `str` | Override generation parameters |
 | `predict_only` | `bool` | Generate outputs without computing metrics |
+
+### Evaluate an external reasoning workflow
+
+For a `generate_until` task, pass your workflow's final answer back to the
+evaluator as a string. Your workflow can call models and tools multiple times
+per question. The evaluator applies the task's response filters, scores each
+answer, and aggregates the metrics.
+
+In the example, supply a `run_agent(messages, gen_kwargs) -> str` function
+from your own project. It receives the task's role/content message dictionaries
+(including media) and generation settings such as `max_new_tokens`.
+
+```python
+from lmms_eval.api.model import lmms
+from lmms_eval.evaluator import simple_evaluate
+
+
+class AgentAdapter(lmms):
+    is_simple = False  # Request the task's chat messages, including media.
+
+    def generate_until(self, requests):
+        answers = []
+        for request in requests:
+            _, to_messages, gen_kwargs, doc_id, task, split = request.args
+            doc = self.task_dict[task][split][doc_id]
+            answers.append(run_agent(to_messages(doc), gen_kwargs))
+        return answers
+
+    def loglikelihood(self, requests):
+        raise NotImplementedError
+
+    def generate_until_multi_round(self, requests):
+        raise NotImplementedError
+
+
+results = simple_evaluate(model=AgentAdapter(), tasks=["countbench"], limit=4)
+print(results["results"]["countbench"])
+```
+
+To score predictions generated ahead of time, save one JSONL record per
+sample with its task name, split, zero-based row index, and final answer.
+Use the same dataset revision for generation and scoring. Looking up each
+request by key preserves request order even if your file is shuffled.
+
+```python
+import json
+
+
+class SavedAnswers(AgentAdapter):
+    def __init__(self, answers):
+        super().__init__()
+        self.answers = answers
+
+    def generate_until(self, requests):
+        return [
+            self.answers[req.task_name, req.metadata["split"], req.doc_id]
+            for req in requests
+        ]
+
+
+# Example line: {"task": "countbench", "split": "test", "doc_id": 0, "answer": "two"}
+with open("predictions.jsonl", encoding="utf-8") as f:
+    rows = (json.loads(line) for line in f)
+    answers = {(r["task"], r["split"], r["doc_id"]): r["answer"] for r in rows}
+
+results = simple_evaluate(model=SavedAnswers(answers), tasks=["countbench"], limit=4)
+```
+
 ## 14) Remote Evaluation via HTTP Server
 For async workflows (e.g. triggering evaluations during training), use the
 eval server and client:
