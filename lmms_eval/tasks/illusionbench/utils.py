@@ -40,12 +40,16 @@ def _parse_tf_answer(response: str) -> str:
 
     The first stated ``true``/``false`` word wins wherever it appears, so a verbose reply such as
     "The statement is false." is read as false rather than guessed from its first letter.
+    A verdict negated right before the word ("not false", "isn't true") is flipped.
     """
     response = response.lower().strip()
 
-    verdict = re.search(r"\b(true|false)\b", response)
+    verdict = re.search(r"\b(?:(not|never|\w+n't)\s+)?(true|false)\b", response)
     if verdict:
-        return verdict.group(1)
+        negation, stated = verdict.groups()
+        if negation:
+            return "false" if stated == "true" else "true"
+        return stated
     if re.fullmatch(r"[tf]\W*", response):
         return "true" if response.startswith("t") else "false"
     yes_no = re.search(r"\b(yes|no)\b", response[:15])

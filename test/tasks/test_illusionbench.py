@@ -23,6 +23,15 @@ def _tf_doc(answer: str) -> dict:
         ("The statement is false.", "True", False),
         ("The statement is true.", "False", False),
         ("I cannot tell.", "True", False),
+        # A verdict negated right before the word flips; main read these from the first letter or the bare word.
+        ("The statement is not false.", "True", True),
+        ("It is not false", "True", True),
+        ("This is not true.", "False", True),
+        ("The statement isn't true.", "False", True),
+        ("It is not true.", "True", False),
+        ("The statement is false, not true.", "False", True),
+        ("There is a person holding a can.", "True", False),
+        ("He is not drunk.", "False", False),
     ],
 )
 def test_illusionbench_tf_scoring(reply, answer, expected):
