@@ -46,7 +46,5 @@ If other tasks on this dataset are already supported:
 
 ### Env Requirements
 
-```
-pip install langdetect
-pip install immutabledict
-```
+The standard `lmms-eval` installation includes `langdetect` and `immutabledict` for `ifeval` and VoiceBench's `voicebench_ifeval` subtask.
+Both tasks download missing NLTK tokenizer data on first use. For offline runs, preinstall `punkt_tab` for NLTK 3.9 and later or `punkt` for older versions.
