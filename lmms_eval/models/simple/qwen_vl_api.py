@@ -89,6 +89,7 @@ class Qwen_VL_API(lmms):
                 if "num_beams" not in gen_kwargs:
                     gen_kwargs["num_beams"] = 1
 
+                response_data = None
                 for attempt in range(5):
                     try:
                         response_data = dashscope.MultiModalConversation.call(model=self.model_version, messages=messages, api_key=API_KEY, max_length=gen_kwargs["max_new_tokens"], temperature=gen_kwargs["temperature"])
@@ -99,15 +100,16 @@ class Qwen_VL_API(lmms):
                             time.sleep(NUM_SECONDS_TO_SLEEP)
                         else:  # If this was the last attempt, log and return empty
                             eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}")
-                            res.append("")
-                            pbar.update(1)
-                            continue
-                try:
-                    res.append(response_data["output"]["choices"][0]["message"]["content"][0]["text"].strip())
-                except Exception as e:
-                    eval_logger.error(f"Error {e} happens when parsing input.")
-                    eval_logger.error(f"{response_data}")
+
+                if response_data is None:
                     res.append("")
+                else:
+                    try:
+                        res.append(response_data["output"]["choices"][0]["message"]["content"][0]["text"].strip())
+                    except Exception as e:
+                        eval_logger.error(f"Error {e} happens when parsing input.")
+                        eval_logger.error(f"{response_data}")
+                        res.append("")
 
             finally:
                 for temp_file in temp_files:
