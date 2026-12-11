@@ -1,4 +1,4 @@
-"""MMVU open-ended scoring: the rule layer credits only replies that really contain the reference.
+"""MMVU rule-layer scoring: only replies that really state the reference are credited.
 
 Before this check, an empty reply was a "substring" of every reference and a one-letter reply was a
 substring of most of them, so both were scored correct and never reached the GPT judge.
@@ -108,3 +108,55 @@ def test_process_results_scores_an_empty_reply_as_incorrect(judge):
     result = utils.mmvu_process_results(open_ended("capacitor"), [""])["accuracy"]
     assert result["correct"] == 0
     assert result["eval_method"] == "gpt-based"
+
+
+CHOICES = {"A": "mitosis", "B": "meiosis", "C": "binary fission", "D": "budding", "E": "fragmentation"}
+
+
+def score_choice(reply, gold):
+    doc = {"id": "q1", "video_path": "videos/Biology/q1.mp4", "question_type": "multiple-choice", "answer": gold, "choices": CHOICES}
+    return utils.mmvu_process_results(doc, [reply])["accuracy"]
+
+
+@pytest.mark.parametrize(
+    "reply, stated",
+    [
+        ("C", "C"),
+        ("(C) binary fission", "C"),
+        ("binary fission.", "C"),
+        ("Option B (meiosis) and option D are wrong; the answer is C.", "C"),
+        ("The answer is C. The cell divides by binary fission, not as a result of mitosis.", "C"),
+        ("First I guess A.\n\nBut the video shows splitting.\n\nTherefore, the final answer is: C", "C"),
+        ("N/A", "N/A"),
+        ("It is not mitosis.", "N/A"),
+    ],
+)
+def test_only_the_stated_option_is_credited(reply, stated):
+    assert [gold for gold in CHOICES if score_choice(reply, gold)["correct"]] == ([stated] if stated in CHOICES else [])
+    assert score_choice(reply, "A")["pred_answer"] == stated
+
+
+# Option shapes from the validation split: validation_158 ends in " .", validation_552 is wrapped in "( ... )".
+PADDED_CHOICES = {
+    "A": "Users of this language may form a stronger spatial perception of absolute directions .",
+    "B": "( omega_f = omega_0 )",
+    "C": "( omega_f = dfrac{I_0}{I_0 + 2mL^2} omega_0 )",
+    "D": "budding",
+    "E": "fragmentation",
+}
+
+
+@pytest.mark.parametrize(
+    "reply, stated",
+    [
+        ("Users of this language may form a stronger spatial perception of absolute directions", "A"),
+        ("Users of this language may form a stronger spatial perception of absolute directions .", "A"),
+        ("omega_f = omega_0", "B"),
+        ("( omega_f = omega_0 )", "B"),
+        ("omega_f = dfrac{I_0}{I_0 + 2mL^2} omega_0", "C"),
+    ],
+)
+def test_option_text_with_padded_punctuation_is_matched(reply, stated):
+    doc = {"id": "q1", "video_path": "videos/Biology/q1.mp4", "question_type": "multiple-choice", "answer": stated, "choices": PADDED_CHOICES}
+    assert utils.mmvu_process_results(doc, [reply])["accuracy"]["pred_answer"] == stated
+    assert [g for g in PADDED_CHOICES if utils.mmvu_process_results({**doc, "answer": g}, [reply])["accuracy"]["correct"]] == [stated]
