@@ -23,7 +23,7 @@ class Whisper(lmms):
         self,
         pretrained: str = "openai/whisper-tiny",
         device: Optional[str] = "cuda",
-        device_map: Optional[str] = "cuda",
+        device_map: Optional[str] = None,
         batch_size: Optional[Union[int, str]] = 1,
         use_cache: bool = True,
         language: str = "en",
@@ -37,12 +37,8 @@ class Whisper(lmms):
         if accelerator.num_processes > 1:
             self._device = torch.device(f"cuda:{accelerator.local_process_index}")
             self.device_map = f"cuda:{accelerator.local_process_index}"
-        elif accelerator.num_processes == 1 and device_map == "auto":
-            self._device = torch.device(device)
-            self.device_map = device_map
         else:
-            self._device = torch.device(f"cuda:{accelerator.local_process_index}")
-            self.device_map = f"cuda:{accelerator.local_process_index}"
+            self.device_map = device_map or device
 
         self._model = WhisperForConditionalGeneration.from_pretrained(
             pretrained,
@@ -73,7 +69,8 @@ class Whisper(lmms):
             self._rank = self.accelerator.local_process_index
             self._world_size = self.accelerator.num_processes
         else:
-            self.model.to(self._device)
+            # Respect the placement chosen by from_pretrained, including automatic dispatch.
+            self._device = self.model.device
             self._rank = 0
             self._world_size = 1
 
@@ -179,10 +176,7 @@ class Whisper(lmms):
 
             # Convert inputs to the same dtype as the model
             model_dtype = self.model.dtype
-            if self.device_map == "auto":
-                inputs = inputs.to("cuda", dtype=model_dtype)
-            else:
-                inputs = inputs.to(self.device, dtype=model_dtype)
+            inputs = inputs.to(self.device, dtype=model_dtype)
 
             if "max_new_tokens" not in gen_kwargs:
                 gen_kwargs["max_new_tokens"] = 256
