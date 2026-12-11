@@ -377,12 +377,11 @@ def ocrbench_v2_process_results(doc, results):
 
 
 def calculate_average_score(categories, score_buckets):
-    """Weighted average across categories by sample count."""
-    total_score = sum(sum(score_buckets[cat]) for cat in categories)
-    total_count = sum(len(score_buckets[cat]) for cat in categories)
-    if total_count == 0:
+    """Mean of the per-capability averages, over capabilities with samples, as in the official get_score.py."""
+    averages = [sum(score_buckets[cat]) / len(score_buckets[cat]) for cat in categories if len(score_buckets[cat]) > 0]
+    if not averages:
         return 0.0
-    return total_score / total_count
+    return sum(averages) / len(averages)
 
 
 ENGLISH_TASKS = ["text_recognition_en", "text_detection_en", "text_spotting_en", "relationship_extraction_en", "element_parsing_en", "mathematical_calculation_en", "visual_text_understanding_en", "knowledge_reasoning_en"]
