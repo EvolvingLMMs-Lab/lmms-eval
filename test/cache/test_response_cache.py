@@ -125,6 +125,29 @@ class TestPoisoningPrevention(unittest.TestCase):
         self.assertTrue(ResponseCache._is_valid_response("answer", "generate_until"))
         self.assertTrue(ResponseCache._is_valid_response([0.5, True], "loglikelihood"))
 
+    def test_request_failure_markers_rejected_for_all_tasks(self):
+        from lmms_eval.api.instance import GenerationResult
+
+        markers = [
+            "[LMMS_EVAL_REQUEST_FAILED after 3 retries] Connection refused",
+            "[LMMS_EVAL_BUDGET_EXCEEDED]",
+        ]
+        for task_name in ("", "gsm8k", "mvbench", "omnicompass_v1"):
+            for marker in markers:
+                with self.subTest(task_name=task_name, marker=marker):
+                    self.assertFalse(ResponseCache._is_valid_response(marker, "generate_until", task_name=task_name))
+                    self.assertFalse(ResponseCache._is_valid_response(GenerationResult(text=marker), "generate_until", task_name=task_name))
+                    self.assertIsNone(ResponseCache._decode_valid_response(json.dumps(marker), "generate_until", task_name=task_name))
+
+        self.assertTrue(ResponseCache._is_valid_response(GenerationResult(text="answer"), "generate_until", task_name="gsm8k"))
+
+    def test_generation_failed_marker_rejected(self):
+        # Emitted by generation_api, cosmos_wm, diffusers_wm_base, magi1_wm and wan2_1_t2i when all retries fail.
+        for marker in ("[GENERATION_FAILED] Connection refused", "[GENERATION_FAILED] MAGI-1 produced no output"):
+            with self.subTest(marker=marker):
+                self.assertFalse(ResponseCache._is_valid_response(marker, "generate_until", task_name="wan_t2v"))
+                self.assertIsNone(ResponseCache._decode_valid_response(json.dumps(marker), "generate_until", task_name="wan_t2v"))
+
 
 # ===========================================================================
 # Integration - cache hit/miss
@@ -170,6 +193,35 @@ class TestCacheHitMiss(_CacheTestBase):
         self.assertEqual(sent[0].doc_id, 99)
         self.assertEqual(cache2.get_stats()["hits"], 3)
         self.assertEqual(cache2.get_stats()["misses"], 1)
+        cache2.close()
+
+    def test_failure_markers_not_cached_and_retried(self):
+        from lmms_eval.api.instance import GenerationResult
+
+        reqs = self._make_3_det_requests(task="gsm8k")
+        model1 = _mock_model(
+            [
+                "[LMMS_EVAL_REQUEST_FAILED after 3 retries] Connection refused",
+                GenerationResult(text="[LMMS_EVAL_BUDGET_EXCEEDED]"),
+                "42",
+            ]
+        )
+        cache1 = self._open_cache(model_fingerprint="test_model")
+        results1 = cache1.execute(model1, "generate_until", reqs)
+        self.assertEqual(results1[0], "[LMMS_EVAL_REQUEST_FAILED after 3 retries] Connection refused")
+        self.assertIsInstance(results1[1], GenerationResult)
+        self.assertEqual(results1[2], "42")
+        self.assertEqual(cache1.get_stats()["misses"], 3)
+        cache1.close()
+
+        model2 = _mock_model(["retried_0", "retried_1"])
+        cache2 = self._open_cache(model_fingerprint="test_model")
+        results2 = cache2.execute(model2, "generate_until", reqs)
+        self.assertEqual(results2, ["retried_0", "retried_1", "42"])
+        sent = model2.generate_until.call_args[0][0]
+        self.assertEqual([r.doc_id for r in sent], [0, 1])
+        self.assertEqual(cache2.get_stats()["hits"], 1)
+        self.assertEqual(cache2.get_stats()["misses"], 2)
         cache2.close()
 
     def test_same_doc_idx_different_prompts_do_not_collide(self):
