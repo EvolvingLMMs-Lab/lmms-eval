@@ -78,12 +78,54 @@ def _candidate_video_paths(video_name):
     return candidates
 
 
+_COUNT_LETTER_PATTERNS = [
+    # The whole reply is a letter, e.g. "a", "(A)", "**A**".
+    re.compile(r"^[\s*(\[]*([A-Z])[\s*)\].:]*$", re.IGNORECASE),
+    # A reply led by a marked letter, e.g. "A. 4", "(a) 4".
+    re.compile(r"^[\s*]*(?:[(\[]([A-Z])[)\]]|([A-Z])[.:)])", re.IGNORECASE),
+    # A letter named as an option, e.g. "Option A is correct".
+    re.compile(r"\b(?:option|choice)\s*[(\[*]*([A-Z])\b", re.IGNORECASE),
+    # A letter given as the answer, e.g. "The answer is A.", but not "Answer: A total of 3." or "The answer is a 3.".
+    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([A-Z])\b(?!\s+[a-z0-9])", re.IGNORECASE),
+    # An uppercase letter on its own, unless it starts a phrase like "A total of 3" or "A 3-second clip".
+    re.compile(r"\b([A-Z])\b(?!\s+[a-z0-9])"),
+]
+
+
+def _extract_count_choice_letter(text, candidates, all_choices):
+    """Read a reply to a count question, reached only when every candidate is all digits.
+
+    A lowercase ``a`` in prose is the article and the ``A`` of ``Answer`` is part of a
+    word, so neither is read as option A. A number must be a whole number equal to a
+    candidate, so ``14``, ``-4`` and ``4.7`` do not match option ``4``. A range such as
+    ``3-4`` or a decimal such as ``3.5`` anywhere in the reply gives no answer.
+    """
+    for pattern in _COUNT_LETTER_PATTERNS:
+        for match in pattern.finditer(text):
+            letter = next(group for group in match.groups() if group).upper()
+            if letter in all_choices:
+                return letter
+
+    tokens = re.findall(r"-?\d+(?:[.-]\d+)*", text)
+    numbers = {int(token) for token in tokens if token.isdigit()}
+    if len(numbers) == 1 and all(token.isdigit() for token in tokens):
+        number = numbers.pop()
+        for index, candidate in enumerate(candidates):
+            if int(candidate) == number:
+                return all_choices[index]
+
+    return ""
+
+
 def _extract_choice_letter(prediction, candidates):
     text = str(prediction or "").strip()
     if not text:
         return ""
 
     all_choices = _CHOICE_LETTERS[: max(len(candidates), 2)]
+    if candidates and all(candidate.strip().isdigit() for candidate in candidates):
+        return _extract_count_choice_letter(text, candidates, all_choices)
+
     uppercase = text.upper()
 
     letter_match = re.search(r"\b([A-Z])\b", uppercase)
@@ -164,6 +206,12 @@ def tvbench_doc_to_target(doc, model_specific_target_kwargs=None):
             return _CHOICE_LETTERS[answer - 1]
 
     text = str(answer).strip()
+    # The answer field holds the option text (a number in the count configs), as in the official qa_template.
+    normalized_answer = _normalize_text(text)
+    for index, candidate in enumerate(candidates):
+        if _normalize_text(candidate) == normalized_answer:
+            return _CHOICE_LETTERS[index]
+
     if len(text) == 1 and text.isalpha():
         return text.upper()
 
@@ -173,11 +221,6 @@ def tvbench_doc_to_target(doc, model_specific_target_kwargs=None):
             return _CHOICE_LETTERS[index]
         if 1 <= index <= len(candidates):
             return _CHOICE_LETTERS[index - 1]
-
-    normalized_answer = _normalize_text(text)
-    for index, candidate in enumerate(candidates):
-        if _normalize_text(candidate) == normalized_answer:
-            return _CHOICE_LETTERS[index]
 
     return text.upper()
 
