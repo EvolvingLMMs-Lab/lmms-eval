@@ -2,6 +2,8 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
+from loguru import logger as eval_logger
+
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 
@@ -58,28 +60,27 @@ def cv_bench_process_results(doc: Dict, result: List[str]) -> Dict[str, Dict]:
     return {key_name: cv_bench_submission}
 
 
-def cv_bench_aggregate_results(results: List[Dict]):
-    total_samples = len(results)
-    total_correct = 0
+def cv_bench_aggregate_results(results: List[Dict]) -> float:
+    """Return CV-Bench accuracy as the dataset card defines it.
 
-    for sample in results:
-        if sample["is_correct"]:
-            total_correct += 1
-
-    accuracy = total_correct / total_samples if total_samples > 0 else 0
-    return accuracy
-
-
-def cv_bench_default_aggregate_results(results: List[Dict]):
+    The card scores 1/2 * ((acc_ADE20K + acc_COCO) / 2 + acc_Omni3D): 2D accuracy is the
+    mean of the two 2D sources and 3D accuracy is Omni3D's. Only sources present in
+    ``results`` are averaged, so the 2D and 3D configs and ``--limit`` runs get the
+    matching 2D, 3D or partial score.
+    """
     source_samples = defaultdict(list)
     for elem in results:
-        source = elem["source"]
-        source_samples[source].append(elem["is_correct"])
+        source_samples[elem["source"]].append(elem["is_correct"])
     source_accuracies = {source: sum(scores) / len(scores) for source, scores in source_samples.items()}
-    ade20k_2d = source_accuracies["ADE20K"]
-    coco_2d = source_accuracies["COCO"]
-    omni_3d = source_accuracies["Omni3D"]
 
-    # original formula
-    cv_bench_accuracy = 1 / 2 * ((ade20k_2d + coco_2d) / 2 + omni_3d)
-    return cv_bench_accuracy
+    type_accuracies = []
+    sources_2d = [source for source in ("ADE20K", "COCO") if source in source_accuracies]
+    accuracies_2d = [source_accuracies[source] for source in sources_2d]
+    if len(sources_2d) == 1:
+        eval_logger.warning("CV-Bench results hold only the {} 2D source, so the 2D accuracy is not the mean of ADE20K and COCO (a --limit run may not match the dataset card).", sources_2d[0])
+    if accuracies_2d:
+        type_accuracies.append(sum(accuracies_2d) / len(accuracies_2d))
+    if "Omni3D" in source_accuracies:
+        type_accuracies.append(source_accuracies["Omni3D"])
+
+    return sum(type_accuracies) / len(type_accuracies) if type_accuracies else 0
