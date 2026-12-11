@@ -326,6 +326,8 @@ _BLOCK_OPENING = " \t\r\n*_#>`"
 _LETTER_VERDICT = re.compile(r"(?<!\w)([A-Z])\s+is\s+(?:the\s+)?(?:correct|right|best)\b")
 _OPTION_VERDICT = re.compile(r"(?<!\w)option\s+([a-z])(?!\w)\s+is\b", re.IGNORECASE)
 _OPTION_MENTION = re.compile(r"(?<!\w)(?:option|choice)\s+([a-z])(?!\w)", re.IGNORECASE)
+# A capital that stands alone as a word ("it should be B.", "B is better"), not the article in "A cat is shown".
+_BARE_CAPITAL = re.compile(r"(?<![\w'’-])([A-Z])(?![\w'’-])(?!\s+(?!(?i:is|are|was|were|and|or|nor|seems|looks|would|should|could|might|may|can|has|had|does|did|will|must|be|than|not|to|if)\b)[A-Za-z])")
 
 
 def _allowed_choices(choices: Optional[List[str]]) -> Set[str]:
@@ -402,7 +404,7 @@ def _clean_container(scope: str, allowed: Set[str]) -> bool:
 
 
 def _names_offered_option(block: str, allowed: Set[str]) -> bool:
-    """Whether a block names an offered option: a wrapped letter, a label, or a standalone capital.
+    """Whether a block names an offered option: a wrapped letter, a label, or a capital that stands alone as a word.
 
     Such a paragraph may discuss options without stating an answer, so it must
     stay the conclusion paragraph; only a paragraph that names no option can be
@@ -414,6 +416,8 @@ def _names_offered_option(block: str, allowed: Set[str]) -> bool:
             return True
     # "a tough choice I must say" mentions no option: only an offered letter counts.
     if any(match.group(1).upper() in allowed for match in _OPTION_MENTION.finditer(block)):
+        return True
+    if any(match.group(1) in allowed for match in _BARE_CAPITAL.finditer(block)):
         return True
     if any(_stated_choice(line, allowed) for line in block.splitlines()):
         return True
@@ -447,8 +451,10 @@ def extract_final_mcq_answer(response: str, choices: Optional[List[str]] = None)
        unusable declaration in the last paragraph (``Final answer: unknown``)
        abstains too; an earlier answer does not replace it. A last paragraph
        that states nothing and names no option (``Let me know if you need more
-       detail.``) does not conclude the response: the paragraph before it is
-       read instead, but only when it opens with a declaration.
+       detail.``) does not conclude the response: the trailing paragraphs that
+       name no option are skipped, and the first paragraph before them that
+       opens with a declaration is read. A paragraph that names an option stops
+       the walk.
     3. One paragraph: a declaration decides (the last one, as in
        ``extract_mcq_answer``). Without one, the paragraph must open with the
        choice (``B``, ``(B) a blue bike``, ``B is correct``), or its lines that
@@ -483,11 +489,14 @@ def extract_final_mcq_answer(response: str, choices: Optional[List[str]] = None)
     paragraphs = [block for block in _BLANK_LINE.split(text) if block.strip()]
     if len(paragraphs) > 1:
         last = _stated_choice(paragraphs[-1], allowed)
-        if last is None and len(paragraphs) > 2 and not _names_offered_option(paragraphs[-1], allowed):
+        index = len(paragraphs) - 1
+        while last is None and index > 1 and not _names_offered_option(paragraphs[index], allowed):
             # A closing or explanatory note that names no option does not conclude
-            # the response; the paragraph before it is read instead (only when it
-            # opens with a declaration, as the first paragraph must).
-            last = _stated_choice(paragraphs[-2], allowed, opening=True)
+            # the response; walk back over every such trailing paragraph and read the
+            # first one that opens with a declaration (as the first paragraph must).
+            # A paragraph that names an option stops the walk.
+            index -= 1
+            last = _stated_choice(paragraphs[index], allowed, opening=True)
         first = _stated_choice(paragraphs[0], allowed, opening=True)
         if last == "" or (first and last and first != last):
             return ""
