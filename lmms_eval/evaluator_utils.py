@@ -36,7 +36,8 @@ def _percent_scale(aggregate: Any, scores: List[float]) -> float:
     mean = float(np.mean(scores))
     if math.isclose(aggregate, mean, rel_tol=1e-9, abs_tol=1e-12):
         return 1.0
-    if math.isclose(aggregate, 100.0 * mean, rel_tol=1e-9, abs_tol=1e-9):
+    # Tasks often round the percentage (osi_bench to 2 decimals), so allow half a unit of the 2nd decimal.
+    if math.isclose(aggregate, 100.0 * mean, rel_tol=1e-9, abs_tol=5e-3):
         return 100.0
     return 1.0
 

@@ -12,6 +12,7 @@ import pytest
 
 from lmms_eval.api.metrics import clustered_stderr
 from lmms_eval.evaluator_utils import TaskOutput
+from lmms_eval.tasks.osi_bench.utils import aggregate_overall as osi_aggregate_overall
 from lmms_eval.tasks.videomme.utils import videomme_aggregate_results
 
 
@@ -55,3 +56,12 @@ def test_mean_scale_stderr_is_unchanged():
     scores = [1.0, 0.0, 1.0, 1.0, 0.0]
     metrics = _run(lambda xs: sum(xs) / len(xs), scores)
     assert metrics["m_stderr_clt,none"] == pytest.approx(np.std(scores, ddof=1) / math.sqrt(len(scores)))
+
+
+def test_rounded_percentage_stderr_is_in_percentage_points():
+    # osi_bench reports round(100 * mean, 2): 7/24 -> 29.17, which is not exactly 100 * mean.
+    scores = [1.0] * 7 + [0.0] * 17
+    metrics = _run(osi_aggregate_overall, [{"score": s, "total": 1} for s in scores])
+
+    assert metrics["m,none"] == pytest.approx(29.17)
+    assert metrics["m_stderr_clt,none"] == pytest.approx(100 * np.std(scores, ddof=1) / math.sqrt(len(scores)))
