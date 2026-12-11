@@ -8,6 +8,7 @@ from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.video_loader import get_cache_dir, get_video
+from lmms_eval.tasks.nextqa._scoring_worker import scoring_executor
 
 OPTIONS = ["A", "B", "C", "D", "E"]
 
@@ -23,18 +24,13 @@ with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
 
 if config["metadata"]["load_package"]:
     try:
-        from pywsd.utils import lemmatize_sentence
-    except ImportError:
-        eval_logger.debug("pywsd not installed. Please install pywsd to use this module. You can install it by running 'pip install pywsd'")
-
-    try:
         import nltk
         from nltk.corpus import wordnet
         from nltk.tokenize import word_tokenize
 
-        nltk.download("averaged_perceptron_tagger", quiet=True)
-        nltk.download("wordnet", quiet=True)
-        nltk.download("punkt", quiet=True)
+        failed = [resource for resource in ("averaged_perceptron_tagger", "averaged_perceptron_tagger_eng", "wordnet", "punkt", "punkt_tab") if not nltk.download(resource, quiet=True)]
+        if failed:
+            eval_logger.warning(f"Could not download NLTK data {failed}. Open-ended NExT-QA scoring fails if the data the installed NLTK needs is missing; install it with `python -m nltk.downloader <name>`.")
     except ImportError:
         eval_logger.debug("nltk not installed. Please install nltk to use this module. You can install it by running 'pip install nltk'")
 
@@ -149,6 +145,11 @@ def nextqa_doc_to_target(doc):
 
 
 def remove_stop(sentence):
+    try:
+        from pywsd.utils import lemmatize_sentence
+    except ImportError as exc:
+        raise ImportError("NExT-QA open-ended scoring requires pywsd. Run `pip install pywsd` or install the `lmms-eval[metrics]` extra.") from exc
+
     sentence.replace("</s>", "")  # video-llava
     words = lemmatize_sentence(sentence)
     words = [w for w in words if w not in stopwords]
@@ -253,6 +254,10 @@ def get_wups(pred, truth, alpha):
 
 
 def nextqa_process_results(doc, results):
+    return scoring_executor.submit(_score_open_ended, doc, results).result()
+
+
+def _score_open_ended(doc, results):
     pred = results[0]
     answer = doc["answer"]
     pred_ans = remove_stop(pred)
