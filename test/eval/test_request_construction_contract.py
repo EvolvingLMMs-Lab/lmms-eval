@@ -1,10 +1,12 @@
 """Production request-construction contracts without dataset initialization."""
 
+from random import Random
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from lmms_eval.api.samplers import ContextSampler
 from lmms_eval.api.task import ConfigurableMessagesTask, ConfigurableTask, TaskConfig
 from lmms_eval.caching import cache as request_cache
 
@@ -263,6 +265,37 @@ def test_request_cache_separates_simple_and_chat_tasks(tmp_path, monkeypatch):
     chat.build_all_requests(cache_requests=True, limit=1)
     assert chat.fewshot_context.called
     assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_request_cache_separates_fewshot_seeds(tmp_path, monkeypatch):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+    examples = [{"question": f"example{i}", "answer": "yes"} for i in range(4)]
+
+    def task_with_seed(seed):
+        task = _cached_task()
+        task.config.num_fewshot = 1
+        task.config.fewshot_split = "dev"
+        task.config.doc_to_text = lambda doc: doc["question"]
+        task.multiple_input = False
+        task.fewshot_context = Mock(wraps=ConfigurableTask.fewshot_context.__get__(task))
+        task.sampler = ContextSampler(examples, task, rnd=Random(1234))
+        task.set_fewshot_seed(seed)
+        return task
+
+    first_seed = task_with_seed(1)
+    first_seed.build_all_requests(cache_requests=True, limit=1)
+    new_seed = task_with_seed(5)
+    new_seed.build_all_requests(cache_requests=True, limit=1)
+    expected = task_with_seed(5)
+    expected.build_all_requests(cache_requests=False, limit=1)
+
+    assert new_seed.instances[0].args[0] == expected.instances[0].args[0]
+    assert new_seed.instances[0].args[0] != first_seed.instances[0].args[0]
+    for seed, original in [(1, first_seed), (5, new_seed)]:
+        warm = task_with_seed(seed)
+        warm.build_all_requests(cache_requests=True, limit=1)
+        warm.fewshot_context.assert_not_called()
+        assert warm.instances[0].args[0] == original.instances[0].args[0]
 
 
 def test_request_cache_bounds_filename_with_system_instruction(tmp_path, monkeypatch):
