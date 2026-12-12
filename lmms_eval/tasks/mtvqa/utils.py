@@ -110,21 +110,27 @@ def mtvqa_process_results(doc, results):
 
 
 def mtvqa_aggregate_results(results):
+    """Mean of the per-language accuracies, as the official MTVQA ``acc.py``
+    reports its average (``np.mean`` over the languages). Languages have
+    different numbers of QA pairs, so pooling every pair would weight the
+    larger languages more."""
     category_scores = defaultdict(list)
 
     for result in results:
         category = str(result.get("category", "Unknown"))
         score = float(result.get("score", 0.0))
         category_scores[category].append(score)
-        category_scores["Average"].append(score)
 
+    category_accuracies = {}
     for category in sorted(category_scores.keys()):
         scores = category_scores[category]
         if not scores:
             continue
-        eval_logger.info("MTVQA {}: {:.2f}", category, (sum(scores) / len(scores)) * 100)
+        category_accuracies[category] = sum(scores) / len(scores)
+        eval_logger.info("MTVQA {}: {:.2f}", category, category_accuracies[category] * 100)
 
-    average_scores = category_scores.get("Average", [])
-    if not average_scores:
+    if not category_accuracies:
         return 0.0
-    return (sum(average_scores) / len(average_scores)) * 100
+    average = sum(category_accuracies.values()) / len(category_accuracies)
+    eval_logger.info("MTVQA Average: {:.2f}", average * 100)
+    return average * 100
