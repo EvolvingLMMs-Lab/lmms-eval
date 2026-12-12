@@ -11,7 +11,7 @@ Four operations (identified by ``result["op"]`` derived from HF ``l2-category``)
 import re
 from typing import Dict, List
 
-import nltk
+import Levenshtein
 
 from lmms_eval.tasks.cc_ocr.evaluators.common import convert_to_halfwidth
 
@@ -60,7 +60,7 @@ def _eval_doc(pred: str, gt: str) -> float:
     denom = max(len(pred), len(gt))
     if denom == 0:
         return 0.0
-    return 1 - nltk.edit_distance(pred, gt) / denom
+    return 1 - Levenshtein.distance(pred, gt) / denom
 
 
 def _eval_formula(pred: str, gt: str) -> float:
@@ -69,7 +69,7 @@ def _eval_formula(pred: str, gt: str) -> float:
     denom = max(len(pred), len(gt))
     if denom == 0:
         return 0.0
-    return 1 - nltk.edit_distance(pred, gt) / denom
+    return 1 - Levenshtein.distance(pred, gt) / denom
 
 
 def _eval_molecular(pred: str, gt: str) -> float:
@@ -78,7 +78,7 @@ def _eval_molecular(pred: str, gt: str) -> float:
     denom = max(len(pred), len(gt))
     if denom == 0:
         return 0.0
-    return 1 - nltk.edit_distance(pred, gt) / denom
+    return 1 - Levenshtein.distance(pred, gt) / denom
 
 
 def _eval_table(pred: str, gt: str) -> float:
