@@ -16,6 +16,10 @@ from tenacity import wait_none
 
 import lmms_eval.api.metrics  # noqa: F401  # Register metrics as the evaluator does.
 from lmms_eval.api.task import ConfigurableTask
+from lmms_eval.tasks.vstar_bench.utils import (
+    vstar_direct_attributes_docs,
+    vstar_relative_position_docs,
+)
 from lmms_eval.utils import load_yaml_config
 
 TASK_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks" / "vstar_bench"
@@ -121,3 +125,10 @@ def test_reasoning_category_task_scores_well_formed_replies(dataset_dir: str, ya
 def test_full_benchmark_still_loads_every_question(dataset_dir: str, yaml_name: str) -> None:
     task = load_task(yaml_name, dataset_dir)
     assert [doc["question_id"] for doc in task.eval_docs] == [row[0] for row in ROWS]
+
+
+@pytest.mark.parametrize("category_docs", [vstar_direct_attributes_docs, vstar_relative_position_docs])
+def test_renamed_category_is_reported_by_name(category_docs) -> None:
+    renamed = datasets.Dataset.from_dict({"category": ["position", "attributes"]})
+    with pytest.raises(ValueError, match=r"no question with category .*\['attributes', 'position'\]"):
+        category_docs(renamed)
