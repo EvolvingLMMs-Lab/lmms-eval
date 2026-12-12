@@ -18,7 +18,6 @@ def _extract_answer_letter(text: str, valid_letters: str = string.ascii_uppercas
     the 'T' of "The".
 
     Examples:
-    'A answer1' -> 'A'
     'A) answer2' -> 'A'
     '(B) answer' -> 'B'
     'C' -> 'C'
@@ -26,6 +25,7 @@ def _extract_answer_letter(text: str, valid_letters: str = string.ascii_uppercas
     'A.' -> 'A'
     'The correct answer is (B).' -> 'B'
     'I think the answer is C because ...' -> 'C'
+    'Based on the image, C' -> ''
 
     Return an empty string if no answer letter is found.
     """
@@ -53,10 +53,11 @@ def _extract_answer_letter(text: str, valid_letters: str = string.ascii_uppercas
     if matches:
         return matches[-1].upper()
 
-    # 4) Leading letter, restricted to the valid choices.
-    match = re.match(rf"[\(\s]*([{letters}])[\)\.\s]*", text, flags=re.IGNORECASE)
+    # 4) Leading option label, restricted to the valid choices. The letter must stand
+    #    alone, so the first letter of a word ("Based on ...", "A dog") is not a label.
+    match = re.match(rf"\(?([{letters}])(?:\s*[.):\]]|\s*$)", text)
     if match:
-        return match.group(1).upper()
+        return match.group(1)
     return ""
 
 
