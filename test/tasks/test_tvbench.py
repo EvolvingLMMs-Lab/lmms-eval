@@ -7,6 +7,9 @@ from lmms_eval.tasks.tvbench.utils import tvbench_doc_to_target, tvbench_process
 # Gold "4" is option A, where a stray "A" or "a" in a reply would be credited.
 COUNT_DOC = {"question": "How many actions?", "answer": "4", "candidates": ["4", "3", "1", "2"]}
 
+# Gold "cooking" is option B; its initial "C" matches option C ("dancing") if the first letter is read.
+TEXT_DOC = {"question": "What action is shown?", "answer": "cooking", "candidates": ["walking", "cooking", "dancing", "jumping"]}
+
 
 @pytest.mark.parametrize(
     ("answer", "candidates", "target"),
@@ -50,3 +53,47 @@ def test_article_before_a_number_and_ranges_are_not_credited(reply: str) -> None
 def test_whole_number_after_an_article_is_still_credited(reply: str) -> None:
     """The gold count is still credited by its number when the reply has no letter."""
     assert tvbench_process_results(COUNT_DOC, [reply]) == {"tvbench_acc": 1.0}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "B",
+        "(B)",
+        "[B]",
+        "b",
+        "B. cooking",
+        "**B**",
+        "Option B",
+        "The answer is B.",
+        "Based on the video, B",
+        "A person is in the kitchen, so the answer is B.",
+        "Cooking",
+        "cooking.",
+        "Clearly cooking.",
+        "Definitely cooking.",
+        "A person is cooking.",
+        "The person is cooking in a kitchen.",
+    ],
+)
+def test_correct_text_reply_is_credited(reply: str) -> None:
+    """Non-count replies are credited by stated option letter or unique candidate text, not opening letters or articles."""
+    assert tvbench_process_results(TEXT_DOC, [reply]) == {"tvbench_acc": 1.0}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "C",
+        "Dancing",
+        "Based on the video, C",
+        "Both images show dancing.",
+        "Because they are jumping.",
+        "A person is dancing.",
+        "A person is walking, so the answer is D.",
+        "Walking and cooking.",
+    ],
+)
+def test_wrong_text_reply_is_not_credited(reply: str) -> None:
+    """Wrong replies are not credited through an opening word's first letter or an article 'A'."""
+    assert tvbench_process_results(TEXT_DOC, [reply]) == {"tvbench_acc": 0.0}
