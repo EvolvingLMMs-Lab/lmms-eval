@@ -55,3 +55,37 @@ def test_missing_2d_source_logs_a_warning() -> None:
 
     assert len(messages) == 1
     assert "ADE20K" in messages[0]
+
+
+def _is_correct(answer: str, reply: str) -> bool:
+    doc = {"idx": 0, "answer": answer, "type": "3D", "task": "Depth", "source": "Omni3D"}
+    return utils.cv_bench_process_results(doc, [reply])["cv_bench_acc"]["is_correct"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "answer"),
+    [
+        ("B", "(B)"),
+        ("(B)", "(B)"),
+        ("B.", "(B)"),
+        ("(B) door", "(B)"),
+        ("The answer is (B).", "(B)"),
+        ("Answer: E", "(E)"),
+    ],
+)
+def test_stated_letter_is_credited(reply: str, answer: str) -> None:
+    assert _is_correct(answer, reply)
+
+
+@pytest.mark.parametrize(
+    ("reply", "answer"),
+    [
+        # The first letter of an opening word is not the chosen option.
+        ("Based on the image, (A) is closer.", "(B)"),  # was read as B
+        ("Bed is closer to the camera.", "(B)"),  # names option A ("bed"), was read as B
+        ("Door.", "(D)"),  # was read as D
+        ("Chair", "(C)"),  # was read as C
+    ],
+)
+def test_first_letter_of_a_word_is_not_an_answer(reply: str, answer: str) -> None:
+    assert not _is_correct(answer, reply)
