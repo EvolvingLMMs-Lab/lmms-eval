@@ -182,10 +182,11 @@ def eval_cmmmu(entries):
                 negative_count = 0
 
                 for pred in pred_list:
-                    if any(pos_word in pred for pos_word in positive_keywords):
-                        positive_count += 1
-                    elif any(neg_word in pred for neg_word in negative_keywords):
+                    # Negative keywords first: "不正确" and "不对" contain the positive "正确" and "对".
+                    if any(neg_word in pred for neg_word in negative_keywords):
                         negative_count += 1
+                    elif any(pos_word in pred for pos_word in positive_keywords):
+                        positive_count += 1
 
                 if positive_count > negative_count:
                     return "对"
