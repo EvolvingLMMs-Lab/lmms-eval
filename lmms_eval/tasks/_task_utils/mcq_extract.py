@@ -23,7 +23,7 @@ _DECLARATION = re.compile(
     r"(?<!\w)(?:(?:the|my)\s+)?(?:(?:correct|best|final)\s+)?(?:answer|option|choice)(?:\*{1,2}|_{1,2})?\s*(?:is\b|[:：=])(?:\*{1,2}|_{1,2})?"
     r"|(?<!\w)i\s+(?:choose|select|pick)\b"
     # ``选项`` must precede ``选``; otherwise ``选项B`` is read as the non-choice ``项``.
-    r"|(?:最终)?答案\s*(?:是|为|[:：])|答\s*[:：]|选项|选|옵션|정답은|답은|답\s*[:：]|答えは"
+    r"|(?:最终)?答案\s*(?:是|为|[:：])|答\s*[:：]|选项|选|옵션|정답은|답변\s*[:：]|답은|답\s*[:：]|答えは|答え\s*[:：]|正解\s*[:：]"
     r")"
     r"|(?P<postfix>(?<!\w)option\s+(?P<option>[a-z])(?!\w)\s+is\s+(?:the\s+)?(?:correct|right|best)\b)",
     re.IGNORECASE,
