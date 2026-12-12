@@ -481,6 +481,8 @@ class Task(abc.ABC):
             rng = sampler.rnd if sampler is not None else getattr(self, "fewshot_rnd", None)
             if rng is not None:
                 cache_key += f"-fewshot_rng{utils.hash_string(repr(rng.getstate()))}"
+            # The same random state picks other demonstrations from another split or sampler.
+            cache_key += f"-fewshot_source{type(sampler).__qualname__}-{self.config.fewshot_split}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from lmms_eval.api.samplers import ContextSampler
+from lmms_eval.api.samplers import ContextSampler, FirstNSampler
 from lmms_eval.api.task import ConfigurableMessagesTask, ConfigurableTask, TaskConfig
 from lmms_eval.caching import cache as request_cache
 
@@ -296,6 +296,30 @@ def test_request_cache_separates_fewshot_seeds(tmp_path, monkeypatch):
         warm.build_all_requests(cache_requests=True, limit=1)
         warm.fewshot_context.assert_not_called()
         assert warm.instances[0].args[0] == original.instances[0].args[0]
+
+
+@pytest.mark.parametrize(("sampler_cls", "split"), [(FirstNSampler, "dev"), (ContextSampler, "train")])
+def test_request_cache_separates_fewshot_sampler_and_split(tmp_path, monkeypatch, sampler_cls, split):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+
+    def build(sampler_cls, split, cache_requests=True):
+        task = _cached_task()
+        task.config.num_fewshot = 1
+        task.config.fewshot_split = split
+        task.config.doc_to_text = lambda doc: doc["question"]
+        task.multiple_input = False
+        task.fewshot_context = ConfigurableTask.fewshot_context.__get__(task)
+        examples = [{"question": f"{split}{i}", "answer": "yes"} for i in range(4)]
+        task.sampler = sampler_cls(examples, task, rnd=Random(1234))
+        task.set_fewshot_seed(1)
+        task.build_all_requests(cache_requests=cache_requests, limit=1)
+        return task.instances[0].args[0]
+
+    first = build(ContextSampler, "dev")
+    changed = build(sampler_cls, split)
+
+    assert changed == build(sampler_cls, split, cache_requests=False)
+    assert changed != first
 
 
 def test_request_cache_bounds_filename_with_system_instruction(tmp_path, monkeypatch):
