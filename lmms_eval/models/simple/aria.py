@@ -241,20 +241,23 @@ class Aria(lmms):
                 try:
                     visuals = self.load_video(visuals, self.max_frames_num)
                 except Exception as e:
+                    eval_logger.error(f"Error {e} when loading video : {visuals}")
                     res.append("")
-                    eval_logger.info(f"Error {e} when loading video : {visuals}")
                     pbar.update(1)
+                    continue
 
-            if DEFAULT_IMAGE_TOKEN not in context:
-                context += [{"text": None, "type": "image"}] * len(visuals)
-                context += [{"text": "\n" + text_context, "type": "text"}]
-            else:
-                assert text_context.count(DEFAULT_IMAGE_TOKEN) == len(visuals)
+            if task_type == "text":
+                context += [{"text": text_context, "type": "text"}]
+            elif text_context.count(DEFAULT_IMAGE_TOKEN) == len(visuals):
+                # place each image at its <image> marker
                 for i, text_chunk in enumerate(text_context.split(DEFAULT_IMAGE_TOKEN)):
-                    context += [{"text": text_chunk, "type": "text"}]
+                    if text_chunk:
+                        context += [{"text": text_chunk, "type": "text"}]
                     if i < len(visuals):
-                        context += [{"text": None, "type": "image"}] * len(visuals)
-                        context += [{"text": "\n", "type": "text"}]
+                        context += [{"text": None, "type": "image"}]
+            else:
+                context += [{"text": None, "type": "image"}] * len(visuals)
+                context += [{"text": "\n" + text_context.replace(DEFAULT_IMAGE_TOKEN, ""), "type": "text"}]
 
             # Apply chat template
             messages = [{"role": "user", "content": context}]
@@ -270,12 +273,15 @@ class Aria(lmms):
             if self.accelerator.is_main_process and doc_id[0] % 100 == 0:
                 eval_logger.debug(f"Prompt for doc ID {doc_id[0]}:\n\n{text}\n")
 
-            if task_type == "video":
+            if task_type == "text":
+                inputs = self._image_processor(text=text, return_tensors="pt")
+            elif task_type == "video":
                 inputs = self._image_processor(images=visuals, text=text, return_tensors="pt", max_image_size=490)
             else:
                 inputs = self._image_processor(images=visuals, text=text, return_tensors="pt", max_image_size=980)
 
-            inputs["pixel_values"] = inputs["pixel_values"].to(self.model.dtype)
+            if "pixel_values" in inputs:
+                inputs["pixel_values"] = inputs["pixel_values"].to(self.model.dtype)
             inputs = {k: v.to(self._device) for k, v in inputs.items()}
 
             if "temperature" not in gen_kwargs:
@@ -286,7 +292,8 @@ class Aria(lmms):
                 gen_kwargs["num_beams"] = 1
 
             gen_kwargs["do_sample"] = False
-            gen_kwargs["max_new_tokens"] = 1024
+            if "max_new_tokens" not in gen_kwargs:
+                gen_kwargs["max_new_tokens"] = 1024
 
             if "until" in gen_kwargs:
                 gen_kwargs.pop("until")
@@ -322,7 +329,8 @@ class Aria(lmms):
                     """
                     eval_logger.debug(f"Generated output: {text_outputs}")
             except Exception as ex:
-                eval_logger.debug(f"Generation failed: {ex}")
+                eval_logger.error(f"Generation failed: {ex}")
+                text_outputs = ""
             if self.accelerator.is_main_process and doc_id[0] % 100 == 0:
                 eval_logger.debug(f"Generated text for doc ID {doc_id[0]}:\n\n{text_outputs}\n")
 
