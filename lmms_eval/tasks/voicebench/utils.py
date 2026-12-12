@@ -14,10 +14,20 @@ API_TYPE = os.getenv("API_TYPE", "openai")
 # Use JUDGE_MODEL_VERSION instead of MODEL_VERSION
 JUDGE_MODEL_VERSION = os.getenv("JUDGE_MODEL_VERSION", "gpt-4o-mini")
 
-server_config = ServerConfig(
-    model_name=JUDGE_MODEL_VERSION,
-)
-server = get_server(server_name=API_TYPE, config=server_config)
+_qa_server = None
+_qa_server_lock = threading.Lock()
+
+
+def _get_qa_server():
+    global _qa_server
+    if _qa_server is None:
+        with _qa_server_lock:
+            if _qa_server is None:
+                _qa_server = get_server(
+                    server_name=API_TYPE,
+                    config=ServerConfig(model_name=JUDGE_MODEL_VERSION),
+                )
+    return _qa_server
 
 
 def get_column_value(doc, candidates):
@@ -1234,7 +1244,7 @@ Please only output a single "Yes" or "No". Do not output anything else."""
 
                 request = Request(messages=[{"role": "system", "content": "You are a helpful assistant who tries to help answer the user's question."}, {"role": "user", "content": formatted_prompt}], config=custom_config)
 
-                response = server.evaluate(request)
+                response = _get_qa_server().evaluate(request)
 
                 if response.success:
                     judge_response = response.content.strip().lower()
