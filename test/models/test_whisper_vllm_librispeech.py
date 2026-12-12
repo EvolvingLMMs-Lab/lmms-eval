@@ -6,6 +6,7 @@ the CPU contract suite can import `whisper_vllm.py`.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import importlib.util
 import pathlib
@@ -155,56 +156,124 @@ def test_keep_retry_requires_longer_and_dense():
     assert w._keep_retry("a b", "a b c", 20.0) is False
 
 
-def test_generate_with_fallback_omits_gzip_kwargs_when_disabled():
-    captured = []
+class _Params:
+    def __init__(self, temperature=0.0):
+        self.temperature = temperature
+        self.logprobs = None
+        self.max_tokens = 256
 
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            captured.append(kwargs)
-            return ["ok"]
-
-    w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=types.SimpleNamespace(), enable_fallback=False)
-    assert captured == [{"use_tqdm": False}]
+    def clone(self):
+        return copy.copy(self)
 
 
-def test_generate_with_fallback_passes_gzip_kwargs_for_librispeech():
-    captured = []
-    whisper_mod = types.SimpleNamespace(
-        TEMPERATURES=(0.0, 1.0),
-        COMPRESSION_RATIO_THRESHOLD=1.35,
-        LOGPROB_THRESHOLD=-1.0,
-    )
+class _Engine:
+    def __init__(self):
+        self.calls = []
 
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            captured.append(kwargs)
-            return ["ok"]
-
-    w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=whisper_mod, enable_fallback=True)
-    assert captured[0]["temperature"] == (0.0, 1.0)
-    assert captured[0]["compression_ratio_threshold"] == 1.35
-    assert captured[0]["logprob_threshold"] == -1.0
+    async def generate(self, prompt, sampling_params, request_id, **kwargs):
+        self.calls.append((prompt, sampling_params.temperature, request_id))
+        yield SimpleNamespace(outputs=[SimpleNamespace(text="partial", token_ids=[1])])
+        yield SimpleNamespace(outputs=[SimpleNamespace(text=f"final:{prompt}", token_ids=[1, 2])])
 
 
-def test_generate_with_fallback_typeerror_drops_gzip_kwargs():
-    calls = []
+def test_disabled_calls_engine_generate_directly():
+    engine = _Engine()
+    used = []
 
-    class _LLM:
-        def generate(self, prompts, sampling_params, **kwargs):
-            calls.append(kwargs)
-            if "compression_ratio_threshold" in kwargs:
-                raise TypeError("stock LLM.generate has no gzip kwargs")
-            return ["ok"]
+    async def fallback(*args, **kwargs):
+        used.append(kwargs)
+        if False:
+            yield None
 
-    whisper_mod = types.SimpleNamespace(
-        TEMPERATURES=(0.0,),
-        COMPRESSION_RATIO_THRESHOLD=1.35,
-        LOGPROB_THRESHOLD=-1.0,
-    )
-    out = w._generate_with_fallback(_LLM(), ["p"], object(), whisper_mod=whisper_mod, enable_fallback=True)
-    assert out == ["ok"]
-    assert "compression_ratio_threshold" in calls[0]
-    assert calls[1] == {"use_tqdm": False}
+    params = _Params()
+    out = w._generate_with_fallback(engine, ["a", "b"], params, enable_fallback=False, fallback_fn=fallback)
+    assert used == []
+    assert [call[0] for call in engine.calls] == ["a", "b"]
+    assert len({call[2] for call in engine.calls}) == 2
+    assert [item.outputs[0].text for item in out] == ["final:a", "final:b"]
+    assert params.temperature == 0.0
+    assert params.logprobs is None
+
+
+def test_librispeech_calls_merged_fallback_on_engine_generate():
+    engine = _Engine()
+    seen = []
+
+    async def fallback(generate, prompt, sampling_params, request_id, vocab_size, *, long_form=False, **kwargs):
+        seen.append((generate, prompt, vocab_size, long_form, request_id))
+        async for item in generate(prompt, sampling_params, request_id):
+            yield item
+
+    out = w._generate_with_fallback(engine, ["clip"], _Params(), enable_fallback=True, vocab_size=51866, fallback_fn=fallback)
+    assert len(seen) == 1
+    assert seen[0][0].__self__ is engine
+    assert seen[0][1] == "clip"
+    assert seen[0][2] == 51866
+    assert seen[0][3] is False
+    assert out[0].outputs[0].text == "final:clip"
+    assert out[0].outputs[0].token_ids == [1, 2]
+
+
+def test_nonzero_temperature_skips_merged_fallback():
+    engine = _Engine()
+    used = []
+
+    async def fallback(*args, **kwargs):
+        used.append(1)
+        if False:
+            yield None
+
+    out = w._generate_with_fallback(engine, ["p"], _Params(temperature=0.2), enable_fallback=True, fallback_fn=fallback)
+    assert used == []
+    assert engine.calls[0][1] == 0.2
+    assert out[0].outputs[0].text == "final:p"
+
+
+def test_missing_vllm_fallback_module_runs_plain_generation(monkeypatch):
+    # The stubbed `vllm` has no entrypoints.speech_to_text, like every released vLLM <= 0.35.
+    warnings = []
+    monkeypatch.setattr(w, "_FALLBACK_MISSING_WARNED", False)
+    monkeypatch.setattr(w.eval_logger, "warning", warnings.append)
+    assert w._imported_fallback() is None
+    engine = _Engine()
+    out = w._generate_with_fallback(engine, ["a", "b"], _Params(), enable_fallback=True)
+    assert [item.outputs[0].text for item in out] == ["final:a", "final:b"]
+    assert [call[0] for call in engine.calls] == ["a", "b"]
+    assert len(warnings) == 1 and "58274" in warnings[0]
+
+
+def test_vllm_fallback_module_is_used_when_present(monkeypatch):
+    name = "vllm.entrypoints.speech_to_text.base.temperature_fallback"
+    parts = name.split(".")
+    for depth in range(1, len(parts)):
+        package = types.ModuleType(".".join(parts[:depth]))
+        package.__path__ = []
+        monkeypatch.setitem(sys.modules, package.__name__, package)
+    module = types.ModuleType(name)
+
+    async def generate_with_temperature_fallback(generate, prompt, sampling_params, request_id, vocab_size, *, long_form=False):
+        assert long_form is False
+        async for item in generate(f"{prompt}:retried", sampling_params, f"{request_id}-fallback-1"):
+            yield item
+
+    module.generate_with_temperature_fallback = generate_with_temperature_fallback
+    monkeypatch.setitem(sys.modules, name, module)
+
+    engine = _Engine()
+    out = w._generate_with_fallback(engine, ["clip"], _Params(), enable_fallback=True)
+    assert out[0].outputs[0].text == "final:clip:retried"
+    assert engine.calls[0][2].endswith("-fallback-1")
+
+
+def test_close_shuts_down_engine_once():
+    inst = w.WhisperVllm.__new__(w.WhisperVllm)
+    shut = []
+    inst._model = SimpleNamespace(shutdown=lambda: shut.append(1))
+    inst._loop = asyncio.new_event_loop()
+    inst.close()
+    inst.close()
+    assert shut == [1]
+    assert inst._loop.is_closed()
 
 
 class _FakeSP:
@@ -218,7 +287,6 @@ class _FakeSP:
 
 def _whisper_for_retry():
     inst = w.WhisperVllm.__new__(w.WhisperVllm)
-    inst._whisper_mod = object()
     inst.calls = []
 
     def _generate(prompts, sampling_params, *, enable_fallback=False):
