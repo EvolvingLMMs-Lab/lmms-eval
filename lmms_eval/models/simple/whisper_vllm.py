@@ -132,7 +132,7 @@ _FALLBACK_MISSING_WARNED = False
 def _imported_fallback() -> Optional[Callable[..., Any]]:
     """The merged vLLM fallback, or None on a vLLM release that predates #58274.
 
-    No released vLLM (<= 0.34) ships the module; then LibriSpeech runs plain
+    No released vLLM (<= 0.35) ships the module; then LibriSpeech runs plain
     generation, as before the fallback existed. The warning is logged once.
     """
     global _FALLBACK_MISSING_WARNED

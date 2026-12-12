@@ -230,7 +230,7 @@ def test_nonzero_temperature_skips_merged_fallback():
 
 
 def test_missing_vllm_fallback_module_runs_plain_generation(monkeypatch):
-    # The stubbed `vllm` has no entrypoints.speech_to_text, like every released vLLM <= 0.34.
+    # The stubbed `vllm` has no entrypoints.speech_to_text, like every released vLLM <= 0.35.
     warnings = []
     monkeypatch.setattr(w, "_FALLBACK_MISSING_WARNED", False)
     monkeypatch.setattr(w.eval_logger, "warning", warnings.append)
@@ -240,6 +240,29 @@ def test_missing_vllm_fallback_module_runs_plain_generation(monkeypatch):
     assert [item.outputs[0].text for item in out] == ["final:a", "final:b"]
     assert [call[0] for call in engine.calls] == ["a", "b"]
     assert len(warnings) == 1 and "58274" in warnings[0]
+
+
+def test_vllm_fallback_module_is_used_when_present(monkeypatch):
+    name = "vllm.entrypoints.speech_to_text.base.temperature_fallback"
+    parts = name.split(".")
+    for depth in range(1, len(parts)):
+        package = types.ModuleType(".".join(parts[:depth]))
+        package.__path__ = []
+        monkeypatch.setitem(sys.modules, package.__name__, package)
+    module = types.ModuleType(name)
+
+    async def generate_with_temperature_fallback(generate, prompt, sampling_params, request_id, vocab_size, *, long_form=False):
+        assert long_form is False
+        async for item in generate(f"{prompt}:retried", sampling_params, f"{request_id}-fallback-1"):
+            yield item
+
+    module.generate_with_temperature_fallback = generate_with_temperature_fallback
+    monkeypatch.setitem(sys.modules, name, module)
+
+    engine = _Engine()
+    out = w._generate_with_fallback(engine, ["clip"], _Params(), enable_fallback=True)
+    assert out[0].outputs[0].text == "final:clip:retried"
+    assert engine.calls[0][2].endswith("-fallback-1")
 
 
 def test_close_shuts_down_engine_once():
