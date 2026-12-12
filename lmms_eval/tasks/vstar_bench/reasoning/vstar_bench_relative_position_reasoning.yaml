@@ -1,7 +1,6 @@
 include: ../_default_template_yaml
 task: "vstar_bench_relative_position_reasoning"
-dataset_kwargs:
-  category: "relative_position"
+process_docs: !function lmms_eval.tasks.vstar_bench.utils.vstar_relative_position_docs
 doc_to_messages: !function utils.vstar_reasoning_doc_to_messages
 process_results: !function utils.vstar_reasoning_process_results
 generation_kwargs:

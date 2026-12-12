@@ -158,3 +158,20 @@ def vstar_aggregate_results(results):
         return overall_acc
 
     return 0.0
+
+
+def _vstar_category_docs(dataset, name):
+    docs = dataset.filter(lambda category: category == name, input_columns="category")
+    if len(docs) == 0:
+        raise ValueError(f"V*-Bench has no question with category {name!r}; the dataset has {sorted(set(dataset['category']))}")
+    return docs
+
+
+def vstar_direct_attributes_docs(dataset):
+    """Keep only the direct_attributes questions (the hub dataset has one config with both categories)."""
+    return _vstar_category_docs(dataset, "direct_attributes")
+
+
+def vstar_relative_position_docs(dataset):
+    """Keep only the relative_position questions (the hub dataset has one config with both categories)."""
+    return _vstar_category_docs(dataset, "relative_position")
