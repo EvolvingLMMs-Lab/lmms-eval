@@ -82,6 +82,21 @@ def test_images_past_the_last_marker_follow_the_text_in_order():
     assert _pixels(content) == PIXELS[:3]
 
 
+def test_more_markers_than_images_keeps_every_image_and_leaves_no_marker_text():
+    content = _content(_doc(n_images=1, prompt="First <image> second <image> which is left?"))
+
+    assert [item["type"] for item in content] == ["text", "image", "text", "text"]
+    assert _pixels(content) == PIXELS[:1]
+    assert not any("<image>" in item.get("text", "") for item in content)
+
+
+def test_pre_and_post_prompt_stay_with_the_text_after_the_images():
+    content = _content(_doc(n_images=2, prompt="Which is left?"), {"pre_prompt": "Look closely. ", "post_prompt": " Answer with a letter."})
+
+    assert [item["type"] for item in content] == ["image", "image", "text"]
+    assert content[-1]["text"] == "Look closely. Which is left? Answer with a letter."
+
+
 def test_neo_ov_layout_is_unchanged():
     content = _content(_doc(), _task_kwargs()["neo_ov"])
 
