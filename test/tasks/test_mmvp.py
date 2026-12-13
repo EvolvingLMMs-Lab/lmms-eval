@@ -37,6 +37,9 @@ def _is_correct(question: tuple, answer: str, reply: str) -> bool:
         ("Answer: B", "(b)"),
         ("The answer is (b).", "(b)"),
         ("Option B", "(b)"),
+        ("A open", "(a)"),
+        ("A Open.", "(a)"),
+        ("closed (b)", "(b)"),
     ],
 )
 def test_stated_letter_is_credited(reply: str, answer: str) -> None:
