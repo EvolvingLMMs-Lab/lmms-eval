@@ -39,3 +39,27 @@ def test_final_answer_reads_the_letter_before_the_copula(response, expected):
 def test_other_words_after_the_letter_are_read_as_before(response, final, short):
     assert extract_final_mcq_answer(response, ABCD) == final
     assert extract_mcq_answer(response, ABCD) == short
+
+
+@pytest.mark.parametrize(
+    "response, expected",
+    [
+        # The last declaration wins when the copula follows the space, as without it.
+        ("정답은 B 입니다. 따라서 최종 정답은 C 입니다.", "C"),
+        ("答えは B です。しかし、答えは C です。", "C"),
+        # The copula ends the declaration, so the explanation after it is not part of the answer.
+        ("答えは B です。理由は…", "B"),
+        ("정답은 B 입니다. 그 이유는 C가 아니기 때문입니다.", "B"),
+    ],
+)
+def test_last_declaration_wins_with_a_spaced_copula(response, expected):
+    assert extract_final_mcq_answer(response, ABCD) == expected
+
+
+def test_seedbench_ko_scores_the_letter_not_the_first_character():
+    # ``seedbench_ko`` falls back to the first character of the reply when the parser returns "".
+    from lmms_eval.tasks.seedbench.ko_utils import seed_process_result
+
+    doc = {"answer": "B", "data_type": "image", "question_id": "q"}
+    scored = seed_process_result(doc, ["정답은 B 입니다."])["seed_image"]
+    assert scored["pred"] == "B"
