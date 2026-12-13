@@ -32,6 +32,9 @@ from lmms_eval.verifiers.openai import OpenAIVerifier
         "1 error found. Verdict: Wrong",
         "Yes, I checked it. Verdict: Incorrect",
         "Correct_or_not: Incorrect",
+        "The prediction does not provide the correct number.\n0",
+        "0\n\nCorrect answer: 1",
+        "The prediction does not match the correct answer.",
     ],
 )
 def test_negative_and_non_verdict_replies_return_false(reply):
@@ -62,6 +65,9 @@ def test_negative_and_non_verdict_replies_return_false(reply):
         "No errors found. Verdict: Correct",
         "The incorrect option is B. Verdict: Correct",
         "0 mistakes.\nVerdict: **Correct**",
+        'The response says "No," which matches the provided answer "No".\n\nCorrect',
+        "Both values are 0.\n\n**Verdict:** 1",
+        "The model prediction matches the correct answer exactly.",
     ],
 )
 def test_positive_verdicts_return_true(reply):
