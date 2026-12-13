@@ -280,7 +280,8 @@ def extract_numbers(string):
     pattern_japanese = r"(\d+)(?:つ|個|度|円|人|年|匹|台|%)"
 
     # Extract numbers with commas
-    numbers_with_commas = re.findall(pattern_commas, string)
+    # ASCII word boundaries: ``円`` is a word character, so ``6,500円`` had no boundary after the number and read as 500.
+    numbers_with_commas = re.findall(pattern_commas, string, re.ASCII)
     # Extract numbers in scientific notation
     numbers_scientific = re.findall(pattern_scientific, string)
     # Extract simple numbers without commas
@@ -342,7 +343,8 @@ def parse_open_response(response):
     def get_key_subresponses(response):
         key_responses = []
         response = response.strip().strip("。")
-        sub_responses = re.split(r"[。！？.]\s*|\n", response)
+        # A "." between digits is a decimal point (``回答は0.10です``), not the end of a sentence.
+        sub_responses = re.split(r"[。！？]\s*|\.(?!\d)\s*|\n", response)
 
         indicators_of_keys = ["よって", "よって、", "答えは", "答えは、", "最終的に", "最終的に、", "解答は", "解答は、", "回答は", "回答は、"]
         key_responses = []
