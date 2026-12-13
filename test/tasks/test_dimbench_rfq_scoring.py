@@ -29,3 +29,13 @@ def test_empty_key_with_junk_reply_scores_zero_instead_of_raising():
 
 def test_empty_key_with_empty_reply_scores_one():
     assert score([], []) == 1.0
+
+
+def test_each_non_object_entry_lowers_the_score():
+    other = dict(HOLE, count=4, dia=9.0)
+    assert score([HOLE, other, "junk"], [HOLE, other]) == 2 / 3
+    assert score([HOLE, other, "junk", None], [HOLE, other]) == 0.5
+
+
+def test_only_non_object_entries_against_a_key_scores_zero():
+    assert score(["junk", 3], [HOLE]) == 0.0
