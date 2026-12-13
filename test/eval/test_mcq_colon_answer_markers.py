@@ -52,3 +52,17 @@ def test_seikai_without_a_colon_is_not_a_declaration():
     response = "正解は以下の通りです。\nB"
     assert extract_final_mcq_answer(response, ABCD) == "B"
     assert extract_mcq_answer(response, ABCD) == "B"
+
+
+@pytest.mark.parametrize(
+    "response, expected",
+    [
+        # ``不正解:`` ("incorrect:") labels a wrong option; it is not ``正解:`` ("correct answer:").
+        ("選択肢Aは不正解: A", ""),
+        ("正解: B\n不正解: A", "B"),
+        ("不正解: A\n正解: B", "B"),
+    ],
+)
+def test_fuseikai_is_not_a_declaration(response, expected):
+    assert extract_final_mcq_answer(response, ABCD) == expected
+    assert extract_mcq_answer(response, ABCD) == expected
