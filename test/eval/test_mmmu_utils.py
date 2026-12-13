@@ -13,6 +13,10 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mmmu_mcq_utils import (
+    parse_jmmmu_multi_choice_response,
+    parse_mmmu_multi_choice_response,
+)
 from lmms_eval.tasks.mmmu import utils
 from lmms_eval.tasks.mmmu.reasoning import utils as reasoning_utils
 
@@ -289,3 +293,37 @@ def test_num_image_two_still_duplicates_a_single_image(image_doc: dict[str, Any]
 
     assert [part["url"].getpixel((0, 0)) for part in content if part["type"] == "image"] == [(255, 0, 0), (255, 0, 0)]
     assert content[-1]["text"] == ".\nA. first\nB. second\nC. third\nD. fourth"
+
+
+_MCQ_CHOICES = ["A", "B", "C", "D"]
+_MCQ_INDEX2ANS = {"A": "a red car", "B": "a blue bike", "C": "a green tree", "D": "an old book"}
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("A. red car is wrong. B. blue bike is right.", "B"),
+        ("B. is wrong. C. is right.", "C"),
+        ("A. first\nB. second\nC. third\nD. fourth", "D"),
+        ("DNA is present, whereas B. blue bike fits", "B"),
+        ("| AB | | BC | | CD | | DA | shows a green tree", "C"),
+        ("The picture shows a bike.\nB because the bike is blue", "B"),
+        ("The options differ.\nA shows a car\nB shows the bike", "B"),
+    ],
+)
+def test_mmmu_mcq_parser_uses_matched_delimiter_and_leading_space(response: str, expected: str) -> None:
+    assert parse_mmmu_multi_choice_response(response, _MCQ_CHOICES, _MCQ_INDEX2ANS) == expected
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("選択肢Aは誤り、選択肢Cが正しい", "C"),
+        ("B. 誤り。C. 正解", "C"),
+        ("DNA は誤り、選択肢Bが正しい", "B"),
+        ("答え:B です", "B"),
+        ("選択肢\nB を選ぶ", "B"),
+    ],
+)
+def test_jmmmu_mcq_parser_uses_matched_delimiter_and_leading_space(response: str, expected: str) -> None:
+    assert parse_jmmmu_multi_choice_response(response, _MCQ_CHOICES, _MCQ_INDEX2ANS) == expected
