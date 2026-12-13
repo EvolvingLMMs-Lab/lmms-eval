@@ -226,82 +226,84 @@ def parse_videommmu_multi_choice_response(response, all_choices, index2ans):
 
 
 def parse_jmmmu_pro_multi_choice_response(response, all_choices):
+    if not isinstance(response, str) or not response.strip():
+        return "X"
+
     fullwidth_map = {chr(ord("Ａ") + i): chr(ord("A") + i) for i in range(26)}
-    fullwidth_trans = str.maketrans(fullwidth_map)
+    fullwidth_map.update({chr(ord("ａ") + i): chr(ord("a") + i) for i in range(26)})
+    normalized = response.translate(str.maketrans(fullwidth_map))
+
+    final_answer = extract_final_mcq_answer(normalized, all_choices)
+    if final_answer:
+        return final_answer
 
     option_line_re = re.compile(
         r"""^\s*
             (?:[-*・>\u2022]\s*)?
-            [A-ZＡ-Ｚ]
+            [A-Z]
             [\.\)\u3001\u3002：:]
         """,
-        re.VERBOSE | re.IGNORECASE,
+        re.VERBOSE,
     )
 
     explicit_re = re.compile(
-        r"""(?ix)
-        (?:answer|final|correct|solution|ans
-          |正解(?:は)?
-          |答え(?:は)?
-          |解答(?:は)?
+        r"""(?x)
+        (?:
+            (?:正解|答え|解答)(?:は)?\s*[:：]?\s*(?:選択肢\s*)?
+          | (?<![A-Za-z0-9_])(?i:(?:(?:final|correct)\s+)?(?:answer|solution|ans))(?:\*{1,2}|_{1,2})?\s*(?:(?i:is)(?![A-Za-z0-9_])|[:：=])(?:\*{1,2}|_{1,2})?\s*(?:(?i:option)\s+)?
         )
-        \s*[:：]?\s*
-        [【\[\(\u3010\u3011\*_-]*
-        ([A-Z])
-        [】\]\)\*_-]*
-        \b
+        ([【\[\(\*_-]*)
+        ([A-Za-z])
+        ([】\]\)\*_-]*)
+        (?![A-Za-z0-9_])
         """
     )
 
-    markdown_letter_re = re.compile(
-        r"""
-        [【\[\(\*]*([A-Z])[】\]\)\*]*
-        \b
-        """,
-        re.IGNORECASE | re.VERBOSE,
+    standalone_letter_re = re.compile(
+        r"""(?x)
+        (?<![A-Za-z0-9_])
+        ([【\[\(\*]*)
+        ([A-Z])
+        ([】\]\)\*]*)
+        (?![A-Za-z0-9_]|-[A-Za-z]|'[A-Za-z])
+        """
     )
 
-    def _normalize(text):
-        return text.translate(fullwidth_trans)
+    def _is_article_or_pronoun(letter, wrapped, tail):
+        return not wrapped and letter in ("A", "a", "I") and bool(re.match(r"\s+[A-Za-z]", tail))
 
-    def _is_option_line(line):
-        return bool(option_line_re.match(line))
-
-    def _explicit_in_line(line):
-        match = explicit_re.search(line)
-        if match:
-            return match.group(1).upper()
-        return None
+    def _last_explicit(text):
+        last_match = None
+        for match in explicit_re.finditer(text):
+            wrapped = bool(match.group(1) or match.group(3))
+            letter = match.group(2)
+            tail = text[match.end() :]
+            if _is_article_or_pronoun(letter, wrapped, tail):
+                continue
+            last_match = letter.upper()
+        return last_match
 
     def _last_standalone_letter(lines):
         candidates = []
         for line in lines:
-            if _is_option_line(line):
+            if option_line_re.match(line):
                 continue
-            for match in markdown_letter_re.finditer(line):
-                candidates.append(match.group(1).upper())
+            for match in standalone_letter_re.finditer(line):
+                wrapped = bool(match.group(1) or match.group(3))
+                letter = match.group(2)
+                tail = line[match.end() :]
+                if _is_article_or_pronoun(letter, wrapped, tail):
+                    continue
+                if match.start() > 0 and line[match.start() - 1] in ("-", "'"):
+                    continue
+                candidates.append(letter)
         return candidates[-1] if candidates else None
 
-    def parse_answer(text):
-        if not text:
-            return None
+    lines = [line.strip() for line in normalized.splitlines() if line.strip()]
+    if not lines:
+        return "X"
 
-        normalized = _normalize(text)
-        lines = [line.strip() for line in normalized.splitlines() if line.strip()]
-        if not lines:
-            return None
-
-        first_line_hit = _explicit_in_line(lines[0])
-        if first_line_hit:
-            return first_line_hit
-
-        any_line_hit = _explicit_in_line(normalized)
-        if any_line_hit:
-            return any_line_hit
-
-        return _last_standalone_letter(lines)
-
-    parsed_letter = parse_answer(response)
+    parsed_letter = _last_explicit(normalized) or _last_standalone_letter(lines)
     if parsed_letter and parsed_letter in all_choices:
         return parsed_letter
 
