@@ -8,6 +8,7 @@ Both operate **per-sample** (single prediction string), which distinguishes
 them from the batch-level ``Filter`` system in ``lmms_eval.filters``.
 """
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Dict
@@ -53,18 +54,35 @@ class Extractor(ABC):
         return self.extract(text, **kwargs)
 
 
+_NEGATIVE_ONLY = re.compile(r"\b(?:incorrect|not[\s_]+attempted)\b", re.IGNORECASE | re.ASCII)
+_BINARY_VERDICT = re.compile(
+    r"""
+    (?<![\w.])(?P<neg>
+        (?:not|[a-z]+n't)\s+(?:correct|true|yes)
+        | wrong
+        | false
+        | no
+        | 0(?:\.0+)?
+    )(?!\w|\.\d)
+    |
+    (?<![\w.])(?P<pos>
+        correct(?!\s+answer\b)
+        | true
+        | yes
+        | 1(?:\.0+)?
+    )(?!\w|\.\d)
+    """,
+    re.IGNORECASE | re.VERBOSE | re.ASCII,
+)
+
+
 def parse_binary_response(text: str) -> bool:
     """Parse a judge response into True (correct) or False (incorrect).
 
     Handles common LLM judge formats: CORRECT/INCORRECT, 1/0, Yes/No.
     """
-    upper = text.strip().upper()
-    if "INCORRECT" in upper or "NOT_ATTEMPTED" in upper:
+    stripped = text.strip()
+    if not stripped or _NEGATIVE_ONLY.search(stripped):
         return False
-    if "CORRECT" in upper:
-        return True
-    lower = text.strip().lower()
-    for sig in ("correct", "yes", "true", "1", "[1]"):
-        if sig in lower:
-            return True
-    return False
+    match = _BINARY_VERDICT.search(stripped)
+    return bool(match and match.group("pos"))
