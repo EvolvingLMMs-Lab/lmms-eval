@@ -387,10 +387,14 @@ def _selects_several_choices(predict_str: str) -> bool:
     return len(set(re.findall(r"[A-H]", predict_str))) > 1
 
 
+_SIGN_SYMBOLS = frozenset("-−±")
+
+
 def _differs_by_symbols_only(part: str, whole: str) -> bool:
-    """Whether ``whole`` adds only punctuation or symbols around ``part``, no letter or digit."""
+    """Whether ``whole`` adds only non-sign punctuation or symbols around ``part``."""
     start = whole.find(part)
-    return not any(character.isalnum() for character in whole[:start] + whole[start + len(part) :])
+    surrounding = whole[:start] + whole[start + len(part) :]
+    return not any(character.isalnum() or character in _SIGN_SYMBOLS for character in surrounding)
 
 
 def relax_exact_match(predict_str: str, ground_truth: str, relax_portion: float = 0.9) -> float:
