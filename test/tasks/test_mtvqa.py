@@ -1,3 +1,4 @@
+import datasets
 import pytest
 
 from lmms_eval.tasks.mtvqa import utils
@@ -31,3 +32,21 @@ def test_process_results_still_scores_containment():
     doc = {"category": "KR", "answer": "서울"}
     assert utils.mtvqa_process_results(doc, ["서울특별시입니다."]) == {"mtvqa_score": {"category": "KR", "score": 1.0}}
     assert utils.mtvqa_process_results(doc, ["부산"]) == {"mtvqa_score": {"category": "KR", "score": 0.0}}
+
+
+def test_average_over_flattened_docs_weights_each_language_once():
+    dataset = datasets.Dataset.from_dict(
+        {
+            "id": ["de_1", "th_1"],
+            "lang": ["DE", "TH"],
+            "qa_pairs": [
+                "[{'question': 'q1', 'answer': 'eins'}, {'question': 'q2', 'answer': 'zwei'}, {'question': 'q3', 'answer': 'drei'}]",
+                "[{'question': 'q4', 'answer': 'หนึ่ง'}]",
+            ],
+        }
+    )
+    docs = utils.mtvqa_process_docs(dataset)
+    replies = {"q1": "eins", "q2": "falsch", "q3": "falsch", "q4": "หนึ่ง"}
+    results = [utils.mtvqa_process_results(doc, [replies[doc["question"]]])["mtvqa_score"] for doc in docs]
+    # DE 1 of 3 right, TH 1 of 1 right: the mean of the two is 66.7; pooling the four pairs gave 50.
+    assert utils.mtvqa_aggregate_results(results) == pytest.approx((1 / 3 + 1) / 2 * 100)
