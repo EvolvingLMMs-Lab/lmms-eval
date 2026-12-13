@@ -16,8 +16,8 @@ from ..protocol import Request, Response, ServerConfig
 
 
 def _is_reasoning_model(model_name: str) -> bool:
-    """Reasoning models (gpt-5*, o1/o3/o4*) require max_completion_tokens and reject an explicit temperature."""
-    return model_name.startswith(("gpt-5", "o1", "o3", "o4"))
+    """Reasoning models (gpt-5*, gpt-6*, o1/o3/o4*) require max_completion_tokens and reject an explicit temperature."""
+    return model_name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
 
 
 def build_sampling_kwargs(config: ServerConfig) -> Dict[str, Any]:
