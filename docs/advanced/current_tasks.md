@@ -384,6 +384,7 @@ python -m lmms_eval --tasks list_with_num
 - [VideoMathQA](https://mbzuai-oryx.github.io/VideoMathQA) (videomathqa)
 - [Vinoground](https://vinoground.github.io) (vinoground)
 - [WorldQA](https://zhangyuanhan-ai.github.io/WorldQA/) (worldqa)
+  - [Checking audio in a WorldQA run](../../lmms_eval/tasks/worldqa/README.md)
   - WorldQA Generation (worldqa_gen)
   - WorldQA Multiple Choice (worldqa_mc)
 - [WorldVQA](https://huggingface.co/datasets/moonshotai/WorldVQA) (worldvqa)
