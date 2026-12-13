@@ -85,10 +85,11 @@ _CHOICE_LETTER_PATTERNS = [
     re.compile(r"^[\s*]*(?:[(\[]([A-Z])[)\]]|([A-Z])[.:)])", re.IGNORECASE),
     # A letter named as an option, e.g. "Option A is correct".
     re.compile(r"\b(?:option|choice)\s*[(\[*]*([A-Z])\b", re.IGNORECASE),
-    # A letter given as the answer, e.g. "The answer is A.", but not "Answer: A total of 3." or "The answer is a 3.".
-    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([A-Z])\b(?!\s+[a-z0-9])", re.IGNORECASE),
-    # An uppercase letter on its own, unless it starts a phrase like "A total of 3" or "A 3-second clip".
-    re.compile(r"\b([A-Z])\b(?!\s+[a-z0-9])"),
+    # A letter given as the answer, e.g. "The answer is B because ...", but not "Answer: A total of 3." or "The answer is a 3.".
+    # Only the article "A" can start a phrase, so only the letter A is refused when a word follows.
+    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([B-Z]|A(?!\s+[a-z0-9]))\b", re.IGNORECASE),
+    # An uppercase letter on its own, e.g. "B is correct", unless it is the article of a phrase like "A total of 3" or "A 3-second clip".
+    re.compile(r"\b([B-Z]|A(?!\s+[a-z0-9]))\b"),
 ]
 
 

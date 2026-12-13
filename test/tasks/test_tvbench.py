@@ -97,3 +97,18 @@ def test_correct_text_reply_is_credited(reply: str) -> None:
 def test_wrong_text_reply_is_not_credited(reply: str) -> None:
     """Wrong replies are not credited through an opening word's first letter or an article 'A'."""
     assert tvbench_process_results(TEXT_DOC, [reply]) == {"tvbench_acc": 0.0}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "B is correct",
+        "B the man opens the door",
+        "The answer is B because the man cooks",
+        "B was shown",
+        "It's B",
+    ],
+)
+def test_stated_letter_followed_by_prose_is_credited(reply: str) -> None:
+    """Only the article "A" is refused when a word follows; B and later letters are read as stated."""
+    assert tvbench_process_results(TEXT_DOC, [reply]) == {"tvbench_acc": 1.0}
