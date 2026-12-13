@@ -46,3 +46,21 @@ def test_images_keep_their_stored_bytes():
 def test_no_qa_pairs_gives_an_empty_dataset():
     empty = _dataset().select([2])
     assert len(utils.mtvqa_process_docs(empty)) == 0
+
+
+def test_rows_in_later_map_batches_keep_their_ids_and_images():
+    # 130 rows span three map batches of 64. Row 100 has no id, so its id is built from the row
+    # number in the whole dataset, not from its place in the batch.
+    count = 130
+    features = datasets.Features({"id": datasets.Value("string"), "lang": datasets.Value("string"), "qa_pairs": datasets.Value("string"), "image": datasets.Image()})
+    data = {
+        "id": ["" if i == 100 else f"r{i}" for i in range(count)],
+        "lang": ["KR"] * count,
+        "qa_pairs": [f"[{{'question': 'q{i}', 'answer': 'a{i}'}}]" for i in range(count)],
+        "image": [{"bytes": _png((i, 0, 0)), "path": None} for i in range(count)],
+    }
+    docs = utils.mtvqa_process_docs(datasets.Dataset.from_dict(data, features=features))
+    assert len(docs) == count
+    assert docs[100]["question_id"] == "mtvqa_100_0"
+    assert docs[129]["question_id"] == "r129_0"
+    assert [utils.mtvqa_doc_to_visual(docs[i])[0].getpixel((0, 0))[0] for i in (0, 64, 100, 129)] == [0, 64, 100, 129]
