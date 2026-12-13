@@ -6,18 +6,25 @@ from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
+# Fallback for replies the shared reader abstains on. The option letter must
+# stand alone: the first letter of a word ("Based", "Far", "Closer") is not a label.
+# Only "A" is also an article, so a later letter may be followed by a word ("B left").
+_LEADING_LABEL = re.compile(r"^\(?([A-F])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[B-Z])\s|\s*$)")
+
 
 def _extract_answer_letter(text: str) -> str:
     """
     Extract the answer choice letter from a string.
 
     Examples:
-    'A answer1' -> 'A'
     'A) answer2' -> 'A'
     '(B) answer' -> 'B'
     'C' -> 'C'
     '(C)' -> 'C'
     'A.' -> 'A'
+    'B - the door is closer' -> 'B'
+    'Based on the image, C' -> ''
+    'Far from the camera.' -> ''
 
     Return an empty string if no letter is found.
     """
@@ -25,10 +32,9 @@ def _extract_answer_letter(text: str) -> str:
     if final_answer:
         return final_answer
 
-    text = text.strip()
-    match = re.match(r"[\(\s]*([A-Z])[\)\.\s]*", text, flags=re.IGNORECASE)
+    match = _LEADING_LABEL.match(text.strip())
     if match:
-        return match.group(1).upper()
+        return match.group(1)
     return ""
 
 
