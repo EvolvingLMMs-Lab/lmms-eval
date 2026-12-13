@@ -156,11 +156,13 @@ def score_fields(pred: Any, gt: Any) -> float:
 
 
 def score_records(pred: Any, gt: Any) -> float:
-    """Records matched one to one (greedy on field score); missing and extra records score 0."""
+    """Records matched one to one (greedy on field score); missing and extra records score 0.
+    Entries that are not objects never match but still count as extra records."""
     if not isinstance(pred, list):
         return 0.0
     if not gt and not pred:
         return 1.0
+    n_pred = len(pred)
     pred = [x for x in pred if isinstance(x, dict)]
     pairs = sorted(((score_fields(p, g), i, j) for i, g in enumerate(gt) for j, p in enumerate(pred)), reverse=True)
     used_g, used_p, total = set(), set(), 0.0
@@ -168,7 +170,7 @@ def score_records(pred: Any, gt: Any) -> float:
         if i not in used_g and j not in used_p:
             used_g.add(i), used_p.add(j)
             total += sc
-    return total / max(len(gt), len(pred))
+    return total / max(len(gt), n_pred)
 
 
 def score_multiset(pred: Any, gt: Any) -> float:
