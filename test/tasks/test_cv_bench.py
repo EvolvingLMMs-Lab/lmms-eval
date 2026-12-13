@@ -71,6 +71,12 @@ def _is_correct(answer: str, reply: str) -> bool:
         ("(B) door", "(B)"),
         ("The answer is (B).", "(B)"),
         ("Answer: E", "(E)"),
+        ("B, the door is closer", "(B)"),
+        ("B - door", "(B)"),
+        ("B; door", "(B)"),
+        ("B \u2013 door", "(B)"),
+        ("B\u2014door", "(B)"),
+        ("B door", "(B)"),
     ],
 )
 def test_stated_letter_is_credited(reply: str, answer: str) -> None:

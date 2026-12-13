@@ -8,7 +8,8 @@ from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 # Fallback for replies the shared reader abstains on. The option letter must
 # stand alone: the first letter of a word ("Based", "Far", "Closer") is not a label.
-_LEADING_LABEL = re.compile(r"^\(?([A-F])(?:\s*[.):\]]|\s*$)")
+# Only "A" is also an article, so a later letter may be followed by a word ("B left").
+_LEADING_LABEL = re.compile(r"^\(?([A-F])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[B-Z])\s|\s*$)")
 
 
 def _extract_answer_letter(text: str) -> str:
@@ -21,6 +22,7 @@ def _extract_answer_letter(text: str) -> str:
     'C' -> 'C'
     '(C)' -> 'C'
     'A.' -> 'A'
+    'B - the door is closer' -> 'B'
     'Based on the image, C' -> ''
     'Far from the camera.' -> ''
 
