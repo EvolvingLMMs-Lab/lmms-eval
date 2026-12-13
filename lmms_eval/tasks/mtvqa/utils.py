@@ -35,33 +35,50 @@ def _parse_qa_pairs(value):
     return normalized_pairs
 
 
+_FLAT_COLUMNS = ("question_id", "id", "category", "question", "answer", "image")
+
+
+def _flatten_qa_pairs(batch, indices):
+    flattened = {column: [] for column in _FLAT_COLUMNS}
+    row_count = len(indices)
+    ids = batch.get("id", [None] * row_count)
+    langs = batch.get("lang", [None] * row_count)
+    images = batch.get("image", [None] * row_count)
+    for row, idx in enumerate(indices):
+        sample_id = str(ids[row] or "").strip() or f"mtvqa_{idx}"
+        category = str(langs[row] or "").strip() or "unknown"
+        for qa_idx, qa in enumerate(_parse_qa_pairs(batch["qa_pairs"][row])):
+            flattened["question_id"].append(f"{sample_id}_{qa_idx}")
+            flattened["id"].append(sample_id)
+            flattened["category"].append(category)
+            flattened["question"].append(qa["question"])
+            flattened["answer"].append(qa["answer"])
+            flattened["image"].append(images[row])
+    return flattened
+
+
 def mtvqa_process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
-    flattened_docs = []
-    for idx, doc in enumerate(dataset):
-        doc_dict = dict(doc)
-        sample_id = str(doc_dict.get("id", "")).strip() or f"mtvqa_{idx}"
+    # One doc per QA pair, each with its image. Building them in one
+    # Dataset.from_list put every copy of the image in a single Arrow array,
+    # which overflows (ArrowInvalid: offset overflow) on the 6,778 pairs of the
+    # test split. Dataset.map writes the rows in batches instead, and the
+    # images keep their stored bytes rather than being decoded and re-encoded.
+    if "image" in dataset.column_names:
+        dataset = dataset.cast_column("image", datasets.Image(decode=False))
+    flattened = dataset.map(
+        _flatten_qa_pairs,
+        batched=True,
+        batch_size=64,
+        with_indices=True,
+        remove_columns=dataset.column_names,
+    )
 
-        category = str(doc_dict.get("lang", "")).strip() or "unknown"
-        qa_pairs = _parse_qa_pairs(doc_dict.get("qa_pairs"))
-
-        for qa_idx, qa in enumerate(qa_pairs):
-            flattened_docs.append(
-                {
-                    "question_id": f"{sample_id}_{qa_idx}",
-                    "id": sample_id,
-                    "category": category,
-                    "question": qa["question"],
-                    "answer": qa["answer"],
-                    "image": doc_dict.get("image"),
-                }
-            )
-
-    if not flattened_docs:
+    if len(flattened) == 0:
         eval_logger.warning("[mtvqa] No samples found after flattening qa_pairs.")
-        return dataset.select(range(0))
+        return flattened
 
-    eval_logger.info("[mtvqa] Loaded {} QA pairs from {} images.", len(flattened_docs), len(dataset))
-    return datasets.Dataset.from_list(flattened_docs)
+    eval_logger.info("[mtvqa] Loaded {} QA pairs from {} images.", len(flattened), len(dataset))
+    return flattened
 
 
 def _to_rgb_image(image_value):
