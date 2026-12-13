@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import torch
 from PIL import Image
@@ -104,6 +104,15 @@ class TestAriaGenerateUntil(unittest.TestCase):
         aria.generate_until([_request("short?", None, 0, {"until": ["\n"], "max_new_tokens": 16}), _request("long?", None, 1, {"until": ["\n"]})])
         budgets = sorted(call.kwargs["max_new_tokens"] for call in aria._model.generate.call_args_list)
         self.assertEqual(budgets, [16, 1024])
+
+    def test_processor_is_loaded_without_remote_code(self):
+        # The hub config points to processor code that the checkpoint repo no longer ships
+        module = "lmms_eval.models.simple.aria"
+        with patch(f"{module}.AriaForConditionalGeneration") as model, patch(f"{module}.AriaProcessor") as processor, patch(f"{module}.Accelerator") as accelerator:
+            accelerator.return_value = SimpleNamespace(num_processes=1)
+            Aria(pretrained="rhymes-ai/Aria", device="cpu")
+        model.from_pretrained.assert_called_once()
+        self.assertFalse(processor.from_pretrained.call_args.kwargs.get("trust_remote_code", False))
 
 
 if __name__ == "__main__":

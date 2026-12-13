@@ -78,7 +78,9 @@ class Aria(lmms):
         self._model = AriaForConditionalGeneration.from_pretrained(pretrained, revision=revision, device_map=self.device_map, torch_dtype=torch.bfloat16, trust_remote_code=True, attn_implementation=attn_implementation)
 
         self.pretrained = pretrained
-        self._image_processor = AriaProcessor.from_pretrained(pretrained, revision=revision, trust_remote_code=True)
+        # rhymes-ai/Aria no longer ships its remote processor code, but its config still points to it:
+        # trust_remote_code=True fails there, and the processor in transformers does not need it.
+        self._image_processor = AriaProcessor.from_pretrained(pretrained, revision=revision)
         self._tokenizer = self._image_processor.tokenizer
 
         self._config = self._model.config
