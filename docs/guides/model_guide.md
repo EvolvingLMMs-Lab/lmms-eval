@@ -200,6 +200,8 @@ Install the plugin before starting `lmms-eval`. Registration is a startup-only o
 
 ## Complete Example (Chat Model)
 
+This example assumes a decoder-only model whose `generate()` output starts with the input tokens. For encoder-decoder models that return only the generated sequence, decode `outputs[0]` without slicing.
+
 ```python
 from lmms_eval.api.registry import register_model
 from lmms_eval.api.model import lmms
@@ -247,7 +249,7 @@ class MyImageModel(lmms):
                 )
 
             response = self.processor.decode(
-                outputs[0], skip_special_tokens=True
+                outputs[0][len(inputs.input_ids[0]) :], skip_special_tokens=True
             )
             results.append(response)
         return results
