@@ -23,6 +23,7 @@ def _extract_answer_letter(text: str, valid_letters: str = string.ascii_uppercas
     'C' -> 'C'
     '(C)' -> 'C'
     'A.' -> 'A'
+    'B - two birds' -> 'B'
     'The correct answer is (B).' -> 'B'
     'I think the answer is C because ...' -> 'C'
     'Based on the image, C' -> ''
@@ -55,7 +56,8 @@ def _extract_answer_letter(text: str, valid_letters: str = string.ascii_uppercas
 
     # 4) Leading option label, restricted to the valid choices. The letter must stand
     #    alone, so the first letter of a word ("Based on ...", "A dog") is not a label.
-    match = re.match(rf"\(?([{letters}])(?:\s*[.):\]]|\s*$)", text)
+    #    Only "A" is also an article, so a later capital letter may be followed by a word ("B left").
+    match = re.match(rf"\(?([{letters}])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[B-Z])\s|\s*$)", text)
     if match:
         return match.group(1)
     return ""

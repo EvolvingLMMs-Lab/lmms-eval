@@ -18,6 +18,12 @@ def _is_correct(answer: str, reply: str, num_choices: int = 4) -> bool:
         ("B) 2", "(B)"),
         ("The correct answer is (B).", "(B)"),
         ("There are two birds, so I pick (B).", "(B)"),
+        ("B, two birds", "(B)"),
+        ("B - 2", "(B)"),
+        ("B; 2", "(B)"),
+        ("B \u2013 2", "(B)"),
+        ("B\u20142", "(B)"),
+        ("B two birds", "(B)"),
     ],
 )
 def test_stated_letter_is_credited(reply: str, answer: str) -> None:
