@@ -30,6 +30,17 @@ from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
+# Fallbacks for replies the shared reader abstains on. A word's first or last
+# letter ("Both", "camera") and the article "a" are not option letters.
+# 1. A label at the start. "A" is also an article, so only "B" may be followed
+#    directly by a word ("B closed").
+_LEADING_LABEL = re.compile(r"^\(?([AB])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[Bb])\s|\s*$)", re.IGNORECASE)
+# 2. A capital letter on its own elsewhere ("Closed (B)", "I think B"). "A"
+#    followed by a word is the article, and a reply that names both letters
+#    ("A or B") states no single choice.
+_STANDALONE_LETTER = re.compile(r"(?<![\w'\u2019-])([AB])(?![\w'\u2019-])")
+_ARTICLE = re.compile(r"A\s+[A-Za-z]")
+
 
 def _extract_answer_letter(text: str) -> str:
     """
@@ -39,9 +50,13 @@ def _extract_answer_letter(text: str) -> str:
         'A' -> 'A'
         'A.' -> 'A'
         '(A)' -> 'A'
-        'A answer' -> 'A'
+        'B - closed' -> 'B'
+        'Closed (B)' -> 'B'
         'The answer is A' -> 'A'
         'Option A' -> 'A'
+        'Away from the camera' -> ''
+        'Both wings are open' -> ''
+        'A dog is looking to the right' -> ''
 
     Returns:
         The extracted letter (uppercase) or empty string if no letter found.
@@ -51,25 +66,14 @@ def _extract_answer_letter(text: str) -> str:
         return final_answer
 
     text = text.strip()
+    match = _LEADING_LABEL.match(text)
+    if match:
+        return match.group(1).upper()
 
-    # Try common patterns
-    patterns = [
-        r"^\s*\(?([AB])\)?\.?\s*$",  # Just the letter with optional parens/period
-        r"^\s*\(?([AB])\)?[\.\s]",  # Letter at start
-        r"answer\s+is\s+\(?([AB])\)?",  # "answer is A/B"
-        r"option\s+\(?([AB])\)?",  # "option A/B"
-        r"\(?([AB])\)?(?:\s|$)",  # Any standalone A/B
-    ]
-
-    for pattern in patterns:
-        match = re.search(pattern, text, flags=re.IGNORECASE)
-        if match:
-            return match.group(1).upper()
-
-    # Fallback: check first character
-    if text and text[0].upper() in ["A", "B"]:
-        return text[0].upper()
-
+    named = list(_STANDALONE_LETTER.finditer(text))
+    letters = {m.group(1) for m in named if not _ARTICLE.match(text, m.start(1))}
+    if len(letters) == 1 and len({m.group(1) for m in named}) == 1:
+        return letters.pop()
     return ""
 
 
