@@ -78,18 +78,29 @@ def _candidate_video_paths(video_name):
     return candidates
 
 
-_COUNT_LETTER_PATTERNS = [
+_CHOICE_LETTER_PATTERNS = [
     # The whole reply is a letter, e.g. "a", "(A)", "**A**".
     re.compile(r"^[\s*(\[]*([A-Z])[\s*)\].:]*$", re.IGNORECASE),
     # A reply led by a marked letter, e.g. "A. 4", "(a) 4".
     re.compile(r"^[\s*]*(?:[(\[]([A-Z])[)\]]|([A-Z])[.:)])", re.IGNORECASE),
     # A letter named as an option, e.g. "Option A is correct".
     re.compile(r"\b(?:option|choice)\s*[(\[*]*([A-Z])\b", re.IGNORECASE),
-    # A letter given as the answer, e.g. "The answer is A.", but not "Answer: A total of 3." or "The answer is a 3.".
-    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([A-Z])\b(?!\s+[a-z0-9])", re.IGNORECASE),
-    # An uppercase letter on its own, unless it starts a phrase like "A total of 3" or "A 3-second clip".
-    re.compile(r"\b([A-Z])\b(?!\s+[a-z0-9])"),
+    # A letter given as the answer, e.g. "The answer is B because ...", but not "Answer: A total of 3." or "The answer is a 3.".
+    # Only the article "A" can start a phrase, so only the letter A is refused when a word follows.
+    re.compile(r"\banswer(?:\s+is)?\s*:?\s*[(\[*]*([B-Z]|A(?!\s+[a-z0-9]))\b", re.IGNORECASE),
+    # An uppercase letter on its own, e.g. "B is correct", unless it is the article of a phrase like "A total of 3" or "A 3-second clip".
+    re.compile(r"\b([B-Z]|A(?!\s+[a-z0-9]))\b"),
 ]
+
+
+def _extract_stated_letter(text, all_choices):
+    """Extract an explicitly stated option letter without misreading prose or opening words."""
+    for pattern in _CHOICE_LETTER_PATTERNS:
+        for match in pattern.finditer(text):
+            letter = next(group for group in match.groups() if group).upper()
+            if letter in all_choices:
+                return letter
+    return ""
 
 
 def _extract_count_choice_letter(text, candidates, all_choices):
@@ -100,11 +111,9 @@ def _extract_count_choice_letter(text, candidates, all_choices):
     candidate, so ``14``, ``-4`` and ``4.7`` do not match option ``4``. A range such as
     ``3-4`` or a decimal such as ``3.5`` anywhere in the reply gives no answer.
     """
-    for pattern in _COUNT_LETTER_PATTERNS:
-        for match in pattern.finditer(text):
-            letter = next(group for group in match.groups() if group).upper()
-            if letter in all_choices:
-                return letter
+    letter = _extract_stated_letter(text, all_choices)
+    if letter:
+        return letter
 
     tokens = re.findall(r"-?\d+(?:[.-]\d+)*", text)
     numbers = {int(token) for token in tokens if token.isdigit()}
@@ -126,15 +135,9 @@ def _extract_choice_letter(prediction, candidates):
     if candidates and all(candidate.strip().isdigit() for candidate in candidates):
         return _extract_count_choice_letter(text, candidates, all_choices)
 
-    uppercase = text.upper()
-
-    letter_match = re.search(r"\b([A-Z])\b", uppercase)
-    if letter_match and letter_match.group(1) in all_choices:
-        return letter_match.group(1)
-
-    prefix_match = re.match(r"^\s*[\(\[]?([A-Z])[\)\].:]?", uppercase)
-    if prefix_match and prefix_match.group(1) in all_choices:
-        return prefix_match.group(1)
+    letter = _extract_stated_letter(text, all_choices)
+    if letter:
+        return letter
 
     normalized_pred = _normalize_text(text)
     matched_indices = []
