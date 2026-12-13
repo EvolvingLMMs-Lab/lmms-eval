@@ -94,6 +94,12 @@ def _read_choice(fragment: str, grammatical_suffix: str = "") -> Optional[_Choic
     # identifiers and accented words; ASCII-only regex boundaries would not.
     if grammatical_suffix and tail.startswith(grammatical_suffix):
         tail = tail[len(grammatical_suffix) :]
+    elif grammatical_suffix and tail.lstrip(" ").startswith(grammatical_suffix):
+        # The copula may also follow after a space (``B 입니다``, ``B です``) when it
+        # ends there; otherwise the word after the letter is read as before.
+        rest = tail.lstrip(" ")[len(grammatical_suffix) :]
+        if not (rest and _word_character(rest[0])):
+            tail = rest
     if tail and _word_character(tail[0]) and not (closers and tail.startswith(closers[-1])):
         return None
     punctuation = ""
@@ -150,14 +156,17 @@ def _has_alternative(choice: _Choice) -> bool:
     return other is not None and not other.tail.strip(_PUNCTUATION)
 
 
+def _grammatical_suffix(marker: str) -> str:
+    """The copula that may follow the letter after a Korean or Japanese declaration."""
+    return "입니다" if marker.startswith(("옵션", "정답은", "답은", "답")) else "です" if marker == "答えは" else ""
+
+
 def _declared_answer(text: str, allowed: Set[str]) -> Optional[str]:
     """Return the last declaration, preserving an invalid declaration as empty."""
     answer = None
     for declaration in _DECLARATION.finditer(text):
         fragment = declaration.group("option") + text[declaration.end() :] if declaration.group("postfix") else text[declaration.end() :]
-        marker = declaration.group("prefix") or ""
-        suffix = "입니다" if marker.startswith(("옵션", "정답은", "답은", "답")) else "です" if marker == "答えは" else ""
-        choice = _read_choice(fragment, grammatical_suffix=suffix)
+        choice = _read_choice(fragment, grammatical_suffix=_grammatical_suffix(declaration.group("prefix") or ""))
         answer = choice.letter if choice and choice.letter in allowed and not _has_alternative(choice) else ""
     return answer
 
@@ -362,7 +371,7 @@ def _final_declaration(block: str, allowed: Set[str], opening: bool = False) -> 
     # "... the answer is B ... Therefore, C is the correct answer": the conclusion names another letter.
     if any(letter != answer for letter in _LETTER_VERDICT.findall(block, last.end())):
         return ""
-    choice = _read_choice(block[last.end() :])
+    choice = _read_choice(block[last.end() :], grammatical_suffix=_grammatical_suffix(last.group("prefix") or ""))
     if choice is None:
         return answer
     # "Check each option: (A) shows a curve ..." opens a list; it selects nothing.
