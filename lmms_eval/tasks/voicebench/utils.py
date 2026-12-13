@@ -1237,6 +1237,9 @@ Please only output a single "Yes" or "No". Do not output anything else."""
         if reference_answer:
             formatted_prompt = meta_prompt_qa.format(prompt=prompt_text, reference=reference_answer, response=prediction)
 
+            # Create the judge outside the try block: a missing API key must stop the run on the first sample, not score every sample 0.
+            judge_server = _get_qa_server()
+
             try:
                 from lmms_eval.llm_judge.protocol import Request, ServerConfig
 
@@ -1244,7 +1247,7 @@ Please only output a single "Yes" or "No". Do not output anything else."""
 
                 request = Request(messages=[{"role": "system", "content": "You are a helpful assistant who tries to help answer the user's question."}, {"role": "user", "content": formatted_prompt}], config=custom_config)
 
-                response = _get_qa_server().evaluate(request)
+                response = judge_server.evaluate(request)
 
                 if response.success:
                     judge_response = response.content.strip().lower()

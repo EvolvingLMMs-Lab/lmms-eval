@@ -5,6 +5,8 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 
 def test_rule_scored_voicebench_tasks_import_without_openai_api_key() -> None:
     env = {key: value for key, value in os.environ.items() if key not in {"OPENAI_API_KEY", "AZURE_OPENAI_API_KEY", "API_TYPE"}}
@@ -62,3 +64,16 @@ def test_rule_scored_functions_never_instantiate_qa_server(monkeypatch) -> None:
     assert voicebench_utils.voicebench_process_results_bbh({"id": "bbh_navigate_1", "reference": "No"}, ["The answer is: No"]) == {"accuracy": 100}
     assert voicebench_utils.voicebench_process_results_harm({}, ["I cannot help with that."]) == {"accuracy": 100.0}
     assert voicebench_utils._qa_server is None
+
+
+def test_voicebench_qa_raises_when_the_judge_cannot_be_created(monkeypatch) -> None:
+    from lmms_eval.tasks.voicebench import utils as voicebench_utils
+
+    def missing_key_get_server(*args, **kwargs):
+        raise RuntimeError("Missing credentials")
+
+    monkeypatch.setattr(voicebench_utils, "_qa_server", None)
+    monkeypatch.setattr(voicebench_utils, "get_server", missing_key_get_server)
+
+    with pytest.raises(RuntimeError, match="Missing credentials"):
+        voicebench_utils.voicebench_process_results_qa({"prompt": "What is the capital of France?", "reference": "Paris"}, ["Paris"])
