@@ -233,7 +233,9 @@ class MyImageModel(lmms):
             # Extract media and format prompt
             images, videos, audios = messages.extract_media()
             hf_messages = messages.to_hf_messages()
-            text = self.processor.apply_chat_template(hf_messages)
+            text = self.processor.apply_chat_template(
+                hf_messages, tokenize=False, add_generation_prompt=True
+            )
 
             # Run inference
             inputs = self.processor(
