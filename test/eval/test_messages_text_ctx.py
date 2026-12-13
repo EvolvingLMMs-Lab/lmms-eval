@@ -15,7 +15,7 @@ import datasets
 import pytest
 
 import lmms_eval.api.metrics  # noqa: F401  # registers metric/aggregation fns (evaluator does this in real runs)
-from lmms_eval.api.task import ConfigurableMessagesTask
+from lmms_eval.api.task import ConfigurableMessagesTask, ConfigurableTask
 
 TRAIN_DOCS = [
     {"subject": "math", "question": "1+1=?", "answer": "2"},
@@ -48,7 +48,7 @@ def _text_only_config():
     }
 
 
-def _build_task(monkeypatch, tmp_path, config):
+def _build_task(monkeypatch, tmp_path, config, task_class=ConfigurableMessagesTask):
     monkeypatch.setenv("LMMS_EVAL_DATASETS_CACHE", str(tmp_path))
     dataset = datasets.DatasetDict(
         {
@@ -60,7 +60,7 @@ def _build_task(monkeypatch, tmp_path, config):
         "lmms_eval.api.task.datasets.load_dataset",
         lambda *args, **kwargs: dataset,
     )
-    return ConfigurableMessagesTask(config=config)
+    return task_class(config=config)
 
 
 def _user_text(messages):
@@ -135,3 +135,28 @@ def test_explicit_doc_to_messages_unchanged(monkeypatch, tmp_path):
 
     messages = task.doc_to_messages(doc)
     assert messages == [{"role": "user", "content": [{"type": "text", "text": "Q only: What is 2+2?"}]}]
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_num_fewshot_without_fewshot_config_builds_default_sampler(monkeypatch, tmp_path, task_class):
+    # gsm8k sets num_fewshot: 5 with no fewshot_config, and --num_fewshot does the same for any task.
+    config = _text_only_config()
+    del config["fewshot_config"]
+    task = _build_task(monkeypatch, tmp_path, config, task_class)
+    task.set_fewshot_seed(1234)
+    task.build_all_requests(limit=1)
+
+    ctx = task.instances[0].args[0]
+    assert ctx.startswith(DESCRIPTION)
+    assert ctx.endswith("Question: What is 2+2?")
+    assert sum(f"Question: {doc['question']}" in ctx for doc in TRAIN_DOCS) == 2
+
+
+def test_system_instruction_with_description_and_no_sampler(monkeypatch, tmp_path):
+    config = _text_only_config()
+    del config["fewshot_config"]
+    config["num_fewshot"] = 0
+    task = _build_task(monkeypatch, tmp_path, config, ConfigurableTask)
+    ctx = task.fewshot_context(TEST_DOCS[0], 0, system_instruction="Be brief.")
+    assert ctx.startswith(f"Be brief.\n\n{DESCRIPTION}")
+    assert ctx.endswith("Question: What is 2+2?")
