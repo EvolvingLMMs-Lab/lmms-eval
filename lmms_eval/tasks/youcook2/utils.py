@@ -59,6 +59,10 @@ def youcook2_process_results(doc, result):
 
 
 def youcook2_aggregate_results(results, metric, **kwargs):
+    """Score each video on its own segments, then average the per-video scores, as ANETcaptions.evaluate_tiou does in LuoweiZhou/densevid_eval_spice evaluate.py.
+    For Bleu_n, COCO Bleu(4).compute_score returns the four orders as a list, so take component n-1 of each video before the mean.
+    Scoring all segments in one call (corpus level) gives different BLEU values.
+    """
     scorers = [(Bleu(4), "Bleu_1"), (Bleu(4), "Bleu_2"), (Bleu(4), "Bleu_3"), (Bleu(4), "Bleu_4"), (Meteor(), "METEOR"), (Rouge(), "ROUGE_L"), (Cider(), "CIDEr")]  # , (Spice(), "SPICE")]
     scorers_dict = {s[1]: s[0] for s in scorers}
 
@@ -93,7 +97,7 @@ def youcook2_aggregate_results(results, metric, **kwargs):
             score = 0
         else:
             score, scores = scorer.compute_score(gts, res)
-        all_scores.append(score)
+        all_scores.append(score[int(metric.split("_")[-1]) - 1] if isinstance(score, list) else score)
     return np.mean(all_scores) * 100
 
 
