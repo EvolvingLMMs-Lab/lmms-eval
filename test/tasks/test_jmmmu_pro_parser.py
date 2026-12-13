@@ -71,3 +71,24 @@ def test_jmmmu_pro_process_results_scores_japanese_reply_and_rejects_prose() -> 
     }
     assert jmmmu_pro_process_results(doc, ["答えはGです。"])["correct"] is True
     assert jmmmu_pro_process_results(doc, ["This is a normal ECG."])["correct"] is False
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        # Forms the previous parser read; the rewrite must keep reading them.
+        ("Answer C", "C"),
+        ("答え C", "C"),
+        ("Final: B", "B"),
+        ("ans: B", "B"),
+        ("答え：【C】", "C"),
+        ("答え: b", "B"),
+        ("**答え:** E", "E"),
+        # The Japanese copula may follow a space.
+        ("答えは B です。", "B"),
+        # A later explicit answer replaces an earlier one, also across lines.
+        ("答え: A\n再検討すると\n答え: B", "B"),
+    ],
+)
+def test_jmmmu_pro_keeps_reading_the_forms_the_old_parser_read(response: str, expected: str) -> None:
+    assert parse_jmmmu_pro_multi_choice_response(response, TEN_CHOICES) == expected
