@@ -22,17 +22,25 @@ with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
     config = yaml.safe_load("".join(safe_data))
 
 
+# Fallback for replies the shared reader abstains on. The option letter must
+# stand alone: the first letter of a word ("Based", "In", "left") is not a label.
+# Only "A" is also an article, so a later letter may be followed by a word ("B left").
+_LEADING_LABEL = re.compile(r"^\(?([A-D])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[B-Z])\s|\s*$)")
+
+
 def _extract_answer_letter(text: str) -> str:
     """
     Extract the answer choice letter from a string.
 
     Examples:
-    'A answer1' -> 'A'
     'A) answer2' -> 'A'
     '(B) answer' -> 'B'
     'C' -> 'C'
     '(C)' -> 'C'
     'A.' -> 'A'
+    'B - the towel is nearest' -> 'B'
+    'Based on the image, C' -> ''
+    'In the image, the lamp is above the table.' -> ''
 
     Return an empty string if no letter is found.
     """
@@ -40,10 +48,9 @@ def _extract_answer_letter(text: str) -> str:
     if final_answer:
         return final_answer
 
-    text = text.strip()
-    match = re.match(r"[\(\s]*([A-Z])[\)\.\s]*", text, flags=re.IGNORECASE)
+    match = _LEADING_LABEL.match(text.strip())
     if match:
-        return match.group(1).upper()
+        return match.group(1)
     return ""
 
 
