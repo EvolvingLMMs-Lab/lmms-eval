@@ -111,6 +111,8 @@ PARSERS = [
     ("seedbench.ko_utils", "seed_process_result", _seed, "ABCD"),
     ("seedbench_2.utils", "seed_process_result", _seed, "ABCD"),
     ("ai2d.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
+    ("muirbench.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
+    ("illusionvqa.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
     ("mantis.utils", "get_prediction", lambda f, response, letters: _scored(lambda gold: f("multi-choice", response, gold, [f"({x}) {INDEX2ANS[x]}" for x in letters])["correct"], letters), "ABCD"),
     ("llava_interleave_bench.utils", "mcq_acc", lambda f, response, letters: _scored(lambda gold: f(gold, response) == 1, letters), "ABCDE"),
     ("viewspatial.utils", "viewspatial_process_results", lambda f, response, letters: _scored(lambda gold: f({"answer": gold}, [response])["overall_accuracy"]["score"] == 1.0, letters), "ABCD"),
