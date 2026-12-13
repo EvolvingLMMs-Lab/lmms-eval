@@ -44,8 +44,9 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
         filtered_resps = []
 
         for r, doc in zip(resps, docs):
-            # Regex to directly extract the option letter from the model response
-            option_letter_regex = re.compile(r"^\s*([A-Z])\.")
+            # Regex to directly extract the option letter from the model response:
+            # "B. text", "B - text", and the same after "Answer" ("Answer. B. text", "Answer B")
+            option_letter_regex = re.compile(r"^\s*(?:Answer[.:]?\s+)?([A-Z])(?:\.|\s+[-\u2013\u2014]\s|\s*$)")
 
             # Process each response
             filtered = []
