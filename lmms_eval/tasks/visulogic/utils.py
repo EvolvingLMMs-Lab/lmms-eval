@@ -6,6 +6,8 @@ from pathlib import Path
 from huggingface_hub import snapshot_download
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 DATASET_REPO_ID = "VisuLogic/VisuLogic"
 OPTION_LETTERS = {"A", "B", "C", "D"}
 
@@ -32,6 +34,11 @@ def _extract_option_letter(text: str) -> str:
     normalized = str(text).strip()
     if not normalized:
         return ""
+
+    # A stated final answer, such as "B. The shapes rotate ..." or "**B**".
+    final_answer = extract_final_mcq_answer(normalized, sorted(OPTION_LETTERS))
+    if final_answer:
+        return final_answer
 
     for pattern in _ANSWER_PATTERNS:
         matches = pattern.findall(normalized)
