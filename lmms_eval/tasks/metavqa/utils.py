@@ -16,6 +16,7 @@ from huggingface_hub import snapshot_download
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -97,7 +98,13 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
             fallback_regex = re.compile("|".join(fallback_regexes)) if fallback_regexes else None
 
             filtered = []
+            # The question lists its options as "(A) ...; (B) ...".
+            offered = sorted(set(re.findall(r"\(([A-Z])\)", doc["question"])))
             for resp in r:
+                final_answer = extract_final_mcq_answer(resp, offered) if offered else ""
+                if final_answer:
+                    filtered.append(final_answer)
+                    continue
                 cleaned = re.sub(r"[^\w\s]", "", resp).strip()
                 if fallback_regex:
                     match = fallback_regex.search(cleaned)

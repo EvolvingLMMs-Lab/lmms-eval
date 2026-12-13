@@ -46,6 +46,20 @@ def _seed(parser, response, letters):
     return parser({"answer": "A", "data_type": "x", "question_id": 0}, [response])["seed_x"]["pred"]
 
 
+def _option_filter(doc):
+    """Apply a task's ``MultiChoiceRegexFilter`` with its YAML settings to one doc."""
+
+    def run(parser, response, letters):
+        regex_filter = parser(regex_pattern=r"(\([A-Z]\))", group_select=0, ignore_case=True, ignore_punctuation=True)
+        return regex_filter.apply([[response]], [doc(letters)])[0]
+
+    return run
+
+
+_metavqa = _option_filter(lambda letters: {"question": "Which object is nearest? Select the best option from: " + "; ".join(f"({x}) {INDEX2ANS[x]}" for x in letters) + "."})
+_crpe = _option_filter(lambda letters: {"text": "What is on the road?\n" + "\n".join(f"{x}. {INDEX2ANS[x]}" for x in letters)})
+
+
 # (module under lmms_eval.tasks, function, call style, offered letters)
 #   "choices+index2ans": f(response, all_choices, index2ans)
 #   "choices":           f(response, all_choices)
@@ -122,6 +136,8 @@ PARSERS = [
     ("prismm_bench.utils", "prismm_pair_match_process_results", lambda f, response, letters: _scored(lambda gold: f({"task_pair_match": {"answer": gold, "letters": list(letters)}}, [response])["exact_match"] == 1.0, letters), "ABCDE"),
     ("tempcompass.utils", "tempcompass_process_results_multi_choice", _tempcompass, "ABCD"),
     ("conbench.utils", "conbench_process_results", lambda f, response, letters: _scored(lambda gold: f({"question_field": "Choices", "answer": gold, "image_id": 0}, [response])["ConScore_D"]["score"] == 1, letters), "ABCD"),
+    ("metavqa.utils", "MultiChoiceRegexFilter", _metavqa, "ABCD"),
+    ("crpe_relation.utils", "MultiChoiceRegexFilter", _crpe, "ABCD"),
 ]
 PARSER_IDS = [f"{module}:{function}" for module, function, _, _ in PARSERS]
 

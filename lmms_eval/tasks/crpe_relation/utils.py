@@ -18,6 +18,7 @@ from PIL import Image
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -95,6 +96,10 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
                 ans_match = re.search(r"<answer>(.*?)</answer>", resp, flags=re.DOTALL)
                 if ans_match:
                     resp = ans_match.group(1).strip()
+                final_answer = extract_final_mcq_answer(resp, sorted(set(choice_to_alpha.values()))) if choice_to_alpha else ""
+                if final_answer:
+                    filtered.append(final_answer)
+                    continue
                 cleaned = re.sub(r"[^\w\s]", "", resp).strip()
 
                 if fallback_regex is not None:
