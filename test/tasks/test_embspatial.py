@@ -27,6 +27,12 @@ def _is_correct(answer: int, reply: str) -> bool:
         ("C) above", 2),
         ("The answer is C.", 2),
         ("Answer: B", 1),
+        ("B, because the lamp is above", 1),
+        ("B - left", 1),
+        ("C; above", 2),
+        ("C \u2013 above", 2),
+        ("C\u2014above", 2),
+        ("C above", 2),
     ],
 )
 def test_stated_letter_is_credited(reply: str, answer: int) -> None:

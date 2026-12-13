@@ -24,7 +24,8 @@ with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
 
 # Fallback for replies the shared reader abstains on. The option letter must
 # stand alone: the first letter of a word ("Based", "In", "left") is not a label.
-_LEADING_LABEL = re.compile(r"^\(?([A-D])(?:\s*[.):\]]|\s*$)")
+# Only "A" is also an article, so a later letter may be followed by a word ("B left").
+_LEADING_LABEL = re.compile(r"^\(?([A-D])(?:\s*[.):\]]|\s*[,;\u2013\u2014]|\s+-|(?<=[B-Z])\s|\s*$)")
 
 
 def _extract_answer_letter(text: str) -> str:
@@ -37,6 +38,7 @@ def _extract_answer_letter(text: str) -> str:
     'C' -> 'C'
     '(C)' -> 'C'
     'A.' -> 'A'
+    'B - the towel is nearest' -> 'B'
     'Based on the image, C' -> ''
     'In the image, the lamp is above the table.' -> ''
 
