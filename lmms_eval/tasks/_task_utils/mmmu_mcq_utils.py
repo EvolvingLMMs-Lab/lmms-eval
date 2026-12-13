@@ -16,6 +16,11 @@ def get_multi_choice_info(options, start_chr="A"):
     return index2ans, all_choices
 
 
+def _last_spaced_letter(response, choice):
+    """Last position of ``choice`` before a space and not inside a word: "\\nB because" and "答え:B です" count, "DNA " does not."""
+    return max((match.start() for match in re.finditer(rf"(?<![A-Za-z]){choice} ", response)), default=-1)
+
+
 def parse_mmmu_multi_choice_response(response, all_choices, index2ans):
     final_answer = extract_final_mcq_answer(response, all_choices)
     if final_answer:
@@ -37,7 +42,7 @@ def parse_mmmu_multi_choice_response(response, all_choices, index2ans):
 
     if len(candidates) == 0:
         for choice in all_choices:
-            if f" {choice} " in response:
+            if _last_spaced_letter(response, choice) != -1:
                 candidates.append(choice)
 
     if len(candidates) == 0:
@@ -65,7 +70,7 @@ def parse_mmmu_multi_choice_response(response, all_choices, index2ans):
                     start_indexes.append(response.rfind(f"{can}."))
             else:
                 for can in candidates:
-                    start_indexes.append(response.rfind(f" {can} "))
+                    start_indexes.append(_last_spaced_letter(response, can))
         else:
             for can in candidates:
                 start_indexes.append(response.lower().rfind(index2ans[can].lower()))
@@ -119,7 +124,7 @@ def parse_jmmmu_multi_choice_response(response, all_choices, index2ans):
 
     if len(candidates) == 0:
         for choice in all_choices:
-            if f" {choice} " in response:
+            if _last_spaced_letter(response, choice) != -1:
                 candidates.append(choice)
 
     if len(candidates) == 0:
@@ -158,7 +163,7 @@ def parse_jmmmu_multi_choice_response(response, all_choices, index2ans):
                     start_indexes.append(response.rfind(f"{can}."))
             else:
                 for can in candidates:
-                    start_indexes.append(response.rfind(f" {can} "))
+                    start_indexes.append(_last_spaced_letter(response, can))
         else:
             for can in candidates:
                 start_indexes.append(response.lower().rfind(index2ans[can].lower()))

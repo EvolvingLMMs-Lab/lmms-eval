@@ -307,6 +307,8 @@ _MCQ_INDEX2ANS = {"A": "a red car", "B": "a blue bike", "C": "a green tree", "D"
         ("A. first\nB. second\nC. third\nD. fourth", "D"),
         ("DNA is present, whereas B. blue bike fits", "B"),
         ("| AB | | BC | | CD | | DA | shows a green tree", "C"),
+        ("The picture shows a bike.\nB because the bike is blue", "B"),
+        ("The options differ.\nA shows a car\nB shows the bike", "B"),
     ],
 )
 def test_mmmu_mcq_parser_uses_matched_delimiter_and_leading_space(response: str, expected: str) -> None:
@@ -319,6 +321,8 @@ def test_mmmu_mcq_parser_uses_matched_delimiter_and_leading_space(response: str,
         ("選択肢Aは誤り、選択肢Cが正しい", "C"),
         ("B. 誤り。C. 正解", "C"),
         ("DNA は誤り、選択肢Bが正しい", "B"),
+        ("答え:B です", "B"),
+        ("選択肢\nB を選ぶ", "B"),
     ],
 )
 def test_jmmmu_mcq_parser_uses_matched_delimiter_and_leading_space(response: str, expected: str) -> None:
