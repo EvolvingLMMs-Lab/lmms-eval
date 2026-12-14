@@ -461,7 +461,8 @@ def _process_document_results(item, *, task: Task, filter_key: str, reasoning_ta
             "doc": saved_doc,
             "target": target,
             "arguments": filtered_arguments,
-            "resps": [req.raw_filtered_resps.get(filter_key, req.resps) for req in requests],
+            # The raw generations, not the filter output: an answer-extraction filter (regex, MCQ) would otherwise replace them.
+            "resps": [req.resps for req in requests],
             "filtered_resps": [req.filtered_resps[filter_key] for req in requests],
             "token_counts": per_sample_token_counts,
             "doc_hash": hash_string(

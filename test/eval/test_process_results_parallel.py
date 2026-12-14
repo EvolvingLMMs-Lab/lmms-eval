@@ -82,7 +82,7 @@ def test_process_document_results_preserves_serial_scoring_and_logging_contract(
     assert processed.logged_sample["doc_id"] == 5
     assert processed.logged_sample["doc"] == {"question": "What is the answer?", "target": "Paris"}
     assert processed.logged_sample["target"] == "Paris"
-    assert processed.logged_sample["resps"] == ["<think>private chain</think> Paris"]
+    assert processed.logged_sample["resps"] == [["<think>private chain</think> Paris"]]
     assert processed.logged_sample["filtered_resps"] == ["Paris"]
     assert processed.logged_sample["token_counts"] == [{"input_tokens": 11, "output_tokens": 7}]
     assert processed.logged_sample["accuracy"] == 1.0
@@ -287,3 +287,34 @@ def test_cli_repeats_with_mismatched_response_count_warns_and_skips():
         logger.remove(sink_id)
     assert processed.per_sample_scores == {}
     assert any("mismatch_task" in message and "expected 3 responses" in message for message in messages)
+
+
+def test_logged_resps_keep_the_raw_generation_when_a_filter_extracts_the_answer():
+    doc = {"target": "B"}
+    request = Instance(
+        request_type="generate_until",
+        arguments=("prompt", {"until": ["stop"]}, None, 0, "test_task", "test"),
+        idx=0,
+        metadata={"task": "test_task", "doc_id": 0, "repeats": 1},
+    )
+    request.doc = doc
+    raw = "<think>B or C?</think> The answer is (B) because it is larger."
+    request.resps = [raw]
+    request.filtered_resps["flexible-extract"] = "B"  # what a regex/MCQ filter keeps
+    request.token_counts = [None]
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=1)
+
+        def process_results(self, current_doc, results):
+            return {"exact_match": float(results == ["B"])}
+
+        def doc_to_target(self, current_doc):
+            return current_doc["target"]
+
+    for reasoning_tags in ([["<think>", "</think>"]], None):
+        request.filtered_resps["flexible-extract"] = "B"
+        processed = _process_document_results((0, doc, [request]), task=FakeTask(), filter_key="flexible-extract", reasoning_tags=reasoning_tags, log_samples=True)
+        assert processed.logged_sample["resps"] == [[raw]]
+        assert processed.logged_sample["filtered_resps"] == ["B"]
+        assert processed.metrics == {"exact_match": 1.0}
