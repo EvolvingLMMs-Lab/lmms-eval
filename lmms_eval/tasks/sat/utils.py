@@ -2,6 +2,7 @@ import re
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -104,7 +105,13 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
 
             # Process each response
             filtered = []
+            # The options are listed from doc["answers"], not in doc["question"].
+            offered = [chr(ord("A") + i) for i in range(len(doc["answers"]))]
             for resp in r:
+                final_answer = extract_final_mcq_answer(resp, offered)
+                if final_answer:
+                    filtered.append(final_answer)
+                    continue
                 # Remove any punctuation and extra spaces
                 cleaned_resp = re.sub(r"[^\w\s]", "", resp).strip()
                 # Try to match cleaned response with the choice text
