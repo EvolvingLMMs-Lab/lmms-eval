@@ -1,0 +1,9 @@
+group: mmneedle
+task:
+  - mmneedle_m1_2x2
+  - mmneedle_m1_4x4
+  - mmneedle_m1_8x8
+  - mmneedle_m10_1x1
+  - mmneedle_m10_2x2
+  - mmneedle_m10_4x4
+  - mmneedle_m10_8x8
