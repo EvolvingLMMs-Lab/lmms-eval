@@ -496,30 +496,10 @@ accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
 
 
 ### MPlug-Owl
-Notice that this model will takes long time to load, please be patient :)
 
-```bash
-cd /path/to/lmms-eval
-python3 -m pip install -e .;
-
-# It has to use an old transformers version to run
-python3 -m pip install av sentencepiece protobuf==3.20 transformers==4.28.1 einops;
-
-TASK=$1
-echo $TASK
-TASK_SUFFIX="${TASK//,/_}"
-echo $TASK_SUFFIX
-
-accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
-    --model mplug_owl_video \
-    --tasks $TASK \
-    --batch_size 1 \
-    --log_samples \
-    --log_samples_suffix $TASK_SUFFIX \
-    --output_path ./logs/ 
-
-```
-
+The CLI cannot currently load mPLUG-Owl video. The `mplug_owl_video` wrapper
+imports `lmms_eval.models.mplug_owl_video`, which was removed from the
+repository in v0.4.
 
 ### Video-ChatGPT
 
@@ -581,7 +561,7 @@ cd /path/to/lmms-eval
 python3 -m pip install -e .;
 
 git clone https://github.com/rese1f/aurora.git
-mv /path/to/aurora/src/xtuner/xtuner /path/to/lmms-eval/lmms_eval/models/xtuner-aurora
+mv /path/to/aurora/src/xtuner/xtuner /path/to/lmms-eval/lmms_eval/models/aurora_xtuner
 
 TASK=$1
 echo $TASK
