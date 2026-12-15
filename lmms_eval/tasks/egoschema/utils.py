@@ -106,6 +106,9 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     # so compare the reply with the option texts before "C " is read as option C.
     reply = response.lower().strip().rstrip(".")
     text_matches = [choice for choice in all_choices if index2ans[choice].lower().rstrip(".") in reply]
+    # An option whose text is part of a longer matched option text is not the one the reply restates.
+    texts = {choice: index2ans[choice].lower().rstrip(".") for choice in text_matches}
+    text_matches = [choice for choice in text_matches if not any(texts[choice] != other and texts[choice] in other for other in texts.values())]
     if len(text_matches) == 1:
         return text_matches[0], True
 

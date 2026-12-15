@@ -33,3 +33,27 @@ def test_option_text_is_credited_instead_of_camera_wearer_c(response):
 
 def test_option_text_of_option_c_is_still_read_as_c():
     assert _pred("C is cleaning the kitchen.") == 2
+
+
+# Real Subset rows hold options such as "C scoops clay into the brick mold." next to a longer option that starts the same way.
+NESTED_DOC = {
+    "question_idx": "00001",
+    "question": "What is the key step that c repeats in the video?",
+    "video_idx": "nested",
+    "option": ["A. C cleans the brick mold.", "B. C mixes mortar.", "C. C pours water into the brick mold.", "D. C scoops clay into the brick mold.", "E. C scoops clay into the brick mold, then removes clay from it."],
+    "answer": "4",
+}
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("C scoops clay into the brick mold, then removes clay from it.", 4),
+        ("c scoops clay into the brick mold, then removes clay from it", 4),
+        ("C scoops clay into the brick mold.", 3),
+        ("c scoops clay into the brick mold", 3),
+    ],
+)
+def test_option_text_contained_in_a_longer_option_text(response, expected):
+    # Without a unique text match the parser falls back to random.choice, so repeat the call.
+    assert {egoschema_process_results_generation(NESTED_DOC, [response])["score"]["pred"] for _ in range(40)} == {expected}
