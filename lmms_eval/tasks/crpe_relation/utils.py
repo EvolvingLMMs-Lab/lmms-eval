@@ -100,6 +100,12 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
                 if final_answer:
                     filtered.append(final_answer)
                     continue
+                # "A - The pavement is over the building." names its option twice; the fallback below
+                # cannot match the option text because the reply loses its punctuation and the text keeps it.
+                labelled = re.match(r"\(?([A-Z])\)?\s*[-\u2013\u2014:,.]?\s+(.+?)\s*$", resp, flags=re.DOTALL)
+                if labelled and choice_to_alpha.get(next((text for text in choice_to_alpha if text.rstrip(".").lower() == labelled.group(2).rstrip(".").lower()), None)) == labelled.group(1):
+                    filtered.append(labelled.group(1))
+                    continue
                 cleaned = re.sub(r"[^\w\s]", "", resp).strip()
 
                 if fallback_regex is not None:
