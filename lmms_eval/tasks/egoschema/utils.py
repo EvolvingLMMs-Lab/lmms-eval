@@ -85,7 +85,8 @@ def get_multi_choice_info(doc):
     OPTIONS = ["A", "B", "C", "D", "E"]
     for i in range(5):
         # import pdb;pdb.set_trace()
-        index2ans[OPTIONS[i]] = doc["option"][i].strip()
+        # Options are stored as "D. C is cleaning dishes."; keep only the option text.
+        index2ans[OPTIONS[i]] = doc["option"][i].strip().removeprefix(f"{OPTIONS[i]}. ")
         all_choices.append(OPTIONS[i])
 
     return index2ans, all_choices
@@ -100,6 +101,16 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     final_answer = extract_final_mcq_answer(response, all_choices)
     if final_answer:
         return final_answer, True
+
+    # EgoSchema options describe "C", the camera wearer ("C is cleaning dishes."),
+    # so compare the reply with the option texts before "C " is read as option C.
+    reply = response.lower().strip().rstrip(".")
+    text_matches = [choice for choice in all_choices if index2ans[choice].lower().rstrip(".") in reply]
+    # An option whose text is part of a longer matched option text is not the one the reply restates.
+    texts = {choice: index2ans[choice].lower().rstrip(".") for choice in text_matches}
+    text_matches = [choice for choice in text_matches if not any(texts[choice] != other and texts[choice] in other for other in texts.values())]
+    if len(text_matches) == 1:
+        return text_matches[0], True
 
     for char in [",", ".", "!", "?", ";", ":", "'"]:
         response = response.strip(char)
