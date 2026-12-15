@@ -168,10 +168,13 @@ def parse_score(review):
         return [pred, score]
     except SyntaxError as e:
         eval_logger.error(f"Syntax error parsing the review string: {e}. Review content: {review}")
+        return ["no", 0]
     except ValueError as e:
         eval_logger.error(f"Value error parsing the review string: {e}. Review content: {review}")
+        return ["no", 0]
     except Exception as e:
         eval_logger.error(f"Unexpected error parsing the review string: {e}. Review content: {review}")
+        return ["no", 0]
 
 
 def activitynetqa_process_results(doc, result):
