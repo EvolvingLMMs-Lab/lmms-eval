@@ -39,6 +39,35 @@ def test_fillers_are_dropped_from_reference_and_reply(gt, reply):
     assert _wer((gt, reply)) == 0.0
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Models write punctuated text; the references lost their fillers, so a filler with punctuation attached is dropped too.
+        "Say ah.",
+        "Say, ah!",
+        'Say, "ah."',
+        "Say ah?",
+        "Ah, say",
+        "Say Ah;",
+    ],
+)
+def test_a_reply_filler_with_punctuation_is_dropped(reply):
+    assert _wer(("SAY AH <PERIOD>", reply)) == 0.0
+
+
+def test_punctuated_fillers_in_a_longer_reply_are_dropped():
+    assert _wer(("OOF <COMMA> THAT HURT <PERIOD>", "Oof, that hurt.")) == 0.0
+    assert _wer(("HUH <QUESTIONMARK> WHAT <QUESTIONMARK>", "Huh? What?")) == 0.0
+    assert _wer(("HA HA HA THAT IS FUNNY <PERIOD>", "Ha ha ha, that is funny.")) == 0.0
+
+
+def test_a_punctuated_filler_does_not_hide_a_scoring_word():
+    # Only the filler goes; "AHEAD." stays a scoring word.
+    assert _wer(("SAY AH <PERIOD>", "Say ahead.")) == 100.0
+    assert _wer(("GO AHEAD <PERIOD>", "Go ah, ahead.")) == 0.0
+    assert _wer(("GO AHEAD <PERIOD>", "Go.")) == 50.0
+
+
 def test_words_that_contain_a_filler_are_still_scored():
     # Whole-token match only: "UHURU", "UMBRELLA" and "AHEAD" are scoring words.
     assert _wer(("UHURU UMBRELLA AHEAD <PERIOD>", "uhuru umbrella ahead")) == 0.0
