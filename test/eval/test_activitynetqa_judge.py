@@ -100,3 +100,55 @@ def test_gpt_eval_handles_unparseable_judge_reply(activitynetqa_utils, monkeypat
     evaluated = activitynetqa_utils.activitynetqa_gpt_eval(rows, SimpleNamespace())
 
     assert [(r["Correctness"], r["score"]) for r in evaluated] == [("yes", 5), ("no", 0), ("no", 0)]
+
+
+def test_process_results_flags_unparseable_judge_reply(activitynetqa_utils, monkeypatch):
+    replies = iter(["{'pred': 'yes', 'score': 4}", "Sorry, I can't evaluate this."])
+    monkeypatch.setattr(activitynetqa_utils, "get_eval", lambda *args, **kwargs: (next(replies), "judge"))
+
+    ok = activitynetqa_utils.activitynetqa_process_results(_sample_doc(), ["dancing"])
+    failed = activitynetqa_utils.activitynetqa_process_results(_sample_doc(), ["dancing"])
+
+    for metric_key in ("gpt_eval_score", "gpt_eval_accuracy"):
+        assert ok[metric_key]["judge_failed"] is False
+        assert failed[metric_key]["judge_failed"] is True
+
+
+def test_process_results_flags_judge_request_error(activitynetqa_utils, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("judge down")
+
+    monkeypatch.setattr(activitynetqa_utils, "get_eval", boom)
+
+    out = activitynetqa_utils.activitynetqa_process_results(_sample_doc(), ["dancing"])
+
+    assert out["gpt_eval_accuracy"]["judge_failed"] is True
+    assert out["gpt_eval_accuracy"]["score"] == 0
+
+
+def test_aggregate_warns_with_number_of_failed_judge_rows(activitynetqa_utils):
+    from loguru import logger
+
+    rows = [{"Correctness": "yes", "score": 4, "judge_failed": False}] + [{"Correctness": "no", "score": 0, "judge_failed": True}] * 3
+    messages = []
+    sink_id = logger.add(lambda m: messages.append(str(m)), level="WARNING")
+    try:
+        assert activitynetqa_utils.activitynetqa_aggregate_accuracy(rows, SimpleNamespace()) == 25.0
+    finally:
+        logger.remove(sink_id)
+
+    assert any("3/4" in m for m in messages)
+
+
+def test_aggregate_is_silent_when_no_judge_row_failed(activitynetqa_utils):
+    from loguru import logger
+
+    rows = [{"Correctness": "yes", "score": 4}, {"Correctness": "no", "score": 0, "judge_failed": False}]
+    messages = []
+    sink_id = logger.add(lambda m: messages.append(str(m)), level="WARNING")
+    try:
+        activitynetqa_utils.activitynetqa_aggregate_score(rows, SimpleNamespace())
+    finally:
+        logger.remove(sink_id)
+
+    assert messages == []
