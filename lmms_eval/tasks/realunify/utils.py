@@ -89,6 +89,7 @@ def process_results(doc: dict, results: list[str]) -> dict[str, Any]:
         "mental_tracking": {"task_type": task_type, "score": score},
         "mental_reconstruction": {"task_type": task_type, "score": score},
         "attentional_focusing": {"task_type": task_type, "score": score},
+        "cognitive_navigation": {"task_type": task_type, "score": score},
         "accuracy": {"task_type": task_type, "score": score},
     }
 
