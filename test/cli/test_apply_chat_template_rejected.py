@@ -62,3 +62,20 @@ def test_simple_evaluate_rejects_it_before_loading_the_model(monkeypatch):
 def test_evaluate_rejects_it_before_building_requests():
     with pytest.raises(ValueError, match="apply_chat_template .* is not supported"):
         evaluator.evaluate(lm=_Untouchable, task_dict={}, apply_chat_template=True)
+
+
+def test_no_builtin_model_defines_apply_chat_template():
+    # The rejection assumes this. If a model ever defines a public apply_chat_template, the flag
+    # needs to be accepted for that model again, so this test must be revisited.
+    import ast
+    import pathlib
+
+    models_dir = pathlib.Path(cli.__file__).parent / "models"
+    offenders = []
+    for path in models_dir.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            defines_method = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "apply_chat_template"
+            sets_attribute = isinstance(node, ast.Attribute) and node.attr == "apply_chat_template" and isinstance(node.ctx, ast.Store)
+            if defines_method or sets_attribute:
+                offenders.append(f"{path.relative_to(models_dir)}:{node.lineno}")
+    assert offenders == []
