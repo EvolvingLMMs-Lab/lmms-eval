@@ -104,95 +104,48 @@ python -m lmms_eval --model qwen_vl --model_args pretrained=Qwen/Qwen-VL-Chat --
 
 ## External Library Usage
 
-We also support using the library's external API for use within model training loops or other scripts.
-
-`lmms_eval` supplies two functions for external import and use: `lmms_eval.evaluate()` and `lmms_eval.simple_evaluate()`.
-
-`simple_evaluate()` can be used by simply creating an `lmms_eval.api.model.LM` subclass that implements the methods described in the [Model Guide](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs/model_guide.md), and wrapping your custom model in that class as follows:
+Import the evaluation functions from `lmms_eval.evaluator`. For most scripts,
+use `simple_evaluate()`: it loads a registered model, resolves task names, and
+makes the datasets available to the model. Here is the Python equivalent of
+the [quickstart](quickstart.md) smoke test:
 
 ```python
-import lmms_eval
-...
+from lmms_eval.evaluator import simple_evaluate
 
-my_model = initialize_my_model() # create your model (could be running finetuning with some custom modeling code)
-...
-# instantiate an LM subclass that takes your initialized model and can run
-# - `Your_LMM.loglikelihood()`
-# - `Your_LMM.generate_until()`
-lmm_obj = Your_LMM(model=my_model, batch_size=16)
-
-# indexes all tasks from the `lmms_eval/tasks` subdirectory.
-# Alternatively, you can set `TaskManager(include_path="path/to/my/custom/task/configs")`
-# to include a set of tasks in a separate directory.
-task_manager = lmms_eval.tasks.TaskManager()
-
-# Setting `task_manager` to the one above is optional and should generally be done
-# if you want to include tasks from paths other than ones in `lmms_eval/tasks`.
-# `simple_evaluate` will instantiate its own task_manager if it is set to None here.
-results = lmms_eval.simple_evaluate( # call simple_evaluate
-    model=lmm_obj,
-    tasks=["taskname1", "taskname2"],
-    num_fewshot=0,
-    task_manager=task_manager,
-    ...
+results = simple_evaluate(
+    model="qwen2_5_vl",
+    model_args="pretrained=Qwen/Qwen2.5-VL-3B-Instruct",
+    tasks=["mme"],
+    batch_size=1,
+    limit=8,
 )
 ```
 
-See the `simple_evaluate()` and `evaluate()` functions in [lmms_eval/evaluator.py](../../lmms_eval/evaluator.py#:~:text=simple_evaluate) for a full description of all arguments available. All keyword arguments to simple_evaluate share the same role as the command-line flags described previously.
+In a training loop, you can pass an existing [model wrapper](../guides/model_guide.md)
+(an instance of `lmms_eval.api.model.lmms`) as `model` instead of a registered
+name. Omit `model_args` in that case: the evaluator uses your instance directly.
+To load additional task YAML files, import `TaskManager` from `lmms_eval.tasks`
+and pass `task_manager=TaskManager(include_path="/path/to/tasks")`.
 
-Additionally, the `evaluate()` function offers the core evaluation functionality provided by the library, but without some of the special handling and simplification + abstraction provided by `simple_evaluate()`.
-
-As a brief example usage of `evaluate()`:
+Use the lower-level `evaluate()` if you need to prepare the tasks yourself.
+For a single task like MME, select the task type that matches the wrapper and
+register its dataset so the model can look up examples by document ID:
 
 ```python
-import lmms_eval
+from lmms_eval.api.model import lmms
+from lmms_eval.evaluator import evaluate
+from lmms_eval.tasks import get_task_dict
 
-# suppose you've defined a custom lmms_eval.api.Task subclass in your own external codebase
-from my_tasks import MyTask1
-...
 
-# create your model (could be running finetuning with some custom modeling code)
-my_model = initialize_my_model()
-...
-
-# instantiate an LM subclass that takes your initialized model and can run
-# - `Your_LM.loglikelihood()`
-# - `Your_LM.loglikelihood_rolling()`
-# - `Your_LM.generate_until()`
-lmm_obj = Your_LMM(model=my_model, batch_size=16)
-
-# optional: the task_manager indexes tasks including ones
-# specified by the user through `include_path`.
-task_manager = lmms_eval.tasks.TaskManager(
-    include_path="/path/to/custom/yaml"
-    )
-
-# To get a task dict for `evaluate`
-task_dict = lmms_eval.tasks.get_task_dict(
-    [
-        "mmlu", # A stock task
-        "my_custom_task", # A custom task
-        {
-            "task": ..., # A dict that configures a task
-            "doc_to_text": ...,
-            },
-        MyTask1 # A task object from `lmms_eval.task.Task`
-        ],
-    task_manager # A task manager that allows lmms_eval to
-                 # load the task during evaluation.
-                 # If none is provided, `get_task_dict`
-                 # will instantiate one itself, but this
-                 # only includes the stock tasks so users
-                 # will need to set this if including
-                 # custom paths is required.
-    )
-
-results = evaluate(
-    lm=lmm_obj,
-    task_dict=task_dict,
-    ...
-)
+def evaluate_mme(model: lmms):
+    task_type = "simple" if model.is_simple else "chat"
+    tasks = get_task_dict(["mme"], task_type=task_type)
+    model.task_dict["mme"] = tasks["mme"].dataset
+    return evaluate(lm=model, task_dict=tasks, limit=8)
 ```
+
+For task groups, prefer `simple_evaluate()`, which sets up the dataset for each
+subtask. See [evaluator.py](../../lmms_eval/evaluator.py) for the full argument lists.
 
 ## Usage with SRT API
 
