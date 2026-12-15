@@ -49,13 +49,21 @@ def pil_to_base64_url(img: Image.Image) -> str:
 
 
 def doc_to_text(sample: Dict[str, Any], lmms_kwargs: Dict[str, Any] = None) -> str:
+    """The screenshot holds the question and its options, so the model gets only the instruction (the official image-only mode)."""
     pre_prompt = lmms_kwargs.get("pre_prompt", "") if lmms_kwargs else ""
     post_prompt = lmms_kwargs.get("post_prompt", "") if lmms_kwargs else ""
+    return f"{pre_prompt}\n{post_prompt}".strip()
+
+
+def question_and_options(sample: Dict[str, Any]) -> str:
+    """The question text that the judge reads next to the reference answer."""
     question = str(sample.get("question", "")).strip()
 
     options = sample.get("options", [])
     if isinstance(options, dict):
         options = list(options.values())
+    elif options is None:  # fill-in-the-blank rows have no options
+        options = []
     elif not isinstance(options, list):
         options = [str(options)]
 
@@ -64,7 +72,7 @@ def doc_to_text(sample: Dict[str, Any], lmms_kwargs: Dict[str, Any] = None) -> s
         letters = ["A", "B", "C", "D"]
         options_text = "\n".join(f"{letters[i]}: {opt}" for i, opt in enumerate(options) if i < len(letters))
 
-    return f"{pre_prompt}\n{question}\n{options_text}\n{post_prompt}".strip()
+    return f"{question}\n{options_text}".strip()
 
 
 def doc_to_messages(sample: Dict[str, Any], lmms_eval_specific_kwargs: Dict[str, Any] = None) -> List[Dict[str, Any]]:
@@ -84,7 +92,7 @@ def process_results(sample: Dict[str, Any], outputs: List[str], *args, **kwargs)
     return {
         "mmesci": {
             "sample_id": sample["id"],
-            "question": doc_to_text(sample),
+            "question": question_and_options(sample),
             "target": str(sample.get("answer", "")).strip(),
             "prediction": outputs[0].strip() if outputs else "",
         }

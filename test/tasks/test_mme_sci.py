@@ -121,7 +121,31 @@ def test_doc_to_messages_accepts_the_framework_keyword(task):
 
     text = messages[0]["content"][0]["text"]
     assert text.endswith(kwargs["post_prompt"])
-    assert "C: \\(\\ln x\\)" in text
+    if task == "mme_sci":
+        assert "C: \\(\\ln x\\)" in text
+
+
+def test_image_task_shows_the_model_only_the_instruction():
+    """The screenshot of mmesci_1019_img.parquet already holds the question and options; the official image-only mode sends no text of them."""
+    utils = _load_utils("mme_sci_image")
+    kwargs = _config("mme_sci_image")["lmms_eval_specific_kwargs"]["default"]
+
+    text = utils.doc_to_messages(DOC, lmms_eval_specific_kwargs=kwargs)[0]["content"][0]["text"]
+    judged = utils.process_results(DOC, ["C"])["mmesci"]["question"]
+
+    assert text == kwargs["post_prompt"]
+    assert DOC["question"] in judged
+    assert "C: \\(\\ln x\\)" in judged
+
+
+@pytest.mark.parametrize("task", ["mme_sci", "mme_sci_image"])
+def test_fill_in_the_blank_rows_get_no_option_line(task):
+    """Rows without options (455 of 1019) have ``options`` None; the prompt and the judge text must not show an ``A: None`` line."""
+    utils = _load_utils(task)
+    doc = {**DOC, "options": None, "answer": "0.5"}
+
+    assert "None" not in utils.doc_to_text(doc)
+    assert "None" not in utils.process_results(doc, ["0.5"])["mmesci"]["question"]
 
 
 @pytest.mark.parametrize(("task", "image_fields"), [("mme_sci", {"question": "<image_1> " + DOC["question"], "image_1": None}), ("mme_sci_image", {"image": None})])

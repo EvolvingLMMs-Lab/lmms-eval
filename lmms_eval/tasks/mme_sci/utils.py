@@ -60,6 +60,8 @@ def doc_to_text(sample: Dict[str, Any], lmms_kwargs: Dict[str, Any] = None) -> s
     options = sample.get("options", [])
     if isinstance(options, dict):
         options = list(options.values())
+    elif options is None:  # fill-in-the-blank rows have no options
+        options = []
     elif not isinstance(options, list):
         options = [str(options)]
 
