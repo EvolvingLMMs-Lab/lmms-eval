@@ -1,6 +1,9 @@
 dataset_path: JCruan/MME-SCI
 dataset_kwargs:
   token: False
+  data_files:
+    # The repo holds six parquet files with different columns, so pick one: Chinese, to match the post_prompt.
+    train: mmesci_1019_zh.parquet
 
 task: "mme_sci"
 test_split: "train"

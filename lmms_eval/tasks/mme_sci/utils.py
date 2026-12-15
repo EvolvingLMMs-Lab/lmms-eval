@@ -1,11 +1,11 @@
 import base64
-import json
 import os
 import re
 import sys
 from io import BytesIO
 from typing import Any, Dict, List
 
+from loguru import logger as eval_logger
 from openai import OpenAI
 from PIL import Image
 from tqdm import tqdm
@@ -71,31 +71,41 @@ def doc_to_text(sample: Dict[str, Any], lmms_kwargs: Dict[str, Any] = None) -> s
     return f"{pre_prompt}\n{question}\n{options_text}\n{post_prompt}".strip()
 
 
-def doc_to_messages(sample: Dict[str, Any], lmms_kwargs: Dict[str, Any] = None) -> List[Dict[str, Any]]:
-    text_content = doc_to_text(sample, lmms_kwargs)
+def doc_to_messages(sample: Dict[str, Any], lmms_eval_specific_kwargs: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+    text_content = doc_to_text(sample, lmms_eval_specific_kwargs)
     image_list = doc_to_visual(sample)
 
     content = [{"type": "text", "text": text_content}]
 
     for img in image_list:
-        buffered = BytesIO()
-        img.save(buffered, format="PNG")
-        img_b64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
-        content.append({"type": "image", "url": f"data:image/png;base64,{img_b64}"})
+        content.append({"type": "image", "url": img})
 
     return [{"role": "user", "content": content}]
 
 
-def process_results(sample, outputs, *args, **kwargs):
-    target = sample.get("answer", "").strip()
-    return {"target": target, "sample_id": sample["id"]}
+def process_results(sample: Dict[str, Any], outputs: List[str], *args, **kwargs) -> Dict[str, Dict[str, Any]]:
+    """Return the question, reference answer and reply under the ``mmesci`` metric so that ``mmesci_agg`` judges them."""
+    return {
+        "mmesci": {
+            "sample_id": sample["id"],
+            "question": doc_to_text(sample),
+            "target": str(sample.get("answer", "")).strip(),
+            "prediction": outputs[0].strip() if outputs else "",
+        }
+    }
 
 
-def mmesci_agg(results: List[Dict[str, Any]]) -> Dict[str, float]:
+def mmesci_agg(results: List[Dict[str, Any]]) -> float:
+    """Ask the judge server whether each reply matches its reference answer and return the accuracy in percent.
+
+    A sample the judge cannot grade counts as incorrect, so judge failures lower the score instead of shrinking the denominator.
+    """
+    if not results:
+        return 0.0
 
     HOST = os.getenv("HOST", "127.0.0.1")
     PORT = os.getenv("PORT", "8001")
-    TIMEOUT = os.getenv("TIMEOUT", "600")
+    TIMEOUT = float(os.getenv("TIMEOUT", "600"))
 
     sys_prompt_of_judger = (
         "You are a strict and impartial judge. "
@@ -109,23 +119,14 @@ def mmesci_agg(results: List[Dict[str, Any]]) -> Dict[str, float]:
     api_key = os.environ.get("OPENAI_API_KEY", "sk-local")
     client = OpenAI(api_key=api_key, base_url=f"http://{HOST}:{PORT}/v1")
 
-    judged_samples = []
+    correct = 0
+    ungraded = 0
+    for item in tqdm(results, desc="Judging samples"):
+        judge_prompt = f"""## Original Question: {item["question"]}
 
-    with open(results, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+    ## Standard Answer: {item["target"]}
 
-    for line in tqdm(lines, desc="Judging samples"):
-        sample = json.loads(line)
-        sample_id = sample.get("sample_id")
-        question = sample.get("input")  # or "question"
-        standard_answer = sample.get("target", "").strip()
-        ai_respond = sample.get("filtered_resps", [""])[0].strip()
-
-        judge_prompt = f"""## Original Question: {question}
-
-    ## Standard Answer: {standard_answer}
-
-    ## AI Assistant's Response: {ai_respond}
+    ## AI Assistant's Response: {item["prediction"]}
 
     ## NOTE: Do not answer the original question, and do not provide reasoning or explanation. Only respond with 'correct' or 'incorrect'.
 
@@ -144,32 +145,16 @@ def mmesci_agg(results: List[Dict[str, Any]]) -> Dict[str, float]:
                 max_tokens=8,
                 timeout=TIMEOUT,
             )
-            judge_result = require_chat_message_text(resp).strip()
-            if judge_result not in ["correct", "incorrect"]:
-                judge_result = "error"
+            judge_result = require_chat_message_text(resp).strip().strip(".").lower()
         except Exception as e:
-            print(f"[ERROR] sample_id={sample_id} failed: {e}")
+            eval_logger.error(f"MME-SCI judge failed for sample_id={item['sample_id']}: {e}")
             judge_result = "error"
 
-        judged_samples.append({"sample_id": sample_id, "judge": judge_result, "target": standard_answer, "filtered_resps": ai_respond})
+        if judge_result == "correct":
+            correct += 1
+        elif judge_result != "incorrect":
+            ungraded += 1
 
-    valid_samples = [x for x in judged_samples if x["judge"] in ["correct", "incorrect"]]
-    total = len(valid_samples)
-    correct = sum(1 for x in valid_samples if x["judge"] == "correct")
-    accuracy = correct / total * 100 if total > 0 else 0.0
-
-    print("[INFO] Judging complete.")
-    print(f"[INFO] Total valid samples: {total}")
-    print(f"[INFO] Correct: {correct}")
-    print(f"[INFO] Accuracy: {accuracy:.2f}%")
-
-    total = len(results)
-    if total == 0:
-        return {"accuracy": 0.0}
-
-    correct = sum(1 for r in results if r["prediction"] == r["target"])
-    return {
-        "accuracy": round(correct / total, 4),
-        "total_samples": total,
-        "correct_samples": correct,
-    }
+    if ungraded:
+        eval_logger.warning(f"MME-SCI: the judge could not grade {ungraded} of {len(results)} samples; they count as incorrect.")
+    return correct / len(results) * 100
