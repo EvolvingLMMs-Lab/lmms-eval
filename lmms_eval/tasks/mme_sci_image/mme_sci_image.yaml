@@ -1,6 +1,9 @@
 dataset_path: JCruan/MME-SCI
 dataset_kwargs:
   token: False
+  data_files:
+    # The repo holds six parquet files with different columns; the image-only questions are in this one.
+    train: mmesci_1019_img.parquet
 
 
 task: "mme_sci_image"
