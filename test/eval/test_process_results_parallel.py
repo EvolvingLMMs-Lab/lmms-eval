@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -318,3 +319,40 @@ def test_logged_resps_keep_the_raw_generation_when_a_filter_extracts_the_answer(
         assert processed.logged_sample["resps"] == [[raw]]
         assert processed.logged_sample["filtered_resps"] == ["B"]
         assert processed.metrics == {"exact_match": 1.0}
+
+
+def test_samples_file_keeps_the_raw_generation_next_to_the_extracted_answer(tmp_path):
+    from lmms_eval.loggers.evaluation_tracker import EvaluationTracker
+
+    doc = {"target": "B"}
+    request = Instance(
+        request_type="generate_until",
+        arguments=("prompt", {"until": ["stop"]}, None, 0, "test_task", "test"),
+        idx=0,
+        metadata={"task": "test_task", "doc_id": 0, "repeats": 1},
+    )
+    request.doc = doc
+    raw = "The answer is (B) because it is larger."
+    request.resps = [raw]
+    request.filtered_resps["flexible-extract"] = "B"
+    request.token_counts = [None]
+
+    class FakeTask:
+        config = SimpleNamespace(repeats=1)
+
+        def process_results(self, current_doc, results):
+            return {"exact_match": 1.0}
+
+        def doc_to_target(self, current_doc):
+            return current_doc["target"]
+
+    processed = _process_document_results((0, doc, [request]), task=FakeTask(), filter_key="flexible-extract", reasoning_tags=[["<think>", "</think>"]], log_samples=True)
+    tracker = EvaluationTracker(output_path=str(tmp_path))
+    tracker.date_id = "run"  # normally set when the aggregated results are saved
+    tracker.general_config_tracker.model_name_sanitized = "model"
+    tracker.save_results_samples("test_task", [processed.logged_sample])
+
+    (samples_file,) = tmp_path.rglob("*_samples_test_task.jsonl")
+    saved = json.loads(samples_file.read_text().splitlines()[0])
+    assert saved["resps"] == [raw]
+    assert saved["filtered_resps"] == "B"
