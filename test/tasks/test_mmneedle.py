@@ -1,3 +1,5 @@
+import io
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -8,7 +10,7 @@ from PIL import Image
 
 from lmms_eval.api.task import ConfigurableTask
 from lmms_eval.evaluator_utils import TaskOutput
-from lmms_eval.tasks.mmneedle import utils
+from lmms_eval.tasks.mmneedle import prepare, utils
 from lmms_eval.utils import load_yaml_config
 
 
@@ -98,3 +100,37 @@ def test_empty_and_missing_responses_keep_separate_denominators(monkeypatch: pyt
     assert output.agg_metrics["negative_existence,none"] == 100
     assert output.agg_metrics["positive_exact_stderr,none"] == pytest.approx(50)
     assert output.agg_metrics["negative_existence_stderr,none"] == "N/A"
+
+
+def _archive(*names: str) -> zipfile.ZipFile:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in names:
+            archive.writestr(name, b"jpeg")
+    return zipfile.ZipFile(buffer)
+
+
+def test_prepare_extracts_only_jpegs_of_the_expected_grid(tmp_path: Path) -> None:
+    name = "images_stitched/4_4/COCO_val2014_stitched_1.jpg"
+    archive = _archive(name)
+    path = prepare.extract_jpeg(archive, name, 4, tmp_path)
+    assert path == str(tmp_path / name)
+    assert Path(path).read_bytes() == b"jpeg"
+    assert prepare.extract_jpeg(archive, name, 4, tmp_path) == path
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "images_stitched/4_4/../../escape.jpg",
+        "../images_stitched/4_4/a.jpg",
+        "/images_stitched/4_4/a.jpg",
+        "images_stitched/2_2/a.jpg",
+        "images_stitched/4_4/sub/a.jpg",
+        "images_stitched/4_4/a.png",
+    ],
+)
+def test_prepare_rejects_unexpected_archive_paths(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="Unexpected image path"):
+        prepare.extract_jpeg(_archive("images_stitched/4_4/other.jpg"), name, 4, tmp_path)
+    assert list(tmp_path.rglob("*")) == []
