@@ -160,3 +160,22 @@ def test_system_instruction_with_description_and_no_sampler(monkeypatch, tmp_pat
     ctx = task.fewshot_context(TEST_DOCS[0], 0, system_instruction="Be brief.")
     assert ctx.startswith(f"Be brief.\n\n{DESCRIPTION}")
     assert ctx.endswith("Question: What is 2+2?")
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_default_sampler_without_fewshot_config_matches_explicit_default(monkeypatch, tmp_path, task_class):
+    # Same seed, same split: the sampler built on demand must pick the demonstrations an explicit
+    # fewshot_config {"sampler": "default"} picks, for every document.
+    contexts = []
+    for fewshot_config in (None, {"sampler": "default"}):
+        config = _text_only_config()
+        config["num_fewshot"] = 1
+        if fewshot_config is None:
+            del config["fewshot_config"]
+        else:
+            config["fewshot_config"] = fewshot_config
+        task = _build_task(monkeypatch, tmp_path, config, task_class)
+        task.set_fewshot_seed(4321)
+        task.build_all_requests(limit=1)
+        contexts.append(task.instances[0].args[0])
+    assert contexts[0] == contexts[1]
