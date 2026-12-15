@@ -37,6 +37,11 @@ def _tempcompass(parser, response, letters):
         return _scored(lambda gold: rating(gold) == 1, letters)
 
 
+def _sat(parser, response, letters):
+    regex_filter = parser(regex_pattern=r"(\([A-Z]\))", group_select=0, ignore_case=True, ignore_punctuation=True)
+    return regex_filter.apply([[response]], [{"question": "Which way did the camera turn?", "answers": _texts(letters)}])[0]
+
+
 def _ai2d(parser, response, letters):
     regex_filter = parser(regex_pattern=r"([A-Z])\.", group_select=0, ignore_case=True, ignore_punctuation=True)
     return regex_filter.apply([[response]], [{"options": _texts(letters)}])[0]
@@ -105,6 +110,7 @@ PARSERS = [
     ("unig2u.realunify.utils", "extract_answer", "response", "ABCD"),
     ("scivideobench.utils", "extract_answer_letter", "response", "ABCDEFGHIJ"),
     ("vsibench.utils", "fuzzy_matching", "response", "ABCD"),
+    ("sat.utils", "MultiChoiceRegexFilter", _sat, "ABCD"),
     ("mmvp.utils", "_extract_answer_letter", "response", "AB"),
     ("blink.utils", "_extract_answer_letter", "letters", "ABCD"),
     ("cv_bench.utils", "_extract_answer_letter", "response", "ABCDEF"),
