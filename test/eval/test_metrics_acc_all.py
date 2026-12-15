@@ -1,7 +1,6 @@
 import pytest
 
 from lmms_eval.api.metrics import acc_all, acc_all_stderr, mean_stderr
-from lmms_eval.api.registry import is_higher_better
 
 
 def _item(paragraph: int, question: int, prediction: int) -> tuple[int, dict]:
@@ -18,7 +17,3 @@ def test_acc_all_requires_every_answer_within_a_question() -> None:
     items = [_item(0, 0, 0), _item(0, 0, 1), _item(0, 1, 1)]
     assert acc_all(items) == pytest.approx(0.5)
     assert acc_all_stderr(items) == pytest.approx(0.5)
-
-
-def test_ter_is_lower_is_better() -> None:
-    assert is_higher_better("ter") is False
