@@ -2,6 +2,7 @@
 import re
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 
 def illusionvqa_doc_to_text(doc, lmms_eval_specific_kwargs=None):
@@ -43,12 +44,17 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
         filtered_resps = []
 
         for r, doc in zip(resps, docs):
-            # Regex to directly extract the option letter from the model response
-            option_letter_regex = re.compile(r"^\s*([A-Z])\.")
+            # Regex to directly extract the option letter from the model response:
+            # "B. text", "B - text", and the same after "Answer" ("Answer. B. text", "Answer B")
+            option_letter_regex = re.compile(r"^\s*(?:Answer[.:]?\s+)?([A-Z])(?:\.|\s+[-\u2013\u2014]\s|\s*$)")
 
             # Process each response
             filtered = []
             for resp in r:
+                final_answer = extract_final_mcq_answer(resp, [chr(ord("A") + i) for i in range(len(doc["options"]))])
+                if final_answer:
+                    filtered.append(final_answer)
+                    continue
                 # Try to match the option letter at the start of the response
                 match = option_letter_regex.match(resp)
                 if match:
