@@ -152,8 +152,9 @@ def compute_wer(
         if i == 0:
             print(f"ref: {ref}")
             print(f"pred: {pred}")
-            print(f"ref_items:\n{ref_items}\n{len(ref_items)}\n{ref_items[0]}")
-            print(f"pred_items:\n{pred_items}\n{len(ref_items)}\n{ref_items[0]}")
+            first_ref_item = ref_items[0] if ref_items else ""  # the first reference can be empty, e.g. GigaSpeech "<MUSIC>"
+            print(f"ref_items:\n{ref_items}\n{len(ref_items)}\n{first_ref_item}")
+            print(f"pred_items:\n{pred_items}\n{len(ref_items)}\n{first_ref_item}")
         distance += ed.eval(ref_items, pred_items)
         ref_length += len(ref_items)
     return distance / ref_length

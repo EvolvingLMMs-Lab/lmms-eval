@@ -62,6 +62,26 @@ def remove_sp(text):
 
 EvaluationTokenizer = SharedEvaluationTokenizer
 
+# `conversational_filler` from the official scorer.
+CONVERSATIONAL_FILLERS = frozenset(["UH", "UHH", "UM", "EH", "MM", "HM", "AH", "HUH", "HA", "ER", "OOF", "HEE", "ACH", "EEE", "EW"])
+
+
+def drop_conversational_fillers(text):
+    """Drop the GigaSpeech conversational fillers from raw text, as the official scorer does.
+
+    Like `asr_text_post_processing` in
+    https://github.com/SpeechColab/GigaSpeech/blob/44289e4bb6d65291456cf94de495ea83668d1df1/utils/gigaspeech_scoring.py#L11-L26
+    it turns hyphens into spaces, splits on whitespace and drops the tokens equal to a
+    filler, ignoring case: "UH-HUH" goes, "ER/ICU" and "AHEAD" stay. It must run
+    before the Whisper normaliser, which would split "ER/ICU" into "er icu". Unlike the
+    scorer, whose hypotheses carry no punctuation, a filler followed by punctuation ("Ah,",
+    "Say ah.", "Huh?") goes too: the references lose their fillers, so a reply that
+    transcribes one with its punctuation would otherwise be charged an insertion. The scorer's
+    other non-scoring words (<UNK>, <SIL>, <MUSIC>, <NOISE>, <OTHER> and the punctuation
+    tags) are dropped by the normaliser's bracket rule.
+    """
+    return " ".join(word for word in text.replace("-", " ").split() if word.strip(PUNCS + '"').upper() not in CONVERSATIONAL_FILLERS)
+
 
 def compute_wer(refs, hyps):
     return shared_compute_wer(
@@ -76,8 +96,8 @@ def compute_wer(refs, hyps):
 def gigaspeech_wer(results, args):
     refs, hyps = [], []
     for result in results:
-        gt = result["gt"]
-        response = result["pred"]
+        gt = drop_conversational_fillers(result["gt"])
+        response = drop_conversational_fillers(result["pred"])
         gt = remove_sp(gt)
         response = remove_sp(response)
         refs.append(gt)
