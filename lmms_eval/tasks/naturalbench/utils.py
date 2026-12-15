@@ -1,6 +1,8 @@
 import os
 import re
 
+from loguru import logger as eval_logger
+
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 dir_name = os.path.dirname(os.path.abspath(__file__))
@@ -182,97 +184,49 @@ def naturalbench_process_results(doc, results):
     }
 
 
-def naturalbench_aggregate_results_G_ACC(results):
-    """
-    Args:
-        results: a list of values returned by process_results
-    Returns:
-        A score
-    """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
+def _aggregate_scores(results: list[dict]) -> dict[str, float]:
+    """Reconstruct complete two-question, two-image groups from the dataset indices."""
+    if not results:
+        raise ValueError("NaturalBench requires at least one complete group of four rows.")
 
-    scores = get_scores(answers)
+    slots = ("q0_i0", "q0_i1", "q1_i0", "q1_i1")
+    groups = {}
+    for result in results:
+        index = int(result["id"])
+        if index < 0:
+            raise ValueError(f"Invalid NaturalBench index: {index}")
+        group_id, position = divmod(index, 4)
+        group = groups.setdefault(group_id, {})
+        slot = slots[position]
+        if slot in group:
+            raise ValueError(f"Duplicate NaturalBench index: {index}")
+        group[slot] = result["score"]
 
-    # eval_logger.info(f"G_Acc: {scores["G_Acc"]:.2f}")
-
-    return scores["G_Acc"]
-
-
-def naturalbench_aggregate_results_Q_ACC(results):
-    """
-    Args:
-        results: a list of values returned by process_results
-    Returns:
-        A score
-    """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"Q_Acc: {scores["Q_Acc"]:.2f}")
-
-    return scores["Q_Acc"]
+    # --limit can stop inside a group; score the complete groups and say which rows were left out.
+    incomplete = {group_id: group for group_id, group in groups.items() if len(group) != 4}
+    if incomplete:
+        eval_logger.warning(f"NaturalBench: skipping {len(incomplete)} incomplete group(s) {sorted(incomplete)} ({sum(map(len, incomplete.values()))} rows); only whole groups of four rows are scored.")
+    groups = {group_id: group for group_id, group in groups.items() if group_id not in incomplete}
+    if not groups:
+        raise ValueError("NaturalBench requires at least one complete group of four rows.")
+    return get_scores(groups)
 
 
-def naturalbench_aggregate_results_I_ACC(results):
-    """
-    Args:
-        results: a list of values returned by process_results
-    Returns:
-        A score
-    """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
-
-    scores = get_scores(answers)
-
-    # eval_logger.info(f"I_Acc: {scores["I_Acc"]:.2f}")
-
-    return scores["I_Acc"]
+def naturalbench_aggregate_results_G_ACC(results: list[dict]) -> float:
+    """Return group accuracy."""
+    return _aggregate_scores(results)["G_Acc"]
 
 
-def naturalbench_aggregate_results_ACC(results):
-    """
-    Args:
-        results: a list of values returned by process_results
-    Returns:
-        A score
-    """
-    assert len(results) == 1900 * 4
-    answers = {}
-    number_answered_samples = len(results) // 4
-    for i in range(number_answered_samples):
-        assert int(results[i * 4]["id"]) == i * 4
-        assert int(results[i * 4 + 1]["id"]) == i * 4 + 1
-        assert int(results[i * 4 + 2]["id"]) == i * 4 + 2
-        assert int(results[i * 4 + 3]["id"]) == i * 4 + 3
-        answers[i] = {"q0_i0": results[i * 4]["score"], "q0_i1": results[i * 4 + 1]["score"], "q1_i0": results[i * 4 + 2]["score"], "q1_i1": results[i * 4 + 3]["score"]}
+def naturalbench_aggregate_results_Q_ACC(results: list[dict]) -> float:
+    """Return question accuracy."""
+    return _aggregate_scores(results)["Q_Acc"]
 
-    scores = get_scores(answers)
 
-    # eval_logger.info(f"Acc: {scores["Acc"]:.2f}")
+def naturalbench_aggregate_results_I_ACC(results: list[dict]) -> float:
+    """Return image accuracy."""
+    return _aggregate_scores(results)["I_Acc"]
 
-    return scores["Acc"]
+
+def naturalbench_aggregate_results_ACC(results: list[dict]) -> float:
+    """Return binary VQA accuracy."""
+    return _aggregate_scores(results)["Acc"]
