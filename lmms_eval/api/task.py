@@ -477,7 +477,8 @@ class Task(abc.ABC):
         if cache_requests and prompt_kwargs:
             cache_key += f"-prompt{utils.hash_string(json.dumps(prompt_kwargs, sort_keys=True, default=str))}"
         if cache_requests and (self.config.num_fewshot or 0) > 0:
-            sampler = getattr(self, "sampler", None)
+            ensure_sampler = getattr(self, "_ensure_fewshot_sampler", None)
+            sampler = ensure_sampler() if ensure_sampler is not None else getattr(self, "sampler", None)
             rng = sampler.rnd if sampler is not None else getattr(self, "fewshot_rnd", None)
             if rng is not None:
                 cache_key += f"-fewshot_rng{utils.hash_string(repr(rng.getstate()))}"
@@ -848,7 +849,7 @@ class ConfigurableTask(Task):
         else:
             self._filters = [build_filter_ensemble("none", [["take_first", None]])]
         if self.config.fewshot_config is not None:
-            self.sampler = samplers.get_sampler(self.config.fewshot_config.get("sampler", "default") if self.config.fewshot_config else "default")(list(self.fewshot_docs()), self, rnd=random.Random(1234))
+            self._ensure_fewshot_sampler()
 
         if self.has_test_docs():
             self.task_docs = self.test_docs()
@@ -1256,6 +1257,22 @@ class ConfigurableTask(Task):
                 eval_logger.warning(f"Task '{self.config.task}': num_fewshot > 0 but fewshot_split is None. using preconfigured rule.")
             return super().fewshot_docs()
 
+    def _ensure_fewshot_sampler(self):
+        """Return the few-shot sampler, building it on first use.
+
+        Tasks that set ``num_fewshot`` (in YAML or with ``--num_fewshot``) but no
+        ``fewshot_config`` still need a sampler, so build the default one here
+        instead of only when ``fewshot_config`` is present. Building it lazily
+        keeps zero-shot tasks from materializing their few-shot split.
+        """
+        sampler = getattr(self, "sampler", None)
+        if sampler is None:
+            fewshot_config = self.config.fewshot_config or {}
+            rnd = getattr(self, "fewshot_rnd", None) or random.Random(1234)
+            sampler = samplers.get_sampler(fewshot_config.get("sampler", "default"))(list(self.fewshot_docs()), self, rnd=rnd)
+            self.sampler = sampler
+        return sampler
+
     @utils.positional_deprecated
     def fewshot_context(
         self,
@@ -1297,7 +1314,7 @@ class ConfigurableTask(Task):
 
         # create system prompt based on the provided system instruction and description
         if system_instruction is not None and description:
-            system_prompt = f"{system_instruction}{self.sampler.fewshot_delimiter}{description}"
+            system_prompt = f"{system_instruction}{self.config.fewshot_delimiter}{description}"
         elif system_instruction is not None:
             system_prompt = system_instruction
         elif description:
@@ -1314,6 +1331,7 @@ class ConfigurableTask(Task):
 
         # if few-shot - append examples after the system prompt
         if num_fewshot > 0:
+            self._ensure_fewshot_sampler()
             if is_multimodal is False:
                 if apply_chat_template:
                     labeled_examples.extend(self.sampler.get_chat_context(doc, num_fewshot, fewshot_as_multiturn))
