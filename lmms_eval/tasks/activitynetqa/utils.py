@@ -150,6 +150,10 @@ def get_eval(question, answer, pred, max_tokens: int, retries: int = 5):
     return "", ""
 
 
+class _FailedJudgeScore(list):
+    """The ["no", 0] fallback; equal to that list, but marks a judge row that could not be scored."""
+
+
 def parse_score(review):
     try:
         # Convert the string representation of a dictionary to an actual dictionary
@@ -168,10 +172,13 @@ def parse_score(review):
         return [pred, score]
     except SyntaxError as e:
         eval_logger.error(f"Syntax error parsing the review string: {e}. Review content: {review}")
+        return _FailedJudgeScore(["no", 0])
     except ValueError as e:
         eval_logger.error(f"Value error parsing the review string: {e}. Review content: {review}")
+        return _FailedJudgeScore(["no", 0])
     except Exception as e:
         eval_logger.error(f"Unexpected error parsing the review string: {e}. Review content: {review}")
+        return _FailedJudgeScore(["no", 0])
 
 
 def activitynetqa_process_results(doc, result):
@@ -194,12 +201,13 @@ def activitynetqa_process_results(doc, result):
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
         review = "Failed to Get a Proper Review."
         _model_name = "Failed Request"
-        scores = ["no", 0]
+        scores = _FailedJudgeScore(["no", 0])
 
-    return {
-        "gpt_eval_score": {"video_name": doc["video_name"], "question": doc["question"], "answer": doc["answer"], "pred": pred, "question_id": doc["question_id"], "type": doc["type"], "Correctness": scores[0], "score": scores[1]},
-        "gpt_eval_accuracy": {"video_name": doc["video_name"], "question": doc["question"], "answer": doc["answer"], "pred": pred, "question_id": doc["question_id"], "type": doc["type"], "Correctness": scores[0], "score": scores[1]},
-    }
+    # judge_failed marks rows scored by the fallback, so they can be counted in the samples log and the summary.
+    judge_failed = isinstance(scores, _FailedJudgeScore)
+    row = {"video_name": doc["video_name"], "question": doc["question"], "answer": doc["answer"], "pred": pred, "question_id": doc["question_id"], "type": doc["type"], "Correctness": scores[0], "score": scores[1]}
+    row["judge_failed"] = judge_failed
+    return {"gpt_eval_score": row, "gpt_eval_accuracy": dict(row)}
 
 
 def activitynetqa_gpt_eval(results, args):
@@ -237,8 +245,15 @@ def activitynetqa_gpt_eval(results, args):
     return evaluated_results
 
 
+def _warn_failed_judge_rows(results):
+    failed = sum(1 for result_dict in results if result_dict.get("judge_failed"))
+    if failed:
+        eval_logger.warning(f"activitynetqa: the judge reply could not be parsed for {failed}/{len(results)} rows; they count as 'no' with score 0, which lowers accuracy and average score.")
+
+
 # Factory into different aggregate
 def activitynetqa_aggregate_score(results, args):
+    _warn_failed_judge_rows(results)
     yes_count = 0
     no_count = 0
     total_score = 0
@@ -261,6 +276,7 @@ def activitynetqa_aggregate_score(results, args):
 
 
 def activitynetqa_aggregate_accuracy(results, args):
+    _warn_failed_judge_rows(results)
     yes_count = 0
     no_count = 0
     total_score = 0
