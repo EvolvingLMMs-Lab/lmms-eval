@@ -18,6 +18,7 @@ from PIL import Image
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -95,6 +96,16 @@ class MultiChoiceRegexFilter(ExtendedRegexFilter):
                 ans_match = re.search(r"<answer>(.*?)</answer>", resp, flags=re.DOTALL)
                 if ans_match:
                     resp = ans_match.group(1).strip()
+                final_answer = extract_final_mcq_answer(resp, sorted(set(choice_to_alpha.values()))) if choice_to_alpha else ""
+                if final_answer:
+                    filtered.append(final_answer)
+                    continue
+                # "A - The pavement is over the building." names its option twice; the fallback below
+                # cannot match the option text because the reply loses its punctuation and the text keeps it.
+                labelled = re.match(r"\(?([A-Z])\)?\s*[-\u2013\u2014:,.]?\s+(.+?)\s*$", resp, flags=re.DOTALL)
+                if labelled and choice_to_alpha.get(next((text for text in choice_to_alpha if text.rstrip(".").lower() == labelled.group(2).rstrip(".").lower()), None)) == labelled.group(1):
+                    filtered.append(labelled.group(1))
+                    continue
                 cleaned = re.sub(r"[^\w\s]", "", resp).strip()
 
                 if fallback_regex is not None:

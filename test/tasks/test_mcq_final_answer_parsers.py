@@ -46,6 +46,20 @@ def _seed(parser, response, letters):
     return parser({"answer": "A", "data_type": "x", "question_id": 0}, [response])["seed_x"]["pred"]
 
 
+def _option_filter(doc):
+    """Apply a task's ``MultiChoiceRegexFilter`` with its YAML settings to one doc."""
+
+    def run(parser, response, letters):
+        regex_filter = parser(regex_pattern=r"(\([A-Z]\))", group_select=0, ignore_case=True, ignore_punctuation=True)
+        return regex_filter.apply([[response]], [doc(letters)])[0]
+
+    return run
+
+
+_metavqa = _option_filter(lambda letters: {"question": "Which object is nearest? Select the best option from: " + "; ".join(f"({x}) {INDEX2ANS[x]}" for x in letters) + "."})
+_crpe = _option_filter(lambda letters: {"text": "What is on the road?\n" + "\n".join(f"{x}. {INDEX2ANS[x]}" for x in letters)})
+
+
 # (module under lmms_eval.tasks, function, call style, offered letters)
 #   "choices+index2ans": f(response, all_choices, index2ans)
 #   "choices":           f(response, all_choices)
@@ -124,6 +138,8 @@ PARSERS = [
     ("prismm_bench.utils", "prismm_pair_match_process_results", lambda f, response, letters: _scored(lambda gold: f({"task_pair_match": {"answer": gold, "letters": list(letters)}}, [response])["exact_match"] == 1.0, letters), "ABCDE"),
     ("tempcompass.utils", "tempcompass_process_results_multi_choice", _tempcompass, "ABCD"),
     ("conbench.utils", "conbench_process_results", lambda f, response, letters: _scored(lambda gold: f({"question_field": "Choices", "answer": gold, "image_id": 0}, [response])["ConScore_D"]["score"] == 1, letters), "ABCD"),
+    ("metavqa.utils", "MultiChoiceRegexFilter", _metavqa, "ABCD"),
+    ("crpe_relation.utils", "MultiChoiceRegexFilter", _crpe, "ABCD"),
 ]
 PARSER_IDS = [f"{module}:{function}" for module, function, _, _ in PARSERS]
 
@@ -323,3 +339,24 @@ def test_vinoground_scores_an_empty_response_as_wrong(monkeypatch):
     results = [vinoground.vinoground_process_results(doc, [response])["vinoground_score"] for doc, response in docs]
     text, video, group = vinoground.vinoground_aggregate_results(results)
     assert (text, video, group) == (99.8, 99.8, 99.8)
+
+
+# Real CRPE options are full sentences that end in a period: "A. The pavement is in front of the building."
+CRPE_OPTIONS = {"A": "The pavement is in front of the building.", "B": "The pavement is over the building.", "C": "The pavement is in the building.", "D": "The pavement is beside the building."}
+
+
+def _crpe_sentences(response):
+    from lmms_eval.tasks.crpe_relation.utils import MultiChoiceRegexFilter
+
+    doc = {"text": "What is the relationship between the pavement and the building?\n" + "\n".join(f"{x}. {t}" for x, t in CRPE_OPTIONS.items())}
+    return MultiChoiceRegexFilter(regex_pattern=r"(\([A-Z]\))", group_select=0, ignore_case=True, ignore_punctuation=True).apply([[response]], [doc])[0]
+
+
+@pytest.mark.parametrize("response_format", ["{x} - {t}", "{x} – {t}", "{x}: {t}", "{x} {t}", "({x}) {t}", "{x}, {t}"])
+@pytest.mark.parametrize("letter", "ABCD")
+def test_crpe_relation_reads_a_label_followed_by_its_option_text(letter, response_format):
+    assert _crpe_sentences(response_format.format(x=letter, t=CRPE_OPTIONS[letter])) == letter
+
+
+def test_crpe_relation_does_not_read_a_label_that_disagrees_with_the_option_text():
+    assert _crpe_sentences("A - " + CRPE_OPTIONS["B"]) != "A"
