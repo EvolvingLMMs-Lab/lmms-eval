@@ -246,6 +246,7 @@ python -m lmms_eval --tasks list_with_num
 - [MMMU](https://mmmu-benchmark.github.io/) (mmmu)
   - MMMU Validation (mmmu_val)
   - MMMU Test (mmmu_test)
+- [MMNeedle](https://mmneedle.github.io/) (`mmneedle`): single-needle localization across seven image-count/grid-size settings. [Data preparation and metrics](../../lmms_eval/tasks/mmneedle/README.md).
 - [MMMU_Pro](https://huggingface.co/datasets/MMMU/MMMU_Pro) (mmmu_pro)
   - MMMU Pro (mmmu_pro)
     - MMMU Pro Original (mmmu_pro_original)

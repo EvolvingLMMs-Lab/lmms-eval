@@ -1,0 +1,30 @@
+dataset_path: json
+test_split: test
+output_type: generate_until
+doc_to_text: !function utils.mmneedle_doc_to_text
+doc_to_visual: !function utils.mmneedle_doc_to_visual
+doc_to_messages: !function utils.mmneedle_doc_to_messages
+doc_to_target: !function utils.mmneedle_doc_to_target
+process_results: !function utils.mmneedle_process_results
+generation_kwargs:
+  max_new_tokens: 300
+  until: []
+filter_list:
+  - name: "none"
+    filter:
+      - function: !function utils.MMNeedleResponseFilter
+metric_list:
+  - metric: positive_existence
+    aggregation: mean
+    higher_is_better: true
+  - metric: positive_index
+    aggregation: mean
+    higher_is_better: true
+  - metric: positive_exact
+    aggregation: mean
+    higher_is_better: true
+  - metric: negative_existence
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

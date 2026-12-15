@@ -1,0 +1,5 @@
+include: _default_template_yaml
+task: mmneedle_m10_8x8
+dataset_kwargs:
+  data_files:
+    test: data/mmneedle/m10_8x8.jsonl
