@@ -1,6 +1,8 @@
 import os
 import re
 
+from loguru import logger as eval_logger
+
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 dir_name = os.path.dirname(os.path.abspath(__file__))
@@ -200,9 +202,13 @@ def _aggregate_scores(results: list[dict]) -> dict[str, float]:
             raise ValueError(f"Duplicate NaturalBench index: {index}")
         group[slot] = result["score"]
 
-    for group_id, group in groups.items():
-        if len(group) != 4:
-            raise ValueError(f"Incomplete NaturalBench group {group_id}: expected 4 rows, got {len(group)}.")
+    # --limit can stop inside a group; score the complete groups and say which rows were left out.
+    incomplete = {group_id: group for group_id, group in groups.items() if len(group) != 4}
+    if incomplete:
+        eval_logger.warning(f"NaturalBench: skipping {len(incomplete)} incomplete group(s) {sorted(incomplete)} ({sum(map(len, incomplete.values()))} rows); only whole groups of four rows are scored.")
+    groups = {group_id: group for group_id, group in groups.items() if group_id not in incomplete}
+    if not groups:
+        raise ValueError("NaturalBench requires at least one complete group of four rows.")
     return get_scores(groups)
 
 

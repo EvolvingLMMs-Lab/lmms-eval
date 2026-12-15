@@ -28,6 +28,13 @@ def test_full_split_in_rank_order_matches_original_scoring() -> None:
     assert _metrics(rows[::2] + rows[1::2]) == _metrics(rows) == utils.get_scores(groups)
 
 
+def test_limit_that_stops_inside_a_group_scores_the_complete_groups() -> None:
+    # --limit 6 gives one whole group and half of the next one: the whole group is scored, the half group is skipped.
+    rows = [{"id": i, "score": score} for i, score in enumerate([1, 0, 0, 1, 1, 1])]
+    assert _metrics(rows) == {"G_Acc": 1.0, "Q_Acc": 1.0, "I_Acc": 1.0, "Acc": 1.0}
+    assert _metrics(rows[::-1]) == _metrics(rows)
+
+
 @pytest.mark.parametrize("indices", [[], [0, 1, 2], [1, 2, 3, 4], [0, 1, 2, 2], [0, 1, 2, 3] * 2, [-4, -3, -2, -1]])
 def test_rejects_invalid_groups(indices: list[int]) -> None:
     with pytest.raises(ValueError, match="NaturalBench"):
