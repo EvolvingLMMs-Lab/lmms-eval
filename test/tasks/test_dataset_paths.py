@@ -20,7 +20,8 @@ CUSTOM_CLASS = re.compile(r"^class:", re.MULTILINE)
 
 def _task_configs():
     for path in sorted(TASKS_DIR.rglob("*")):
-        if path.is_file() and (path.suffix == ".yaml" or path.name.endswith("_yaml")):
+        # Templates are extensionless (``_default_template_yaml``, ``_default_yaml_template``, ``_o3_default``), so take every file without a suffix too.
+        if path.is_file() and (path.suffix in {".yaml", ".yml"} or "." not in path.name):
             yield path
 
 
