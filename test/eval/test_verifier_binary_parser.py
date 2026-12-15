@@ -29,6 +29,9 @@ from lmms_eval.verifiers.openai import OpenAIVerifier
         "0分，答案是12",
         "No",
         "",
+        "1 error found. Verdict: Wrong",
+        "Yes, I checked it. Verdict: Incorrect",
+        "Correct_or_not: Incorrect",
     ],
 )
 def test_negative_and_non_verdict_replies_return_false(reply):
@@ -56,6 +59,9 @@ def test_negative_and_non_verdict_replies_return_false(reply):
         "Yes",
         "yes, it matches",
         "True",
+        "No errors found. Verdict: Correct",
+        "The incorrect option is B. Verdict: Correct",
+        "0 mistakes.\nVerdict: **Correct**",
     ],
 )
 def test_positive_verdicts_return_true(reply):

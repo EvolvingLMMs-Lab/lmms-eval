@@ -11,7 +11,7 @@ them from the batch-level ``Filter`` system in ``lmms_eval.filters``.
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 
 @dataclass
@@ -76,13 +76,27 @@ _BINARY_VERDICT = re.compile(
 )
 
 
+_VERDICT_FIELD = re.compile(r"\b(?:verdict|correct_or_not|judge?ment)\s*:", re.IGNORECASE | re.ASCII)
+
+
+def _find_verdict(text: str) -> Optional[bool]:
+    if _NEGATIVE_ONLY.search(text):
+        return False
+    match = _BINARY_VERDICT.search(text)
+    return bool(match.group("pos")) if match else None
+
+
 def parse_binary_response(text: str) -> bool:
     """Parse a judge response into True (correct) or False (incorrect).
 
     Handles common LLM judge formats: CORRECT/INCORRECT, 1/0, Yes/No.
+    An explicit field such as ``Verdict: Correct`` wins over words in the explanation.
     """
     stripped = text.strip()
-    if not stripped or _NEGATIVE_ONLY.search(stripped):
-        return False
-    match = _BINARY_VERDICT.search(stripped)
-    return bool(match and match.group("pos"))
+    fields = list(_VERDICT_FIELD.finditer(stripped))
+    if fields:
+        field_line = stripped[fields[-1].end() :].strip().split("\n", 1)[0]
+        verdict = _find_verdict(field_line)
+        if verdict is not None:
+            return verdict
+    return bool(_find_verdict(stripped))
