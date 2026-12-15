@@ -172,7 +172,7 @@ accelerate launch --num_processes 8 --main_process_port 10000 -m lmms_eval \
 
 # For Xcomposer-4kHD
 accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
-    --model xcomposer2_4khd \
+    --model xcomposer2_4KHD \
     --model_args pretrained="internlm/internlm-xcomposer2-4khd-7b" \
     --tasks $TASK \
     --batch_size 1 \
@@ -360,7 +360,7 @@ python -m lmms_eval \
 
 ```bash
 cd /path/to/lmms-eval
-python3 -m pip install -e .
+python -m pip install -e ".[gemini,audio]"
 
 export GOOGLE_API_KEY="<YOUR_API_KEY>"
 
@@ -371,7 +371,7 @@ TASK_SUFFIX="${TASK//,/_}"
 echo $TASK_SUFFIX
 
 python -m lmms_eval \
-    --model gemini_audio \
+    --model gemini \
     --model_args model_version=$MODEL_VERSION \
     --tasks $TASK \
     --batch_size 1 \
@@ -431,7 +431,7 @@ TASK_SUFFIX="${TASK//,/_}"
 echo $TASK_SUFFIX
 
 accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
-    --model llavavid \
+    --model llava_vid \
     --model_args pretrained=$CKPT_PATH,conv_template=$CONV_TEMPLATE,video_decode_backend=decord,max_frames_num=32 \
     --tasks $TASK \
     --batch_size 1 \
@@ -496,52 +496,15 @@ accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
 
 
 ### MPlug-Owl
-Notice that this model will takes long time to load, please be patient :)
 
-```bash
-cd /path/to/lmms-eval
-python3 -m pip install -e .;
-
-# It has to use an old transformers version to run
-python3 -m pip install av sentencepiece protobuf==3.20 transformers==4.28.1 einops;
-
-TASK=$1
-echo $TASK
-TASK_SUFFIX="${TASK//,/_}"
-echo $TASK_SUFFIX
-
-accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
-    --model mplug_owl_video \
-    --tasks $TASK \
-    --batch_size 1 \
-    --log_samples \
-    --log_samples_suffix $TASK_SUFFIX \
-    --output_path ./logs/ 
-
-```
-
+The CLI cannot currently load mPLUG-Owl video. The `mplug_owl_video` wrapper
+imports `lmms_eval.models.mplug_owl_video`, which was removed from the
+repository in v0.4.
 
 ### Video-ChatGPT
 
-```bash
-cd /path/to/lmms-eval
-python3 -m pip install -e .;
-
-python3 -m pip install sentencepiece av;
-
-TASK=$1
-echo $TASK
-TASK_SUFFIX="${TASK//,/_}"
-echo $TASK_SUFFIX
-
-accelerate launch --num_processes 8 --main_process_port 12345 -m lmms_eval \
-    --model video_chatgpt \
-    --tasks $TASK \
-    --batch_size 1 \
-    --log_samples \
-    --log_samples_suffix $TASK_SUFFIX \
-    --output_path ./logs/ 
-```
+The CLI cannot currently load Video-ChatGPT. The `videoChatGPT` registry
+entry points to `videoChatGPT.py`, but the wrapper is named `video_chatgpt.py`.
 
 ### MovieChat
 
@@ -598,7 +561,7 @@ cd /path/to/lmms-eval
 python3 -m pip install -e .;
 
 git clone https://github.com/rese1f/aurora.git
-mv /path/to/aurora/src/xtuner/xtuner /path/to/lmms-eval/lmms_eval/models/xtuner-aurora
+mv /path/to/aurora/src/xtuner/xtuner /path/to/lmms-eval/lmms_eval/models/aurora_xtuner
 
 TASK=$1
 echo $TASK
