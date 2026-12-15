@@ -88,6 +88,15 @@ def test_a_repeated_option_is_still_one_option():
         ("DITM Options", "ITM Options", 0.0),
         ("123456789", "1234567890", 0.0),
         ("1234567890", "123456789", 0.0),
+        ("\\frac{3}{4}", "-\\frac{3}{4}", 0.0),
+        ("-\\frac{3}{4}", "\\frac{3}{4}", 0.0),
+        ("\\hbar \\omega_{L} / c", "-\\hbar \\omega_{L} / c", 0.0),
+        ("123456789", "-123456789", 0.0),
+        ("123456789", "\u2212123456789", 0.0),
+        ("123456789", "±123456789", 0.0),
+        ("- 1234567890123456789", "1234567890123456789", 0.0),
+        ("- the United States of America", "the United States of America", 1.0),
+        ("1234567890123456789 -", "1234567890123456789", 1.0),
         ("Joint-CNN model", "Joint-CNN model.", 1.0),
         ("(the Joint-CNN model)", "the Joint-CNN model", 1.0),
         ("$1,234,567.89", "1,234,567.89", 1.0),
@@ -98,3 +107,19 @@ def test_a_repeated_option_is_still_one_option():
 )
 def test_near_match_tolerates_symbols_only(prediction, ground_truth, expected):
     assert relax_exact_match(prediction, ground_truth) == expected
+
+
+@pytest.mark.parametrize(
+    ("response", "ground_truth", "expected"),
+    [
+        ("\\boxed{\\frac{3}{4}}", "-\\frac{3}{4}", 0),
+        ("\\boxed{-\\frac{3}{4}}", "-\\frac{3}{4}", 1.0),
+        ("\\boxed{\\hbar \\omega_{L} / c}", "-\\hbar \\omega_{L} / c", 0),
+        ("\\boxed{\\frac{\\alpha Q^{2}}{32 \\pi^{2} \\varepsilon_{0}^{2} r^{4}}}", "-\\frac{\\alpha Q^{2}}{32 \\pi^{2} \\varepsilon_{0}^{2} r^{4}}", 0),
+        ("\\boxed{123456789}", "-123456789", 0),
+        ("\\boxed{+123456789}", "123456789", 1.0),
+        ("\\boxed{±123456789}", "123456789", 0),
+    ],
+)
+def test_compute_score_preserves_arithmetic_signs(response, ground_truth, expected):
+    assert _credit(response, ground_truth) == expected

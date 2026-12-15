@@ -387,10 +387,21 @@ def _selects_several_choices(predict_str: str) -> bool:
     return len(set(re.findall(r"[A-H]", predict_str))) > 1
 
 
+_SIGN_SYMBOLS = frozenset("-−±")
+
+
 def _differs_by_symbols_only(part: str, whole: str) -> bool:
-    """Whether ``whole`` adds only punctuation or symbols around ``part``, no letter or digit."""
+    """Whether ``whole`` adds only punctuation or symbols around ``part``, no letter, digit or sign.
+
+    A sign stands in front of a value. A dash after the text, or a list dash
+    before a word ("- United Kingdom"), is punctuation.
+    """
     start = whole.find(part)
-    return not any(character.isalnum() for character in whole[:start] + whole[start + len(part) :])
+    before, after = whole[:start], whole[start + len(part) :]
+    if any(character.isalnum() for character in before + after):
+        return False
+    list_dash = re.fullmatch(r"\s*[-\u2212]\s+", before) and re.match(r"[^\W\d_]{2}", part)
+    return bool(list_dash) or not _SIGN_SYMBOLS.intersection(before)
 
 
 def relax_exact_match(predict_str: str, ground_truth: str, relax_portion: float = 0.9) -> float:
