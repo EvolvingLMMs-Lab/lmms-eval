@@ -298,13 +298,13 @@ def parse_eval_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         "--apply_chat_template",
         action="store_true",
         default=False,
-        help="If True, applies the chat template to the prompt",
+        help="Not supported: lmms-eval models format their own prompts. Setting it stops the run with an error.",
     )
     parser.add_argument(
         "--fewshot_as_multiturn",
         action="store_true",
         default=False,
-        help="If True, uses the fewshot as a multi-turn conversation",
+        help="Not supported (it requires --apply_chat_template). Setting it stops the run with an error.",
     )
     parser.add_argument(
         "--show_config",
@@ -691,11 +691,7 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
     if (args.log_samples or args.predict_only) and not args.output_path:
         raise ValueError("Specify --output_path if providing --log_samples or --predict_only")
 
-    if args.fewshot_as_multiturn and args.apply_chat_template is False:
-        raise ValueError("If fewshot_as_multiturn is set, apply_chat_template must be set to True.")
-
-    if (args.num_fewshot is None or args.num_fewshot == 0) and args.fewshot_as_multiturn:
-        raise ValueError("If fewshot_as_multiturn is set, num_fewshot must be greater than 0.")
+    evaluator.reject_apply_chat_template(args.apply_chat_template or args.fewshot_as_multiturn)
 
     if args.include_path is not None:
         eval_logger.info(f"Including path: {args.include_path}")

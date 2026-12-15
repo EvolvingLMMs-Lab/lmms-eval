@@ -45,7 +45,7 @@ Homepage: https://github.com/openai/grade-school-math
 - `gsm8k_cot`: GSM8K with Chain-of-Thought
 - `gsm8k_cot_self_consistency`: GSM8K with Chain-of-Thought and Self-Consistency
 - `gsm8k_cot_llama`: GSM8K with prompt formatting modified to conform to the evaluation settings described by Meta here: https://huggingface.co/datasets/meta-llama/Meta-Llama-3.1-8B-Instruct-evals/viewer/Meta-Llama-3.1-8B-Instruct-evals__gsm8k__details?row=0
-    - Use this task with --fewshot_as_multiturn and --apply_chat_template to replicate Meta's reported performance.
+    - Meta's reported performance uses few-shot examples as chat turns (`--fewshot_as_multiturn --apply_chat_template` in lm-evaluation-harness). lmms-eval does not support those flags, so scores from this task are not directly comparable.
 
 
 ### Checklist

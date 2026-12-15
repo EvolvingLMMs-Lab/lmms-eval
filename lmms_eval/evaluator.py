@@ -481,6 +481,21 @@ def _process_document_results(item, *, task: Task, filter_key: str, reasoning_ta
     return _ProcessedDocument(metrics=metrics, per_sample_scores=per_sample_scores, logged_sample=logged_sample)
 
 
+def reject_apply_chat_template(apply_chat_template: bool) -> None:
+    """Raise before any model loads when ``apply_chat_template`` is requested.
+
+    The option comes from lm-evaluation-harness, but no lmms-eval model provides the ``apply_chat_template`` /
+    ``chat_template`` attributes it reads, and the few-shot sampler lacks the chat-context methods it calls, so a
+    run that sets it can only crash after the model has loaded. lmms-eval models format their own prompts instead.
+    """
+    if apply_chat_template:
+        raise ValueError(
+            "apply_chat_template (and fewshot_as_multiturn, which needs it) is not supported: lmms-eval models format "
+            "their own prompts, chat models from the task's doc_to_messages and simple models with their own "
+            "conversation templates. Run without --apply_chat_template and --fewshot_as_multiturn."
+        )
+
+
 @positional_deprecated
 def simple_evaluate(
     model,
@@ -606,6 +621,8 @@ def simple_evaluate(
         eval_logger.info(" | ".join(seed_message))
 
     assert tasks != [], "No tasks specified, or no tasks found. Please verify the task names."
+
+    reject_apply_chat_template(apply_chat_template)
 
     process_docs_parallel = int(process_docs_parallel)
     if process_docs_parallel < 1:
@@ -1207,6 +1224,8 @@ def evaluate(
     :return
         Dictionary of results
     """
+
+    reject_apply_chat_template(apply_chat_template)
 
     process_docs_parallel = int(process_docs_parallel)
     if process_docs_parallel < 1:
