@@ -1,5 +1,10 @@
 dataset_path: JunlinHan/Multi-Level_Existence_Bench
-dataset_name: "default"
+dataset_kwargs:
+  # The repo holds data.jsonl next to an images/ folder. Without data_files, datasets loads it as an
+  # image folder with only an `image` column, since image folders read metadata.jsonl and not data.jsonl.
+  data_files:
+    train: data.jsonl
+  revision: ff9ad4a7fc6fa7ba46e833882d7290f54b190456 # keep in sync with REVISION in utils.py
 test_split: train
 
 output_type: generate_until
