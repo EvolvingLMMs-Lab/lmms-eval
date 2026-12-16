@@ -1,10 +1,26 @@
-import io
-import multiprocessing
+import os
 import pathlib
-from multiprocessing.queues import Empty
-from unittest.mock import patch
+import signal
+import subprocess
+import sys
+import tempfile
 
 BIG_BENCH_PATH = pathlib.Path(__file__).resolve().parent.parent.parent
+
+# Runs the program file as `__main__`. `input()` reads one line from stdin and does not print its prompt,
+# as the official scorer (which replaces `input`) does: the expected outputs contain no prompts.
+_LAUNCHER = """\
+import builtins, runpy, sys
+
+def _input(prompt=""):
+    line = sys.stdin.readline()
+    if not line:
+        raise EOFError("EOF when reading a line")
+    return line.rstrip("\\n")
+
+builtins.input = _input
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
 
 
 class ProgramJudge:
@@ -34,42 +50,39 @@ class CodeTester:
         self.verbose = verbose
 
     def run_user_code(self, input_data):
-        input_str = "\n".join(input_data) + "\n"
-        output_queue = multiprocessing.Queue()
-        process = multiprocessing.Process(target=self.target, args=(output_queue, input_str))
-        process.start()
+        """Run the program as a script in a fresh interpreter, with the test input on stdin.
 
-        process.join(self.timeout)
-        if process.is_alive():
-            process.terminate()
-            return "ERROR: Code execution exceeded the time limit."
+        The program runs as `__main__` in its own namespace, so its functions can call each other, and it can
+        read input with `input()` or `sys.stdin`. The child process holds only the program and its input, not
+        this tester or the expected outputs.
+        """
+        input_bytes = ("\n".join(input_data) + "\n").encode("utf-8", "replace")
+        with tempfile.TemporaryDirectory() as workdir:
+            workdir = pathlib.Path(workdir)
+            # The program goes through a file, not argv: argv is limited to about 128 KB and cannot hold null bytes or lone surrogates.
+            # stdout and stderr go to files, not pipes: a child process left behind by the program would keep a pipe open until the time limit.
+            script = workdir / "program.py"
+            script.write_text(self.user_code, encoding="utf-8", errors="surrogatepass")
+            with open(workdir / "stdout.txt", "wb") as stdout, open(workdir / "stderr.txt", "wb") as stderr:
+                process = subprocess.Popen([sys.executable, "-I", "-X", "utf8", "-c", _LAUNCHER, str(script)], stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, cwd=workdir, start_new_session=True)
+                try:
+                    process.communicate(input_bytes, timeout=self.timeout)
+                except subprocess.TimeoutExpired:
+                    self._kill_process_group(process)
+                    return "ERROR: Code execution exceeded the time limit."
+            if process.returncode != 0:
+                error = (workdir / "stderr.txt").read_text(encoding="utf-8", errors="replace").strip().splitlines()
+                return f"ERROR during execution: {error[-1] if error else f'exit code {process.returncode}'}"
+            return (workdir / "stdout.txt").read_text(encoding="utf-8", errors="replace").rstrip()
 
+    @staticmethod
+    def _kill_process_group(process):
+        """Kill the program and every process it started. The program is not reaped yet, so its process group id cannot belong to another process."""
         try:
-            result = output_queue.get(timeout=10)  # Add timeout for queue retrieval
-        except Empty:
-            return "ERROR: No output was produced before timeout."
-        finally:
-            output_queue.close()  # Close the queue to release resources
-            output_queue.join_thread()  # Ensure all items in the queue are processed
-
-        return result
-
-    def target(self, output_queue, input_str):
-        contains_main_block = 'if __name__ == "__main__":' in self.user_code
-        stdout = io.StringIO()
-        try:
-            with patch("builtins.input", side_effect=input_str.splitlines()):
-                with patch("sys.stdout", new=stdout):
-                    if contains_main_block:
-                        # If the user code contains the main block, execute in the context of __name__ == "__main__"
-                        exec(self.user_code, {"__name__": "__main__"})
-                    else:
-                        # Otherwise, just execute the user code directly
-                        exec(self.user_code)
-        except Exception as e:
-            output_queue.put(f"ERROR during execution: {e}")
-        else:
-            output_queue.put(stdout.getvalue().rstrip())
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        process.wait()
 
     def evaluate_test_case(self, input_data, expected_output):
         output = self.run_user_code(input_data)
