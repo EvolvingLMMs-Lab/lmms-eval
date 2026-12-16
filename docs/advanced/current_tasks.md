@@ -555,6 +555,7 @@ python -m lmms_eval --tasks list_with_num
 ## 6. Mathematical Reasoning Tasks
 
 - [AIME](https://artofproblemsolving.com/wiki/index.php/AIME_Problems_and_Solutions) (aime)
+  - AIME 2026 (`aime26`, `aime26_agg8`): 30 problems from AIME 2026 I & II via [MathArena/aime_2026](https://huggingface.co/datasets/MathArena/aime_2026). [Task guide](../../lmms_eval/tasks/aime/README.md).
 - [DynaMath](https://dynamath.github.io/) (dynamath)
 - [GSM8K](https://github.com/openai/grade-school-math) (gsm8k)
 - [MathCanvas](https://huggingface.co/datasets/shiwk24/MathCanvas-Bench) (mathcanvas)

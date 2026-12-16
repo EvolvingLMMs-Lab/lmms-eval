@@ -28,7 +28,28 @@ The dataset uses problems from AIME competitions, formatted for language model e
 - `aime24_nofigures`: AIME 2024 problems without figures
 - `aime24_figures`: AIME 2024 problems with figures
 - `aime25_nofigures`: AIME 2025 problems without figures
+- `aime26`: AIME 2026 (all 30 problems from AIME 2026 I & II, greedy decoding)
+- `aime26_agg8`: AIME 2026 with 8-sample aggregation (`exact_match`, `cov@2/4/8`, `maj@2/4/8`, `avg@2/4/8`)
 - Various aggregated versions (agg8, agg64) for multiple sampling
+
+### AIME 2026 (`aime26`, `aime26_agg8`)
+
+- **Dataset:** [`MathArena/aime_2026`](https://huggingface.co/datasets/MathArena/aime_2026) (`default` config, `train` split, 30 text-only LaTeX problems covering AIME 2026 I and II; integer answers in `0`–`999`)
+- **Pinned revision:** `d61f486805306e6e6b5913504c07763a99e1b112`
+- **License:** CC BY-NC-SA 4.0
+- **Prompt & Grading:** Follows the [MathArena](https://github.com/eth-sri/matharena) instruction (`Put your final answer within \boxed{}. The answer is an integer between 0 and 999 inclusive.`) and uses deterministic exact integer extraction/matching in `aime26_utils.py` (no external LLM judge required). Supports both chat (`doc_to_messages`) and simple (`doc_to_text`) model backends, handles leading zeros (e.g., `042` vs `42`), nested LaTeX formatting inside `\boxed{...}` / `\fbox{...}`, and `<think>...</think>` / `<answer>...</answer>` tags.
+
+Example command:
+
+```bash
+python -m lmms_eval \
+  --model qwen2_5_vl \
+  --model_args pretrained=Qwen/Qwen2.5-VL-7B-Instruct \
+  --tasks aime26 \
+  --batch_size 1 \
+  --log_samples \
+  --output_path ./logs/aime26
+```
 
 ### Evaluation
 
