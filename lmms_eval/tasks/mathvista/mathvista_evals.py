@@ -304,7 +304,8 @@ class MathVistaEvaluator:
 
         elif answer_type == "integer":
             try:
-                extraction = str(int(float(extraction)))
+                value = float(extraction)
+                extraction = str(int(value)) if value.is_integer() else None
             except Exception:
                 extraction = None
 
