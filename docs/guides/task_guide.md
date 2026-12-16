@@ -56,10 +56,14 @@ Other:
 
 We recommend to browse existing tasks in the `lmms_eval/tasks` folder to get a sense of the different options available. 
 
-Here we will provide some explanations on the existing tasks and how to define new tasks. Here we use MME as an example.
+This example uses the [built-in MME task](../../lmms_eval/tasks/mme/mme.yaml).
+Keep the YAML next to [MME's `utils.py`](../../lmms_eval/tasks/mme/utils.py) so
+the `!function utils.*` references resolve. MME does not define a custom
+`doc_to_messages`: for chat models, the framework builds a user turn from
+the image returned by `doc_to_visual` followed by the question from `doc_to_text`.
 
 ```yaml
-dataset_path: lmms-lab/MME # The name of the dataset as listed by HF in the datasets Hub.
+dataset_path: lmms-lab-encoder/MME # The name of the dataset as listed by HF in the datasets Hub.
 dataset_kwargs:
   token: True # Auxiliary arguments that `datasets.load_dataset` accepts. This can be used to specify arguments such as `data_files` or `data_dir` if you want to use local datafiles such as json or csv.
 task: "mme" # The name of the task, this should be registered in the task manager. If successful, you can call lmms_eval with this task name by setting `--tasks mme`.
@@ -68,7 +72,6 @@ output_type: generate_until # The type of model output for the given task. Optio
 doc_to_visual: !function utils.mme_doc_to_visual # The function to process a sample into the appropriate visual input for the model. 
 doc_to_text: !function utils.mme_doc_to_text # The function to process a sample into the appropriate text input for the model.
 doc_to_target: "answer" # The function or column to process a sample into the appropriate target output for the model.
-doc_to_messages: !function utils.mme_doc_to_messages # The function to process a sample into interleaved format.
 generation_kwargs: # Auxiliary arguments for the `generate` function from HF transformers library. This would be used in different models files.
   max_new_tokens: 16
   temperature: 0
@@ -243,47 +246,7 @@ Contributing a new task can be daunting! Luckily, much of the work has often bee
 
 **Generation-based tasks:**
 
-- MME (`lmms_eval/tasks/mme/mme.yaml`)
-
-```yaml
-dataset_path: lmms-lab/MME
-dataset_kwargs:
-  token: True
-task: "mme"
-test_split: test
-output_type: generate_until
-doc_to_visual: !function utils.mme_doc_to_visual
-doc_to_text: !function utils.mme_doc_to_text
-doc_to_target: "answer"
-generation_kwargs:
-  max_new_tokens: 16
-  temperature: 0
-  top_p: 1.0
-  num_beams: 1
-  do_sample: false
-# The return value of process_results will be used by metrics
-process_results: !function utils.mme_process_results
-# Note that the metric name can be either a registered metric function (such as the case for GQA) or a key name returned by process_results
-# e.g. Following metrics `mme_perception_score` is custom defined. 
-# So `mme_process_results` function should return the dict `{"mme_perception_score": {sub_k:sub_v, ..., } }`
-# And the `mme_aggregate_results` function could get the dict `{sub_k:sub_v, ..., }`, and use the information to gather the final accuracy.
-metric_list:
-  - metric: mme_perception_score
-    aggregation: !function utils.mme_aggregate_results
-    higher_is_better: true
-  - metric: mme_cognition_score
-    aggregation: !function utils.mme_aggregate_results
-    higher_is_better: true
-lmms_eval_specific_kwargs:
-  default:
-    pre_prompt: ""
-    post_prompt: "\nAnswer the question using a single word or phrase."
-  qwen_vl:  
-    pre_prompt: ""
-    post_prompt: " Answer:"
-metadata:
-  - version: 0.0
-```
+- [MME](../../lmms_eval/tasks/mme/mme.yaml): see the [annotated YAML example](#using-yaml-configurations-to-define-tasks) above and the [scoring functions](../../lmms_eval/tasks/mme/utils.py). MME groups two answers per question ID within each category, so keep the pairs together when preparing a subset.
 
 ### Audio Task Example
 
