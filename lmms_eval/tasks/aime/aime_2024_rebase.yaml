@@ -6,7 +6,7 @@ dataset_name: default
 process_docs: !function utils.process_docs_aime_2024
 output_type: generate_until
 test_split: train
-doc_to_text: !function utils.doc_to_text_aime_2024
+doc_to_text: !function utils.doc_to_text
 doc_to_target: answer
 process_results: !function utils.process_results
 generation_kwargs:
