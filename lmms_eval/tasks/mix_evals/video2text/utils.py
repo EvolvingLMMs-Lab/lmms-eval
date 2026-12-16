@@ -138,9 +138,9 @@ cache_dir = os.path.join(HF_HOME, cache_dir)
 cache_dir = os.path.join(cache_dir)
 
 
-def mix_evals_doc_to_visual(doc, modality):
+def mix_evals_doc_to_visual(doc, modality, *, input_field="input_file"):
     visual = []
-    for video_path in doc["input_file"]:
+    for video_path in doc[input_field]:
         video_path = os.path.join(cache_dir, video_path)
         if os.path.exists(video_path):
             video_path = video_path
@@ -160,6 +160,10 @@ def mix_evals_doc_to_visual(doc, modality):
 
 def mix_evals_video2text_doc_to_visual(doc):
     return mix_evals_doc_to_visual(doc, "video")
+
+
+def mix_evals_video2text_doc_to_visual_open_convs(doc):
+    return mix_evals_doc_to_visual(doc, "video", input_field="first_turn_inputs")
 
 
 def mix_evals_image2text_doc_to_visual(doc):
@@ -250,7 +254,7 @@ def mix_evals_video2text_doc_to_text_open_2nd_convs(doc, lmms_eval_specific_kwar
 
 def mix_evals_video2text_process_results_open_convs(doc, result):
     pred = result[0]
-    return {"submission": {"pred": pred, "question_idx": doc["question_index"], "first_turn_video_caption": doc["first_turn_video_caption"], "target": ""}}
+    return {"submission": {"pred": pred, "question_idx": doc["id"], "target": ""}}
 
 
 def mix_evals_video2text_process_results_freeform(doc, result):
