@@ -5,7 +5,7 @@ Dataset: JunlinHan/Multi-Level_Existence_Bench
 Paper: "Learning to See Before Seeing" (https://junlinhan.github.io/projects/lsbs/)
 
 Dataset schema:
-  - image:       PIL Image (imagefolder, loaded from images/ dir)
+  - image:       str  file name under images/ in the dataset repo  e.g. "0.png"
   - question:    str  e.g. "Which of the following appears in this image?"
   - choices:     list[str]  e.g. ["curtain", "television", "cabinet", "mirror"]
   - answer:      str  the correct answer TEXT  e.g. "cabinet"
@@ -22,7 +22,12 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
+from huggingface_hub import hf_hub_download
 from loguru import logger as eval_logger
+from PIL import Image
+
+REPO_ID = "JunlinHan/Multi-Level_Existence_Bench"
+REVISION = "ff9ad4a7fc6fa7ba46e833882d7290f54b190456"  # keep in sync with _default_template_yaml
 
 # Map sub_task string to a human-readable category name
 SUB_TASK_MAP = {
@@ -90,8 +95,10 @@ def _answer_to_letter(doc: Dict) -> str:
 
 
 def mle_bench_doc_to_visual(doc: Dict) -> List:
-    """Return the image as a list (lmms-eval convention)."""
-    return [doc["image"].convert("RGB")]
+    """Download the row's image from the dataset repo and return it as a list (lmms-eval convention)."""
+    path = hf_hub_download(REPO_ID, f"images/{doc['image']}", repo_type="dataset", revision=REVISION)
+    with Image.open(path) as image:
+        return [image.convert("RGB")]
 
 
 def mle_bench_doc_to_text(doc: Dict, lmms_eval_specific_kwargs: Optional[Dict[str, Any]] = None) -> str:
