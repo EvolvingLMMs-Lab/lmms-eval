@@ -1,8 +1,7 @@
-import io
-import multiprocessing
 import pathlib
-from multiprocessing.queues import Empty
-from unittest.mock import patch
+import subprocess
+import sys
+import tempfile
 
 BIG_BENCH_PATH = pathlib.Path(__file__).resolve().parent.parent.parent
 
@@ -34,42 +33,29 @@ class CodeTester:
         self.verbose = verbose
 
     def run_user_code(self, input_data):
+        """Run the program as a script in a fresh interpreter, with the test input on stdin.
+
+        The program runs as `__main__` in its own namespace, so its functions can call each other, and it can
+        read input with `input()` or `sys.stdin`. The child process holds only the program and its input, not
+        this tester or the expected outputs.
+        """
         input_str = "\n".join(input_data) + "\n"
-        output_queue = multiprocessing.Queue()
-        process = multiprocessing.Process(target=self.target, args=(output_queue, input_str))
-        process.start()
-
-        process.join(self.timeout)
-        if process.is_alive():
-            process.terminate()
-            return "ERROR: Code execution exceeded the time limit."
-
-        try:
-            result = output_queue.get(timeout=10)  # Add timeout for queue retrieval
-        except Empty:
-            return "ERROR: No output was produced before timeout."
-        finally:
-            output_queue.close()  # Close the queue to release resources
-            output_queue.join_thread()  # Ensure all items in the queue are processed
-
-        return result
-
-    def target(self, output_queue, input_str):
-        contains_main_block = 'if __name__ == "__main__":' in self.user_code
-        stdout = io.StringIO()
-        try:
-            with patch("builtins.input", side_effect=input_str.splitlines()):
-                with patch("sys.stdout", new=stdout):
-                    if contains_main_block:
-                        # If the user code contains the main block, execute in the context of __name__ == "__main__"
-                        exec(self.user_code, {"__name__": "__main__"})
-                    else:
-                        # Otherwise, just execute the user code directly
-                        exec(self.user_code)
-        except Exception as e:
-            output_queue.put(f"ERROR during execution: {e}")
-        else:
-            output_queue.put(stdout.getvalue().rstrip())
+        with tempfile.TemporaryDirectory() as workdir:
+            try:
+                completed = subprocess.run(
+                    [sys.executable, "-I", "-c", self.user_code],
+                    input=input_str,
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout,
+                    cwd=workdir,
+                )
+            except subprocess.TimeoutExpired:
+                return "ERROR: Code execution exceeded the time limit."
+        if completed.returncode != 0:
+            error = completed.stderr.strip().splitlines()
+            return f"ERROR during execution: {error[-1] if error else f'exit code {completed.returncode}'}"
+        return completed.stdout.rstrip()
 
     def evaluate_test_case(self, input_data, expected_output):
         output = self.run_user_code(input_data)
