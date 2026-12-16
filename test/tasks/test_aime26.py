@@ -1,3 +1,4 @@
+from itertools import permutations
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,10 +15,12 @@ from lmms_eval.tasks.aime.aime26_utils import (
     aime26_doc_to_messages,
     aime26_doc_to_target,
     aime26_doc_to_text,
+    aime26_doc_to_visual,
     aime26_process_results,
     extract_aime26_answer,
     extract_last_boxed,
     normalize_aime_integer,
+    normalize_gold_answer,
 )
 from lmms_eval.utils import load_yaml_config
 
@@ -46,6 +49,7 @@ def test_aime26_yaml_loads_pinned_config_and_functions(yaml_name, expected_task,
     assert len(config["dataset_kwargs"]["revision"]) == 40
     assert config["test_split"] == "train"
     assert config.get("repeats", 1) == expected_repeats
+    assert config["doc_to_visual"].__name__ == "aime26_doc_to_visual"
     assert config["doc_to_text"].__name__ == "aime26_doc_to_text"
     assert config["doc_to_messages"].__name__ == "aime26_doc_to_messages"
     assert config["doc_to_target"].__name__ == "aime26_doc_to_target"
@@ -81,7 +85,7 @@ def test_task_manager_loads_aime26_for_simple_and_chat_backends(task_type, expec
     task = loaded["aime26"]
     assert isinstance(task, expected_cls)
     doc = task.test_docs()[1]
-    assert task.doc_to_visual(doc) is None
+    assert task.doc_to_visual(doc) == []
     assert task.doc_to_target(doc) == "396"
     prompt = task.doc_to_text(doc)
     assert prompt.startswith(DEFAULT_PRE_PROMPT)
@@ -94,7 +98,9 @@ def test_task_manager_loads_aime26_for_simple_and_chat_backends(task_type, expec
         assert parsed.to_hf_messages() == [{"role": "user", "content": [{"type": "text", "text": prompt}]}]
         assert parsed.to_openai_messages() == [{"role": "user", "content": [{"type": "text", "text": prompt}]}]
 
-    assert task.process_results(doc, ["$\\boxed{0396}$"])["exact_match"] == 1.0
+    single_metrics = task.process_results(doc, ["$\\boxed{0396}$"])
+    assert set(single_metrics.keys()) == {"exact_match", "extracted_answers"}
+    assert single_metrics["exact_match"] == 1.0
     assert task.process_results(doc, ["$\\boxed{395}$"])["exact_match"] == 0.0
 
     # Verify nested-list response shape produced by take_first_k on aime26_agg8.
@@ -104,9 +110,12 @@ def test_task_manager_loads_aime26_for_simple_and_chat_backends(task_type, expec
     assert agg_metrics["cov@8"] == 1.0
     assert agg_metrics["avg@8"] == pytest.approx(3 / 8)
     assert agg_metrics["maj@8"] == 0.0
+    assert "exact_matches" in agg_metrics
 
 
-def test_doc_to_text_messages_and_target():
+def test_doc_to_visual_text_messages_and_target():
+    assert aime26_doc_to_visual(SAMPLE_DOC) == []
+
     text = aime26_doc_to_text(SAMPLE_DOC)
     assert text == f"{DEFAULT_PRE_PROMPT}\n\n{SAMPLE_DOC['problem'].strip()}"
 
@@ -121,6 +130,49 @@ def test_doc_to_text_messages_and_target():
     assert aime26_doc_to_target({"answer": "042"}) == "42"
     assert aime26_doc_to_target({"answer": "000"}) == "0"
     assert aime26_doc_to_target({"answer": 0}) == "0"
+    assert aime26_doc_to_target({"answer": 42.0}) == "42"
+
+
+@pytest.mark.parametrize(
+    ("raw_gold", "expected"),
+    [
+        (0, "0"),
+        (42, "42"),
+        (999, "999"),
+        (42.0, "42"),
+        ("000", "0"),
+        ("042", "42"),
+        (" 277 ", "277"),
+    ],
+)
+def test_normalize_gold_answer_valid(raw_gold, expected):
+    assert normalize_gold_answer(raw_gold) == expected
+
+
+@pytest.mark.parametrize(
+    "bad_gold",
+    [
+        None,
+        True,
+        False,
+        "",
+        "   ",
+        "abc",
+        "42.5",
+        "-5",
+        "1000",
+        -1,
+        1000,
+        42.5,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        [42],
+    ],
+)
+def test_normalize_gold_answer_rejects_invalid(bad_gold):
+    with pytest.raises(ValueError):
+        normalize_gold_answer(bad_gold)
 
 
 @pytest.mark.parametrize(
@@ -137,6 +189,13 @@ def test_doc_to_text_messages_and_target():
         ("\\boxed { 42 }", " 42 "),
         ("\\boxedfoo{42}", None),
         ("\\boxed{42", None),
+        ("\\boxed{10} wait \\boxed{42", None),
+        ("\\boxed{}", None),
+        ("\\boxed{   }", None),
+        ("\\boxed{42\\\\}", "42\\\\"),
+        ("\\boxed{step\\\\} and \\boxed{42}", "42"),
+        ("x = 1 \\\\boxed{42}", None),
+        ("x = 1 \\\\\\boxed{42}", "42"),
         ("", None),
     ],
 )
@@ -151,6 +210,7 @@ def test_extract_last_boxed(text, expected):
         ("042", "42"),
         ("000", "0"),
         ("0", "0"),
+        ("999", "999"),
         ("+042", "42"),
         (" 42 ", "42"),
         ("$42$", "42"),
@@ -183,8 +243,11 @@ def test_normalize_aime_integer_valid(raw, expected):
         None,
         "",
         "   ",
+        "-5",
         "-42",
         "-0",
+        "1000",
+        "2026",
         "42.5",
         "42.01",
         ".5",
@@ -193,6 +256,8 @@ def test_normalize_aime_integer_valid(raw, expected):
         "42, 43",
         "42 or 43",
         "a = 1, b = 2",
+        "\\(a = 1\\) \\(b = 42\\)",
+        "\\[a = 1\\] \\[b = 42\\]",
         "x \\neq 42",
         "x \\le 42",
         "x \\approx 42",
@@ -216,16 +281,64 @@ def test_normalize_aime_integer_rejects_invalid(raw):
         ("$277$", "277"),
         ("Therefore, the answer is $\\boxed{042}$.", "42"),
         ("Wait \\boxed{17}, no actually $\\boxed{\\text{042}}$.", "42"),
+        # Reasoning tag variants (closed, prefilled closing-only, and unclosed truncated).
         ("<think>Maybe \\boxed{17}? No, it is 42.</think>\nThe final answer is \\boxed{42}.", "42"),
+        ("<thinking>Maybe \\boxed{17}?</thinking>\n\\boxed{42}", "42"),
+        ("<thought>Maybe \\boxed{17}?</thought>\n\\boxed{42}", "42"),
+        ("<reasoning>Maybe \\boxed{17}?</reasoning>\n\\boxed{42}", "42"),
+        ("<THINKING>Maybe \\boxed{17}?</THINKING>\n\\boxed{42}", "42"),
+        ("prefilled scratchpad \\boxed{17}</thinking>\n\\boxed{42}", "42"),
         ("<think>Let me check \\boxed{42}? Wait, impossible.</think>\nI cannot solve this.", None),
+        ("<think>Still thinking... maybe \\boxed{17}...", None),
+        ("<thinking>Still thinking... maybe \\boxed{17}...", None),
+        ("<thought>Still thinking... maybe \\boxed{17}...", None),
+        ("<reasoning>Still thinking... maybe \\boxed{17}...", None),
         ("<think>Reasoning...</think><answer>$\\boxed{062}$</answer>", "62"),
         ("<think>Reasoning...</think><answer>062</answer>", "62"),
         ("<|im_start|>thought\n\\boxed{10}<|im_start|>answer\n\\boxed{277}", "277"),
+        ("<|im_start|>thought\n\\boxed{10}", None),
+        # Markdown bold/italic answer phrases.
         ("Final Answer: $062$.", "62"),
+        ("Final Answer: **42**", "42"),
+        ("The answer is **42**.", "42"),
+        ("**Final Answer**: **42**", "42"),
         ("**Final Answer:** **277**", "277"),
+        ("**Final Answer: 42**", "42"),
+        ("**The answer is 42.**", "42"),
+        ("**The answer is 42**.", "42"),
+        ("Answer: *42*", "42"),
+        ("The answer is __42__.", "42"),
+        ("Answer:*42*", "42"),
         ("The answer is: 000", "0"),
         ("Answer:\n277", "277"),
+        ("Answer:\n\n277", "277"),
         ("The answer is an integer between 0 and 999.\nFinal Answer: 277", "277"),
+        # Empty prompt-echo \boxed{} must not mask a real subsequent answer phrase.
+        ("Put your final answer within \\boxed{}.\nFinal Answer: 42", "42"),
+        # Unclosed later \boxed{ must not fall back to abandoned earlier box or phrase.
+        ("\\boxed{10} wait \\boxed{42", None),
+        ("Answer: 10\nActually \\boxed{42", None),
+        # Unbraced \boxed <expr> must not truncate invalid expressions.
+        ("$\\boxed 42$", "42"),
+        ("\\(\\boxed 042\\)", "42"),
+        ("The answer is \\boxed 42.", "42"),
+        ("$\\boxed 42.5$", None),
+        ("$\\boxed 1,000$", None),
+        ("$\\boxed 42, 43$", None),
+        ("$\\boxed 42!$", None),
+        ("$\\boxed 42 + 1$", None),
+        # Multi-span math delimiters must not fuse into one expression.
+        ("\\boxed{\\(a = 1\\) \\(b = 42\\)}", None),
+        ("Final Answer: \\(a = 1\\) \\(b = 42\\)", None),
+        ("Final Answer: \\[a = 1\\] \\[b = 42\\]", None),
+        # Escaped backslash parity in LaTeX.
+        ("Line break \\\\boxed{42}", None),
+        ("Line break \\\\\\boxed{42}", "42"),
+        ("\\boxed{step\\\\} and \\boxed{42}", "42"),
+        # Out-of-range integers consistently rejected.
+        ("\\boxed{-5}", None),
+        ("\\boxed{1000}", None),
+        # Invalid prose / malformed replies.
         ("The answer is not 277.", None),
         ("The answer is 277 or 278.", None),
         ("The answer is 277 times larger than 1.", None),
@@ -245,19 +358,25 @@ def test_extract_aime26_answer(response, expected):
     assert extract_aime26_answer(response) == expected
 
 
-def test_process_results_single_and_malformed_inputs():
+def test_process_results_single_keys_and_malformed_inputs():
     doc = {"problem_idx": 2, "answer": 62, "problem": "Find the number."}
 
-    assert aime26_process_results(doc, ["62"])["exact_match"] == 1.0
+    correct = aime26_process_results(doc, ["62"])
+    assert set(correct.keys()) == {"exact_match", "extracted_answers"}
+    assert correct["exact_match"] == 1.0
+    assert correct["extracted_answers"] == ["62"]
+
     assert aime26_process_results(doc, ["\\boxed{062}"])["exact_match"] == 1.0
     assert aime26_process_results(doc, ["\\boxed{63}"])["exact_match"] == 0.0
     assert aime26_process_results(doc, [""])["exact_match"] == 0.0
     assert aime26_process_results(doc, [None])["exact_match"] == 0.0
     assert aime26_process_results(doc, ["\\boxed{²}"])["exact_match"] == 0.0
-    assert aime26_process_results(doc, [])["exact_match"] == 0.0
+    empty = aime26_process_results(doc, [])
+    assert set(empty.keys()) == {"exact_match", "extracted_answers"}
+    assert empty["exact_match"] == 0.0
 
 
-def test_process_results_agg8_metrics_and_majority_vote():
+def test_process_results_agg8_metrics_empty_filtering_and_tie_invariance():
     doc = {"problem_idx": 9, "answer": 29, "problem": "Find the number."}
 
     # Plurality correct: 3 correct (different formats), 5 distinct wrong answers.
@@ -281,14 +400,22 @@ def test_process_results_agg8_metrics_and_majority_vote():
     assert plurality["avg@2"] == pytest.approx(0.5)
     assert plurality["avg@4"] == pytest.approx(0.5)
     assert plurality["avg@8"] == pytest.approx(3 / 8)
+    # 2-way tie on first 2 samples ("29" vs "10") -> expected tie credit 0.5.
+    assert plurality["maj@2"] == pytest.approx(0.5)
+    assert plurality["maj@4"] == 1.0
     assert plurality["maj@8"] == 1.0
 
-    # Unparseable/empty replies outnumber correct replies -> maj@8 must be 0.0, not 1.0.
+    # Unparseable/empty replies are filtered out before plurality voting:
+    # 5 empty + 3 correct -> maj@8 == 1.0.
     mostly_empty = aime26_process_results(doc, ["", "", "", "", "", "\\boxed{29}", "\\boxed{29}", "\\boxed{29}"])
     assert mostly_empty["exact_match"] == 0.0
     assert mostly_empty["cov@8"] == 1.0
     assert mostly_empty["avg@8"] == pytest.approx(3 / 8)
-    assert mostly_empty["maj@8"] == 0.0
+    assert mostly_empty["maj@8"] == 1.0
+
+    # 5 wrong + 3 correct -> maj@8 == 0.0.
+    wrong_plurality = aime26_process_results(doc, ["\\boxed{10}"] * 5 + ["\\boxed{29}"] * 3)
+    assert wrong_plurality["maj@8"] == 0.0
 
     # All empty replies -> every metric 0.0, no crash.
     all_empty = aime26_process_results(doc, [""] * 8)
@@ -296,3 +423,18 @@ def test_process_results_agg8_metrics_and_majority_vote():
     assert all_empty["cov@8"] == 0.0
     assert all_empty["avg@8"] == 0.0
     assert all_empty["maj@8"] == 0.0
+
+    # Order invariance: maj@2 and maj@4 are invariant under every permutation of the k samples.
+    for pair in permutations(["\\boxed{29}", "\\boxed{10}"]):
+        assert aime26_process_results(doc, list(pair))["maj@2"] == pytest.approx(0.5)
+
+    for pair in permutations(["\\boxed{29}", ""]):
+        assert aime26_process_results(doc, list(pair))["maj@2"] == 1.0
+
+    tied_four = ["\\boxed{29}", "\\boxed{29}", "\\boxed{10}", "\\boxed{10}"]
+    for perm in set(permutations(tied_four)):
+        assert aime26_process_results(doc, list(perm))["maj@4"] == pytest.approx(0.5)
+
+    four_way_tie = ["\\boxed{29}", "\\boxed{10}", "\\boxed{11}", "\\boxed{12}"]
+    for perm in permutations(four_way_tie):
+        assert aime26_process_results(doc, list(perm))["maj@4"] == pytest.approx(0.25)
