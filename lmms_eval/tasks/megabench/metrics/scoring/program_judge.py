@@ -1,9 +1,26 @@
+import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
 
 BIG_BENCH_PATH = pathlib.Path(__file__).resolve().parent.parent.parent
+
+# Runs the program file as `__main__`. `input()` reads one line from stdin and does not print its prompt,
+# as the official scorer (which replaces `input`) does: the expected outputs contain no prompts.
+_LAUNCHER = """\
+import builtins, runpy, sys
+
+def _input(prompt=""):
+    line = sys.stdin.readline()
+    if not line:
+        raise EOFError("EOF when reading a line")
+    return line.rstrip("\\n")
+
+builtins.input = _input
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
 
 
 class ProgramJudge:
@@ -39,23 +56,33 @@ class CodeTester:
         read input with `input()` or `sys.stdin`. The child process holds only the program and its input, not
         this tester or the expected outputs.
         """
-        input_str = "\n".join(input_data) + "\n"
+        input_bytes = ("\n".join(input_data) + "\n").encode("utf-8", "replace")
         with tempfile.TemporaryDirectory() as workdir:
-            try:
-                completed = subprocess.run(
-                    [sys.executable, "-I", "-c", self.user_code],
-                    input=input_str,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                    cwd=workdir,
-                )
-            except subprocess.TimeoutExpired:
-                return "ERROR: Code execution exceeded the time limit."
-        if completed.returncode != 0:
-            error = completed.stderr.strip().splitlines()
-            return f"ERROR during execution: {error[-1] if error else f'exit code {completed.returncode}'}"
-        return completed.stdout.rstrip()
+            workdir = pathlib.Path(workdir)
+            # The program goes through a file, not argv: argv is limited to about 128 KB and cannot hold null bytes or lone surrogates.
+            # stdout and stderr go to files, not pipes: a child process left behind by the program would keep a pipe open until the time limit.
+            script = workdir / "program.py"
+            script.write_text(self.user_code, encoding="utf-8", errors="surrogatepass")
+            with open(workdir / "stdout.txt", "wb") as stdout, open(workdir / "stderr.txt", "wb") as stderr:
+                process = subprocess.Popen([sys.executable, "-I", "-X", "utf8", "-c", _LAUNCHER, str(script)], stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, cwd=workdir, start_new_session=True)
+                try:
+                    process.communicate(input_bytes, timeout=self.timeout)
+                except subprocess.TimeoutExpired:
+                    self._kill_process_group(process)
+                    return "ERROR: Code execution exceeded the time limit."
+            if process.returncode != 0:
+                error = (workdir / "stderr.txt").read_text(encoding="utf-8", errors="replace").strip().splitlines()
+                return f"ERROR during execution: {error[-1] if error else f'exit code {process.returncode}'}"
+            return (workdir / "stdout.txt").read_text(encoding="utf-8", errors="replace").rstrip()
+
+    @staticmethod
+    def _kill_process_group(process):
+        """Kill the program and every process it started. The program is not reaped yet, so its process group id cannot belong to another process."""
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        process.wait()
 
     def evaluate_test_case(self, input_data, expected_output):
         output = self.run_user_code(input_data)

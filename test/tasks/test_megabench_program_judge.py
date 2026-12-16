@@ -2,6 +2,7 @@
 
 import importlib.util
 import pathlib
+import time
 
 import pytest
 
@@ -109,3 +110,36 @@ def test_failing_programs_score_zero(program):
 def test_partial_credit_is_the_share_of_passed_cases():
     half = "first = input()\nprint('2' if first == '4' else 'wrong')\n"
     assert ProgramJudge.match(half, ROW_4590_CONTEXT) == 0.5
+
+
+def test_input_prompt_is_not_part_of_the_output():
+    # The official scorer replaces `input`, so a prompt is never printed; the expected outputs contain no prompts.
+    program = "a = int(input('first number: '))\nb = int(input('second number: '))\nprint(a + b)\n"
+    assert ProgramJudge.match(program, {"test_case": {"input": ["3", "4"], "expected": "7"}}) == 1
+
+
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        ("x = '" + "a" * 200_000 + "'\nprint(7)\n", 1),  # longer than one argv string can be
+        ("print(7)\n# \x00\n", 0),  # null byte
+        ("s = '\ud800'\nprint(7)\n", 0),  # lone surrogate
+        ("import sys\nsys.stdout.buffer.write(b'\\xff7')\n", 0),  # stdout that is not UTF-8
+    ],
+    ids=["very-long-program", "null-byte", "lone-surrogate", "binary-stdout"],
+)
+def test_odd_programs_are_scored_not_raised(program, expected):
+    assert ProgramJudge.match(program, {"test_case": {"input": ["1"], "expected": "7"}}) == expected
+
+
+def test_child_process_left_behind_does_not_hold_the_result_back():
+    program = "import os, time\nif os.fork() == 0:\n    time.sleep(4)\n    os._exit(0)\nprint(7)\n"
+    assert ProgramJudge.match(program, {"test_case": {"input": ["1"], "expected": "7"}}) == 1
+
+
+def test_timeout_kills_the_processes_the_program_started(tmp_path):
+    marker = tmp_path / "survivor"
+    program = f"import os, time\nif os.fork() == 0:\n    time.sleep(3.5)\n    open({str(marker)!r}, 'w').close()\n    os._exit(0)\nwhile True:\n    pass\n"
+    assert ProgramJudge.match(program, {"test_case": {"input": ["1"], "expected": "7"}}) == 0
+    time.sleep(3)
+    assert not marker.exists()
