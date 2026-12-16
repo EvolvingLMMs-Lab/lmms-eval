@@ -45,3 +45,11 @@ class TestPowerAnalysisValidation:
     def test_perfect_correlation_with_equal_std_raises_value_error(self):
         with pytest.raises(ValueError, match="zero variance"):
             power_analysis(effect_size=0.03, std_a=0.5, correlation=1.0)
+
+    def test_negative_effect_size_matches_positive_two_sided_power(self):
+        pos = power_analysis(effect_size=0.05, current_n=785)
+        neg = power_analysis(effect_size=-0.05, current_n=785)
+        assert neg["min_n"] == pos["min_n"]
+        assert neg["current_power"] == pos["current_power"]
+        assert neg["current_power"] == pytest.approx(0.8001, abs=1e-4)
+        assert neg["min_detectable_effect"] == pos["min_detectable_effect"]
