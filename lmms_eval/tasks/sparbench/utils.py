@@ -1,6 +1,7 @@
 import math
 import os
 import re
+from functools import partial  # noqa: F401  (used inside eval()'d MRA metric strings)
 from pathlib import Path
 
 import datasets
@@ -276,8 +277,9 @@ def sparbench_process_results(doc, results):
         pass
     elif doc["task"] in NA_QUESTION_TYPES:
         for key, value in METRICS_FOR_NA.items():
+            metric = eval(value)
             try:
-                doc[key] = eval(value)(to_float(process_na(doc["prediction"], doc["task"])), to_float(doc["answer"]))
+                doc[key] = metric(to_float(process_na(doc["prediction"], doc["task"])), to_float(doc["answer"]))
             except Exception:
                 doc[key] = WORST_CASE_FOR_METRICS[key]
     elif doc["task"] in SPECIAL_QUESTION_TYPES:
