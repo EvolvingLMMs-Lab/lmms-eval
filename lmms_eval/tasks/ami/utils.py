@@ -201,9 +201,11 @@ def extract_transcription(text):
 
     # A long quoted span after a lead-in, e.g. `Here it is: "..."`. A quote mark opens only when no letter or
     # digit comes before it and closes only when none comes after it, so apostrophes ("I'm", "don't") are not
-    # quotes. The span must be longer than the rest of the reply, so a quotation inside the speech is kept.
+    # quotes. The span must be longer than the rest of the reply, or follow a short lead-in such as `Here is the transcription:`
+    # (a short transcript with a chatty lead-in), so a quotation inside the speech (`Rule 190 says: "..."`) is kept.
     for match in re.finditer(r"(?<!\w)(['\"])((?:(?!\1).|(?<=\w)\1(?=\w)){20,})\1(?!\w)", text, re.DOTALL):
-        if len(match.group(2)) > len(text) - len(match.group(0)):
+        lead_in = text[: match.start()].rstrip()
+        if len(match.group(2)) > len(text) - len(match.group(0)) or (len(lead_in) <= 100 and re.search(r"(?:transcri|audio|recording|verbatim|here(?:'s| is| are| you go))[^:]*:$", lead_in, re.IGNORECASE)):
             return match.group(2).strip()
 
     # Pattern 4: Remove common prefixes

@@ -86,3 +86,31 @@ def test_voxpopuli_exact_transcript_scores_zero():
     assert voxpopuli_extract(VOXPOPULI_ROW) == VOXPOPULI_ROW
     assert voxpopuli_process_results_asr({"normalized_text": VOXPOPULI_ROW}, [VOXPOPULI_ROW])["wer"] == 0.0
     assert voxpopuli_process_results_asr({"normalized_text": VOXPOPULI_ROW}, [f'Sure! "{VOXPOPULI_ROW}"'])["wer"] == 0.0
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        f'Here is the transcription of the audio you provided: "{VOXPOPULI_ROW}"',
+        f"Here is the transcription of the audio you provided: '{VOXPOPULI_ROW}'",
+        f'Sure thing, here you go: "{VOXPOPULI_ROW}" I hope this helps, let me know if you would like me to translate it.',
+    ],
+)
+def test_short_transcript_after_a_chatty_lead_in_is_unwrapped(reply):
+    assert voxpopuli_extract(reply) == VOXPOPULI_ROW
+    assert voxpopuli_process_results_asr({"normalized_text": VOXPOPULI_ROW}, [reply])["wer"] == 0.0
+    assert europal_extract(reply) == VOXPOPULI_ROW
+    assert ami_extract(reply) == VOXPOPULI_ROW
+
+
+@pytest.mark.parametrize(
+    "speech",
+    [
+        'My Group agreed with Mister Juncker when he said: "we don\'t need a European solution to everything" and this is still the case, so Europe should act.',
+        'Mr. Takala, Rule 190 says: "Text adopted by Parliament shall be subject to legal linguistic finalisation and the responsibility of the President." As far as I understand, this has been done on this text.',
+    ],
+)
+def test_quotation_after_a_colon_inside_a_speech_is_kept(speech):
+    reply = (speech + " So legal linguistic changes are fine and should be done with every text. " * 6).strip()
+    for extract in (europal_extract, ami_extract, voxpopuli_extract):
+        assert extract(reply) == reply
