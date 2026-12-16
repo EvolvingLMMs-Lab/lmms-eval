@@ -3,6 +3,7 @@ import os
 import random
 import re
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 import torch
@@ -24,31 +25,33 @@ def timestamp_to_seconds(timestamp):
     return total_seconds
 
 
-def load_video(video_file, duration, max_num_frames=16):
+def _open_video(video_file):
     decord = import_decord()
+    return decord.VideoReader(video_file, ctx=decord.cpu(0), num_threads=1)
 
-    vr = decord.VideoReader(video_file, ctx=decord.cpu(0), num_threads=1)
-    fps = vr.get_avg_fps()
+
+def _sample_indices(duration, fps, max_num_frames):
     total_valid_frames = int(duration * fps)
     num_frames = min(max_num_frames, int(duration))
+    return [int(total_valid_frames / num_frames) * i for i in range(num_frames)]
 
-    frame_indices = [int(total_valid_frames / num_frames) * i for i in range(num_frames)]
 
+def load_video(video_file, duration, max_num_frames=16):
+    vr = _open_video(video_file)
+    frame_indices = _sample_indices(duration, vr.get_avg_fps(), max_num_frames)
     frames = vr.get_batch(frame_indices)
     if isinstance(frames, torch.Tensor):
         frames = frames.numpy()
     else:
         frames = frames.asnumpy()
-    _frame_timestamps = [frame_index / fps for frame_index in frame_indices]
-
     return [Image.fromarray(fr).convert("RGB") for fr in frames]
 
 
-def compute_frame_timestamps(duration, max_num_frames=16):
-    if duration > max_num_frames:
-        return [duration / max_num_frames * i for i in range(max_num_frames)]
-    else:
-        return [i for i in range(int(duration))]
+@lru_cache(maxsize=128)
+def _sample_timestamps(video_file, duration, max_num_frames):
+    # Text and visual inputs are prepared separately. Cache only the timestamps.
+    fps = _open_video(video_file).get_avg_fps()
+    return tuple(index / fps for index in _sample_indices(duration, fps, max_num_frames))
 
 
 def insert_subtitles_into_frames(frame_timestamps, subtitles, starting_timestamp_for_subtitles, duration):
@@ -147,7 +150,9 @@ def longvideobench_doc_to_text(doc, lmms_eval_specific_kwargs):
 
         max_num_frames = dataset_kwargs.get("max_num_frames", 16)
 
-        frame_timestamps = compute_frame_timestamps(doc["duration"], max_num_frames)
+        video_dir, _ = _resolve_dataset_dir("longvideobench_val_i.yaml", "video_subdir", "videos/")
+        video_path = os.path.join(video_dir, doc["video_path"])
+        frame_timestamps = _sample_timestamps(video_path, doc["duration"], max_num_frames)
         interleaved_prefix = insert_subtitles_into_frames(frame_timestamps, subtitles, doc["starting_timestamp_for_subtitles"], doc["duration"])
         return f"{pre_prompt}{interleaved_prefix}\n{question}\n{post_prompt}"
     else:
