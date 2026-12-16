@@ -43,6 +43,28 @@ def _normalize_text(text):
     return text
 
 
+def _contains_words(text, phrase):
+    """Whether `phrase` occurs in `text` as whole words (so "3" is not found in "13")."""
+    return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+
+
+def _option_text(option):
+    return option.split(". ", 1)[1].strip() if ". " in option else option.strip()
+
+
+def _is_correct(pred_normalized, target_normalized, other_options):
+    if not pred_normalized or not target_normalized:
+        return False
+    if _contains_words(pred_normalized, target_normalized):
+        # A reply that also names another option, one that is not part of the answer, hedges between options.
+        return not any(_contains_words(pred_normalized, option) and not _contains_words(target_normalized, option) for option in other_options)
+    if _contains_words(target_normalized, pred_normalized):
+        # A shortened answer counts only when it has a word of 3+ characters and is found in no other option,
+        # so it points to the answer alone. An empty reply or "a" is part of nearly every answer.
+        return any(len(word) > 2 for word in pred_normalized.split()) and not any(_contains_words(option, pred_normalized) for option in other_options)
+    return False
+
+
 def process_results(doc, results):
     """Process results for open-ended format."""
     if not results:
@@ -50,12 +72,13 @@ def process_results(doc, results):
 
     target = doc_to_target(doc)
     target_normalized = _normalize_text(target)
+    answer_idx = ord(doc["answer"].upper()) - ord("A")
+    other_options = [_normalize_text(_option_text(option)) for i, option in enumerate(doc["options"]) if i != answer_idx]
+    other_options = [option for option in other_options if option and option != target_normalized]
 
     acc_score = 0.0
     for pred in results:
-        pred_normalized = _normalize_text(pred)
-        # Check if target is contained in prediction or vice versa
-        if target_normalized in pred_normalized or pred_normalized in target_normalized:
+        if _is_correct(_normalize_text(pred), target_normalized, other_options):
             acc_score += 1.0
 
     return {"acc_score": acc_score / len(results)}
