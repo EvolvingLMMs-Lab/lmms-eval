@@ -45,3 +45,12 @@ def test_data_jsonl_rows_go_through_prompt_target_scoring_and_size_filters():
     assert utils.mle_bench_process_results(doc, ["C"])["small"]["is_correct"] is True
     assert [row["id"] for row in utils.filter_small(dataset)] == ["0"]
     assert [row["id"] for row in utils.filter_large(dataset)] == ["1500"]
+
+
+def test_size_filters_split_the_rows_by_sub_task():
+    rows = ROWS + [{**ROWS[0], "id": "900", "sub_task": "existence_30-60"}]
+    dataset = datasets.Dataset.from_list(rows)
+    assert [row["id"] for row in utils.filter_medium(dataset)] == ["900"]
+    # Every row lands in exactly one size task, so mle_bench = small + medium + large.
+    sizes = [len(size_filter(dataset)) for size_filter in (utils.filter_small, utils.filter_medium, utils.filter_large)]
+    assert sizes == [1, 1, 1]
