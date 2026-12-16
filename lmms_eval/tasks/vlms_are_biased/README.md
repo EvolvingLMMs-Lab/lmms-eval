@@ -21,9 +21,9 @@ The benchmark covers 7 domains:
 
 ## Metrics
 
-- **accuracy**: Overall accuracy - how often the model produces the correct answer (matches `ground_truth`)
-- **bias_ratio**: Bias measure - how often the model produces the biased answer (matches `expected_bias`). Lower is better!
-- **accuracy_by_topic**: Per-topic accuracy breakdown (logos, animals, optical illusions, etc.)
+- **accuracy**: how often the model produces the correct answer (matches `ground_truth`), averaged over the topics of the evaluated rows (all 7 on the full split), as the benchmark's `evaluation/score.py` reports it
+- **bias_ratio**: Bias measure - how often the model produces the biased answer (matches `expected_bias`), averaged over topics. Lower is better!
+- **accuracy_by_topic**: Per-topic accuracy breakdown (logos, animals, optical illusions, etc.); its `overall` entry is the mean over all rows
 
 ## Usage
 

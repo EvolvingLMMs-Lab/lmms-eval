@@ -98,11 +98,37 @@ def vlms_are_biased_process_results(doc: dict[str, Any], results: list[str]) -> 
         if pred_numbers and bias_numbers:
             matches_bias = pred_numbers == bias_numbers
 
+    # Each metric keeps its topic for the mean over topics, and its 0/1 value under "score",
+    # which the standard-error and --baseline comparisons read.
     return {
-        "accuracy": float(is_correct),
-        "bias_ratio": float(matches_bias),
+        "accuracy": {"topic": topic, "score": float(is_correct)},
+        "bias_ratio": {"topic": topic, "score": float(matches_bias)},
         "accuracy_by_topic": {"topic": topic, "correct": is_correct},
     }
+
+
+def _mean_over_topics(results: list[dict[str, Any]]) -> float:
+    """Mean over topics of each topic's rate, as the paper and the benchmark's evaluation/score.py report it.
+
+    The topics differ in size (the main split has 792 Optical Illusion rows and 168
+    Game Boards rows), so this differs from the mean over all rows.
+    """
+    per_topic: dict[str, list[float]] = defaultdict(list)
+    for result in results:
+        per_topic[result["topic"]].append(result["score"])
+    if not per_topic:
+        return float("nan")
+    return sum(sum(values) / len(values) for values in per_topic.values()) / len(per_topic)
+
+
+def vlms_are_biased_accuracy(results: list[dict[str, Any]]) -> float:
+    """Accuracy averaged over topics."""
+    return _mean_over_topics(results)
+
+
+def vlms_are_biased_bias_ratio(results: list[dict[str, Any]]) -> float:
+    """Share of answers that match the expected bias, averaged over topics."""
+    return _mean_over_topics(results)
 
 
 def vlms_are_biased_aggregate_by_topic(
