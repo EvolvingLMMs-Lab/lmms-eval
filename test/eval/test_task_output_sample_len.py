@@ -65,3 +65,28 @@ def test_weight_by_size_group_uses_each_metrics_count(mixed_docs):
     assert submission["submission_stderr,none"] == "N/A"  # a single submission item has no stderr
     assert submission["sample_counts"] == {"submission,none": 5}
     assert submission["samples"] == 8
+
+
+def test_macro_group_stderr_is_the_stderr_of_the_plain_average():
+    # Unweighted groups (weight_by_size false, the default) average subtask scores, so the
+    # group stderr is sqrt(sum se_i^2) / k. A small subtask must not be drowned out by a big one.
+    small = [{"exact_match": float(i % 2)} for i in range(10)]
+    large = [{"exact_match": float(i % 10 != 0)} for i in range(1000)]
+    eval_tasks = [_task_output("small", small), _task_output("large", large)]
+    results, _, _, versions, _, _ = consolidate_results(eval_tasks)
+    group = ConfigurableGroup(
+        config={
+            "group": "macro",
+            "task": ["small", "large"],
+            "aggregate_metric_list": [{"metric": "exact_match", "aggregation": "mean", "filter_list": ["none"], "weight_by_size": False}],
+            "metadata": {"version": 1},
+        }
+    )
+    results, _, _, _ = consolidate_group_results(results, versions, {group: {name: _MeanTask(name) for name in ["small", "large"]}})
+
+    se_small = mean_stderr([doc["exact_match"] for doc in small])
+    se_large = mean_stderr([doc["exact_match"] for doc in large])
+    macro = results["macro"]
+    assert macro["exact_match,none"] == pytest.approx((0.5 + 0.9) / 2)
+    assert macro["exact_match_stderr,none"] == pytest.approx((se_small**2 + se_large**2) ** 0.5 / 2)
+    assert macro["exact_match_stderr,none"] > 5 * pooled_sample_stderr([se_small, se_large], [10, 1000])
