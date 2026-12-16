@@ -18,6 +18,7 @@ ROW_001_2 = {
 }
 ROW_471_1 = {"question_id": "471-1", "options": ["A. 12.", "B. 4.", "C. 14.", "D. 9."], "answer": "B"}
 ROW_004_3 = {"question_id": "004-3", "options": ["A. Dryopithecus.", "B. Homo Sapiens.", "C. Ardipithecus Ramidus.", "D. Homo Sapiens Neanderthalensi."], "answer": "D"}
+ROW_022_1 = {"question_id": "022-1", "options": ["A. About 5 minutes.", "B. About 20 minutes.", "C. About 50 minutes.", "D. About 2 hours."], "answer": "B"}
 ROWS = [ROW_001_1, ROW_001_2, ROW_471_1, ROW_004_3]
 
 
@@ -45,6 +46,8 @@ def test_listing_every_option_scores_zero(doc):
         (ROW_471_1, "14"),  # "4" is not found inside "14"
         (ROW_001_2, "It is a"),  # part of every option
         (ROW_001_2, "Christmas"),  # part of every option
+        (ROW_022_1, "About"),  # part of every option
+        (ROW_022_1, "5"),  # another option
         (ROW_004_3, "Homo Sapiens"),  # another option, also part of the answer
     ],
 )
@@ -64,6 +67,8 @@ def test_wrong_and_ambiguous_replies_score_zero(doc, reply):
         (ROW_001_2, "A news report"),  # shortened, found only in the answer
         (ROW_004_3, "Homo Sapiens Neanderthalensi"),  # contains another option that is part of the answer
         (ROW_004_3, "Neanderthalensi"),
+        (ROW_022_1, "20"),  # a bare number is a shortened answer, though it has no word of 3+ characters
+        (ROW_022_1, "20 minutes"),
     ],
 )
 def test_correct_replies_still_score_one(doc, reply):

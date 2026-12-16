@@ -59,9 +59,9 @@ def _is_correct(pred_normalized, target_normalized, other_options):
         # A reply that also names another option, one that is not part of the answer, hedges between options.
         return not any(_contains_words(pred_normalized, option) and not _contains_words(target_normalized, option) for option in other_options)
     if _contains_words(target_normalized, pred_normalized):
-        # A shortened answer counts only when it has a word of 3+ characters and is found in no other option,
+        # A shortened answer counts only when it has a word of 3+ characters or a number and is found in no other option,
         # so it points to the answer alone. An empty reply or "a" is part of nearly every answer.
-        return any(len(word) > 2 for word in pred_normalized.split()) and not any(_contains_words(option, pred_normalized) for option in other_options)
+        return any(len(word) > 2 or word.isdigit() for word in pred_normalized.split()) and not any(_contains_words(option, pred_normalized) for option in other_options)
     return False
 
 
