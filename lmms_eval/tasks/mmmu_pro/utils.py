@@ -83,6 +83,9 @@ def mmmu_doc_to_text_qwen3vl(doc, lmms_eval_specific_kwargs=None):
 def mmmu_pro_doc_to_visual(doc):
     if "question" in doc and "options" in doc:  # original operation
         prompt = construct_prompt(doc)
+        if config["metadata"]["interleaved_format"]:
+            image_order = [int(num) for num in re.findall(r"<image\s+(\d+)>", prompt)]
+            return [doc[f"image_{idx}"].convert("RGB") for idx in image_order]
         image_tokens = re.findall(r"<image \d+>", prompt)
         # Remove <> and  swap space as _
         image_tokens = sorted(list(set([image_token.strip("<>").replace(" ", "_") for image_token in image_tokens])))
