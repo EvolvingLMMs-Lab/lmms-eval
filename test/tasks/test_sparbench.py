@@ -37,3 +37,9 @@ def test_missing_metric_dependency_is_reported(monkeypatch):
 def test_choice_and_view_change_keep_their_own_metrics():
     assert score("position_matching", "B", "B")["accuracy"] == 1.0
     assert score("view_change_infer", "move_right:1", "move_left:1")["vci_metric"] == 0.8
+
+
+@pytest.mark.parametrize("expression", [*utils.METRICS_FOR_NA.values(), *utils.METRICS_FOR_MCA.values()])
+def test_metric_expressions_resolve_in_the_module(expression):
+    # The scorer eval()s these strings in the module namespace, so a linter that drops an "unused" import breaks them silently.
+    assert callable(eval(expression, vars(utils)))
