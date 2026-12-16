@@ -46,7 +46,7 @@ The dataset uses problems from AIME competitions, formatted for language model e
 Example commands:
 
 ```bash
-# Single-sample greedy evaluation with Qwen2.5-VL (simple backend)
+# Single-sample AIME 2026 (chat backend by default; add --force_simple for simple backend)
 python -m lmms_eval \
   --model qwen2_5_vl \
   --model_args pretrained=Qwen/Qwen2.5-VL-7B-Instruct \
@@ -55,9 +55,9 @@ python -m lmms_eval \
   --log_samples \
   --output_path ./logs/aime26
 
-# Single-sample greedy evaluation with vLLM (chat backend)
+# Single-sample greedy evaluation with vLLM (chat backend by default)
 python -m lmms_eval \
-  --model vllm_chat \
+  --model vllm \
   --model_args model=Qwen/Qwen2.5-VL-7B-Instruct \
   --tasks aime26 \
   --batch_size 1 \
@@ -66,7 +66,7 @@ python -m lmms_eval \
 
 # 8-sample aggregation (exact_match, cov@2/4/8, maj@2/4/8, avg@2/4/8)
 python -m lmms_eval \
-  --model vllm_chat \
+  --model vllm \
   --model_args model=Qwen/Qwen2.5-VL-7B-Instruct \
   --tasks aime26_agg8 \
   --batch_size 1 \

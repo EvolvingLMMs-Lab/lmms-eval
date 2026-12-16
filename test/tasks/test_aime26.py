@@ -190,6 +190,8 @@ def test_normalize_gold_answer_rejects_invalid(bad_gold):
         ("\\boxedfoo{42}", None),
         ("\\boxed{42", None),
         ("\\boxed{10} wait \\boxed{42", None),
+        ("\\boxed{\\boxed{42} + 1", None),
+        ("\\boxed{10} \\boxed{\\boxed{42} + 1", None),
         ("\\boxed{}", None),
         ("\\boxed{   }", None),
         ("\\boxed{42\\\\}", "42\\\\"),
@@ -304,6 +306,10 @@ def test_normalize_aime_integer_rejects_invalid(raw):
         ("**Final Answer**: **42**", "42"),
         ("**Final Answer:** **277**", "277"),
         ("**Final Answer: 42**", "42"),
+        ("**The final answer is:** 42", "42"),
+        ("**The final answer is:** **42**", "42"),
+        ("**The final answer is** 42", "42"),
+        ("**The final answer is: 42**", "42"),
         ("**The answer is 42.**", "42"),
         ("**The answer is 42**.", "42"),
         ("Answer: *42*", "42"),
@@ -313,10 +319,13 @@ def test_normalize_aime_integer_rejects_invalid(raw):
         ("Answer:\n277", "277"),
         ("Answer:\n\n277", "277"),
         ("The answer is an integer between 0 and 999.\nFinal Answer: 277", "277"),
-        # Empty prompt-echo \boxed{} must not mask a real subsequent answer phrase.
+        # Empty prompt-echo \boxed{} and prose mentions of \boxed must not mask a real answer phrase.
         ("Put your final answer within \\boxed{}.\nFinal Answer: 42", "42"),
-        # Unclosed later \boxed{ must not fall back to abandoned earlier box or phrase.
+        ("Put your final answer in \\boxed format.\nFinal Answer: 42", "42"),
+        # Unclosed later \boxed{ must not fall back to abandoned earlier box, inner box, or phrase.
         ("\\boxed{10} wait \\boxed{42", None),
+        ("\\boxed{\\boxed{42} + 1", None),
+        ("\\boxed{10} \\boxed{\\boxed{42} + 1", None),
         ("Answer: 10\nActually \\boxed{42", None),
         # Unbraced \boxed <expr> must not truncate invalid expressions.
         ("$\\boxed 42$", "42"),

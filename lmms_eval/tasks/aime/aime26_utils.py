@@ -23,11 +23,13 @@ _REASONING_UNCLOSED_OPEN_RE = re.compile(r"(?is)<(?:think|thinking|thought|reaso
 
 _ANSWER_TAG_RE = re.compile(r"<answer>(.*?)</answer>", re.IGNORECASE | re.DOTALL)
 _ANSWER_PHRASE_RE = re.compile(
-    r"(?i)(?:(?P<open_md>\*{1,2}|_{1,2}))?\b(?:final\s+answer|the\s+answer|answer)\b"
+    r"(?i)(?:(?P<open_md>\*{1,2}|_{1,2}))?\b(?:the\s+final\s+answer|final\s+answer|the\s+answer|answer)\b"
     r"(?:(?(open_md)(?P<close_before>(?P=open_md))?)\s*(?:\bis\b(?:\s*:)?|[:=])"
     r"(?(open_md)(?(close_before)|(?P<close_after>(?P=open_md))?)))"
     r"[ \t]*(?:\r?\n[ \t]*)*(?P<value>[^\r\n]+)"
 )
+_UNBRACED_PROSE_RE = re.compile(r"[a-z][a-z \t,.;:!?'-]*")
+_UNBRACED_NULL_TOKENS = frozenset({"none", "null", "nan", "inf"})
 _STRICT_ASCII_INT_RE = re.compile(r"\+?([0-9]+)(?:\.0+)?")
 _FORBIDDEN_EQUATION_RE = re.compile(r"(?:!=|<=|>=|\\neq\b|\\ne\b|\\le\b|\\leq\b|\\ge\b|\\geq\b|\\approx\b|\\equiv\b|\\sim\b|\\pm\b)")
 
@@ -185,7 +187,7 @@ def _scan_last_boxed(text: str) -> Tuple[bool, Optional[str]]:
                     i = close_idx + 1
                 else:
                     matches.append(None)
-                    i = j + 1
+                    break
                 continue
 
             if j > after_cmd and j < n and text[j] not in "\r\n$":
@@ -200,7 +202,9 @@ def _scan_last_boxed(text: str) -> Tuple[bool, Optional[str]]:
                     k += 1
                 content = text[j:k].strip()
                 if content:
-                    matches.append(content)
+                    is_plain_prose = bool(_UNBRACED_PROSE_RE.fullmatch(content)) and content.strip(".!?,;: ").lower() not in _UNBRACED_NULL_TOKENS
+                    if not is_plain_prose:
+                        matches.append(content)
                 i = k
                 continue
 
