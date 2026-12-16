@@ -32,6 +32,7 @@ RealUnify comprises **1,000 human-annotated instances** spanning:
 - `realunify_mental_tracking`: Mental tracking tasks requiring visual transformation reasoning
 - `realunify_mental_reconstruction`: Tasks where shuffled images need mental reconstruction
 - `realunify_attentional_focusing`: Tasks requiring attention to specific image regions
+- `realunify_cognitive_navigation`: Step-by-step navigation through mazes and maps to reach a goal
 
 ## Usage
 
