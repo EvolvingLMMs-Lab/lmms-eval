@@ -62,3 +62,18 @@ class LongVideoBenchTimingTest(unittest.TestCase):
                 images = utils.longvideobench_doc_to_visual_i(doc)
                 reader.get_batch.assert_called_once_with([93 * i for i in range(16)])
                 self.assertEqual(len(images), 16)
+
+    def test_ntsc_fps_clip_and_sub_second_clip(self):
+        # 46 s at 29.97 fps: 1378 frames, stride 86. Frame 15 is at 43.04 s, not 43.125 s.
+        with TemporaryDirectory() as tmp:
+            kwargs = {"insert_interleave_subtitles": True, "pre_prompt": "", "post_prompt": ""}
+            decoder = Mock()
+            decoder.VideoReader.return_value.get_avg_fps.return_value = 29.97
+            cue = {"timestamp": [42.58, 43.58], "text": "CUE"}
+            (Path(tmp) / "subs.json").write_text(json.dumps([cue]), encoding="utf-8")
+            with patch.object(utils, "_resolve_dataset_dir", return_value=(tmp, {})), patch.object(utils, "import_decord", return_value=decoder):
+                prompt = utils.longvideobench_doc_to_text(_make_doc(duration=46, offset=0), kwargs)
+                self.assertEqual(prompt.split("Question?")[0].splitlines(), ["<image>"] * 16 + ["CUE"])
+                # A clip shorter than one second has no frames, so the prompt has no images or cues.
+                prompt = utils.longvideobench_doc_to_text(_make_doc(duration=0.5, offset=0), kwargs)
+                self.assertEqual(prompt.split("Question?")[0].strip(), "")
