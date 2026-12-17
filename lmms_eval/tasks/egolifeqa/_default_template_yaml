@@ -1,0 +1,26 @@
+dataset_path: lmms-lab/EgoLife
+dataset_kwargs:
+  # Load only the QA file; the clips are resolved from $EGOLIFE_VIDEO_DIR or $HF_HOME/egolife (see README.md).
+  data_files:
+    test: EgoLifeQA/EgoLifeQA_A1_JAKE.json
+  revision: 143fb319be7aa5ae210c936bf4f0f3a86092afb0
+test_split: test
+output_type: generate_until
+doc_to_target: answer
+generation_kwargs:
+  max_new_tokens: 32
+  temperature: 0
+  top_p: 1.0
+  num_beams: 1
+  do_sample: false
+process_results: !function utils.egolifeqa_process_results
+metric_list:
+  - metric: egolifeqa_accuracy
+    aggregation: !function utils.egolifeqa_aggregate_accuracy
+    higher_is_better: true
+lmms_eval_specific_kwargs:
+  default:
+    pre_prompt: ""
+    post_prompt: "\nAnswer with the option's letter from the given choices directly."
+metadata:
+  version: 0.0
