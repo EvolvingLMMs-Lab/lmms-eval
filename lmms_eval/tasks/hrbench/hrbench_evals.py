@@ -119,7 +119,9 @@ class HRBenchEval:
                 prediction = require_chat_message_text(response).strip()
                 if prediction and prediction != "" and "Failed to obtain answer via API" not in prediction:
                     ret = self.can_infer(prediction, options)
-                    data["gpt_prediction"] = ret
+                    if not ret:
+                        eval_logger.warning(f"The judge reply names no single option, so the answer counts as none of them (Z): {prediction!r}")
+                    data["gpt_prediction"] = ret or "Z"
                     return data
 
             except Exception as e:
@@ -128,6 +130,8 @@ class HRBenchEval:
 
                 if sleep_time > 0:
                     time.sleep(sleep_time)
+        eval_logger.warning("The judge gave no usable reply, so the answer counts as none of the options (Z).")
+        data["gpt_prediction"] = "Z"
         return data
 
     def build_prompt(self, question, options, prediction):
