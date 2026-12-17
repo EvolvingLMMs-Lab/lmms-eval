@@ -296,6 +296,9 @@ python -m lmms_eval --tasks list_with_num
   - egoschema_mcppl
   - egoschema_subset_mcppl
   - egoschema_subset
+- [EgoLifeQA](https://egolife-ai.github.io/) (egolifeqa) - Questions about a week of egocentric video, answered from fixed 30-second clips. [Usage](../../lmms_eval/tasks/egolifeqa/README.md)
+  - Clips at the annotated evidence times (egolifeqa_evidence)
+  - Clip at the question time (egolifeqa_query)
 - [EgoPlan](https://github.com/ChenYi99/EgoPlan) (egoplan)
 - [EgoTempo](https://github.com/google-research-datasets/egotempo) (egotempo)
 - [EgoThink](https://github.com/AdaCheng/EgoThink) (egothink)

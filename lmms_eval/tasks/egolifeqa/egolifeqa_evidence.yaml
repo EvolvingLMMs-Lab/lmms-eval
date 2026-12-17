@@ -1,0 +1,5 @@
+include: _default_template_yaml
+task: egolifeqa_evidence
+# The clips that contain the annotated evidence times (target_time).
+doc_to_visual: !function utils.egolifeqa_evidence_doc_to_visual
+doc_to_text: !function utils.egolifeqa_evidence_doc_to_text
