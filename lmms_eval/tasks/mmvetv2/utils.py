@@ -260,7 +260,7 @@ def mmvet_process_results(doc, results):
             except ValueError:
                 time.sleep(5)
                 temperature += 0.5
-                eval_logger.info(f"Sleep 5 secs, {doc['question_id']} try again with increased temperature {temperature}.")
+                eval_logger.info(f"Sleep 5 secs, {doc['id']} try again with increased temperature {temperature}.")
                 content, model_name = get_chat_response(
                     gpt_query_prompt,
                     temperature=temperature,
@@ -268,11 +268,11 @@ def mmvet_process_results(doc, results):
                 if temperature >= 2:  # Assuming a max temperature threshold
                     score = 0.0
                     grade_sample_run_complete = True
-                    eval_logger.info(f"Reach to max trials, {doc['question_id']} failed to get a score.")
+                    eval_logger.info(f"Reach to max trials, {doc['id']} failed to get a score.")
         else:
             score = 0.0
             grade_sample_run_complete = True
-            eval_logger.info(f"{doc['question_id']} failed to get a score.")
+            eval_logger.info(f"{doc['id']} failed to get a score.")
 
     return {
         "gpt_eval_score": {
