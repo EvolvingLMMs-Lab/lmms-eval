@@ -1,9 +1,25 @@
 """Utility functions for VLMs Are Biased benchmark."""
 
+import re
 from collections import defaultdict
 from typing import Any, Dict, Optional
 
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
+
+_BRACKETED = re.compile(r"\{([^{}]*)\}")
+_INTEGER = re.compile(r"-?\d+")
+
+
+def _bracketed_count(response: str) -> str:
+    """First integer in the last curly brackets of ``response``, or ``""``.
+
+    The counting prompts ask for "a number in curly brackets, e.g., {9}". The
+    benchmark's own ``evaluation/score.py`` reads the last bracketed answer the
+    same way, so numbers in the words before it are not part of the count.
+    """
+    bracketed = _BRACKETED.findall(response)
+    match = _INTEGER.search(bracketed[-1]) if bracketed else None
+    return match.group() if match else ""
 
 
 def vlms_are_biased_doc_to_visual(doc: dict[str, Any]) -> list:
@@ -62,6 +78,8 @@ def vlms_are_biased_process_results(doc: dict[str, Any], results: list[str]) -> 
     bias_normalized = expected_bias.lower().strip("{}").strip()
     if gt_normalized in ("yes", "no"):
         pred_normalized = extract_yes_no_answer(pred) or pred_normalized
+    else:
+        pred_normalized = _bracketed_count(pred) or pred_normalized
 
     # Check for exact match with ground truth
     is_correct = pred_normalized == gt_normalized
