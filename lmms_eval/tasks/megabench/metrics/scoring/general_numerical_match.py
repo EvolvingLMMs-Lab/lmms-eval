@@ -1,5 +1,6 @@
+import ast
 import math
-import multiprocessing
+import operator
 import re
 import signal
 
@@ -21,37 +22,64 @@ E = 2.718
 # Numerical comparison from https://github.com/TIGER-AI-Lab/MAmmoTH/blob/main/math_eval/number_utils.py
 
 
-def run_eval(expression, output):
-    try:
-        # Safely evaluate the expression
-        result = eval(expression)
-        output.put(result)
-    except Exception as e:
-        output.put(e)
+_BINARY_OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+_UNARY_OPERATORS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_FUNCTIONS = {"abs": abs, "round": round, "min": min, "max": max, "sum": sum, "pow": pow}
+# Names and math functions the previous eval() resolved from this module's globals.
+_NAMES = {"E": 2.718}
+_MATH_NAMES = {"pi", "e", "inf", "tau", "sqrt", "exp", "log", "log2", "log10", "sin", "cos", "tan", "asin", "acos", "atan", "floor", "ceil", "fabs"}
+_MAX_EXPONENT = 1000
+
+
+def _evaluate_node(node):
+    """Evaluate numbers, arithmetic, lists, tuples and a few numeric builtins, and nothing else."""
+    if isinstance(node, ast.Expression):
+        return _evaluate_node(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, complex)) and not isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, (ast.List, ast.Tuple)):
+        values = [_evaluate_node(element) for element in node.elts]
+        return values if isinstance(node, ast.List) else tuple(values)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPERATORS:
+        return _UNARY_OPERATORS[type(node.op)](_evaluate_node(node.operand))
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPERATORS:
+        left, right = _evaluate_node(node.left), _evaluate_node(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > _MAX_EXPONENT:
+            raise ValueError("exponent too large")
+        return _BINARY_OPERATORS[type(node.op)](left, right)
+    if isinstance(node, ast.Name) and node.id in _NAMES:
+        return _NAMES[node.id]
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "math" and node.attr in _MATH_NAMES:
+        return getattr(math, node.attr)
+    if isinstance(node, ast.Call) and not node.keywords:
+        if isinstance(node.func, ast.Name) and node.func.id in _FUNCTIONS:
+            function = _FUNCTIONS[node.func.id]
+        else:
+            function = _evaluate_node(node.func)
+            if not callable(function):
+                raise ValueError("not a function")
+        return function(*[_evaluate_node(argument) for argument in node.args])
+    raise ValueError(f"unsupported expression: {type(node).__name__}")
 
 
 def eval_with_timeout(expression, timeout=5):
-    # Create a multiprocessing.Queue to receive the output
-    output = multiprocessing.Queue()
+    """Evaluate a numeric answer such as ``3/4``, ``2**10`` or ``[1, 2]``.
 
-    # Define and start the process
-    process = multiprocessing.Process(target=run_eval, args=(expression, output))
-    process.start()
-
-    # Wait for the process to complete or timeout
-    process.join(timeout)
-
-    if process.is_alive():
-        # Terminate the process
-        process.terminate()
-        process.join()
-        return "Timeout or error during evaluation"
-
-    # Get result from the queue
+    The answer comes from the model, so it is parsed, never run: ``eval()`` let an answer run any code, and in the
+    forked worker it could read the expected answer from the grader's stack. ``timeout`` is kept for callers.
+    """
     try:
-        return output.get_nowait()
+        return _evaluate_node(ast.parse(expression.strip(), mode="eval"))
     except Exception:
-        return "Error retrieving result"
+        return "Timeout or error during evaluation"
 
 
 def compare_two_list(pred, gt):
