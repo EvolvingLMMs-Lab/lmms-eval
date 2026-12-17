@@ -86,13 +86,16 @@ def parse_pred_ans(pred_ans):
 
 
 def parse_by_llm(response, model="gpt-4o-mini", max_tokens=32):
-    # get the judgement from response using gpt-4o
+    """Ask the judge which answer the judgement prefers; return "" when the call fails, so the caller falls back to a random choice."""
     data = {"max_tokens": max_tokens, "model": model, "temperature": 0.0, "top_p": 1.0, "presence_penalty": 1, "messages": [{"role": "user", "content": LLM_PARSE_ANSWER_PROMPT.format(judgement=response)}]}
-    response = requests.post(API_URL, headers=headers, data=json.dumps(data).encode("utf-8"))
-    result = response.content.decode("utf-8")
-    dict_result = json.loads(result)
-    llm_output = require_chat_message_text(dict_result).strip()
-    return llm_output
+    try:
+        response = requests.post(API_URL, headers=headers, data=json.dumps(data).encode("utf-8"))
+        result = response.content.decode("utf-8")
+        dict_result = json.loads(result)
+        return require_chat_message_text(dict_result).strip()
+    except (requests.RequestException, ValueError) as e:
+        eval_logger.warning(f"The answer-parsing judge call failed: {e}")
+        return ""
 
 
 def vlrewardbench_process_results(doc, results):
