@@ -85,7 +85,7 @@ SITES = [
     ("slake", "slake.utils", _slake, lambda out, gold: out["slake_accuracy"]["is_correct"] is True),
     ("corecognition", "corecognition.utils", lambda m, r, g: m._template_match(r, "YORN"), lambda out, gold: out == gold.upper()),
     ("spatial_scene_bench", "spatial_scene_bench.utils", lambda m, r, g: m.parse_answer(r, "yesno"), lambda out, gold: out == gold),
-    ("vlms_are_biased", "vlms_are_biased.utils", _vlms_are_biased, lambda out, gold: out["accuracy"] == 1.0),
+    ("vlms_are_biased", "vlms_are_biased.utils", _vlms_are_biased, lambda out, gold: out["accuracy"]["score"] == 1.0),
     ("wm_abench", "wm_abench.utils", _wm_abench, lambda out, gold: out["wm_abench_acc"]["is_correct"] is True),
     ("ovobench_forward", "ovobench.score_utils.score", _ovobench, lambda out, gold: out["SSR"] == [1]),
 ]
