@@ -16,6 +16,20 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(ROOT_DIR)
 
 
+def _image_tag_numbers(sample: dict) -> List[str]:
+    """Return the N of every ``<image_N>`` tag in the question and then the options, once each, in order of first appearance.
+
+    32 of the 1019 rows tag some or all of their images only in the options (graphs to choose from), so the question alone misses them.
+    """
+    options = sample.get("options") or []
+    if isinstance(options, dict):
+        options = list(options.values())
+    elif not isinstance(options, list):
+        options = [options]
+    text = "\n".join([str(sample.get("question", ""))] + [str(option) for option in options])
+    return list(dict.fromkeys(re.findall(r"<image_(\d+)>", text)))
+
+
 def doc_to_visual(sample: dict) -> list:
     visual_list = []
 
@@ -29,9 +43,7 @@ def doc_to_visual(sample: dict) -> list:
                 img = img.convert("RGB")
             visual_list.append(img)
 
-    question = sample.get("question", "")
-    image_tag_nums = re.findall(r"<image_(\d+)>", question)
-    for num in image_tag_nums:
+    for num in _image_tag_numbers(sample):
         img_col = f"image_{num}"
         img_val = sample.get(img_col)
         if img_val:
