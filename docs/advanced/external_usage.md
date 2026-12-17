@@ -89,8 +89,11 @@ lmms-eval --model qwen2_5_vl --tasks mme --batch_size 1 --limit 8
 
 ## 6) Start the HTTP Eval Server
 
+Install the `server` extra (`lmms-eval[server]`) for FastAPI and Uvicorn.
+To try the server locally, run:
+
 ```bash
-lmms-eval serve --host 0.0.0.0 --port 8000
+lmms-eval serve --host 127.0.0.1 --port 8000
 ```
 
 ## 7) Other Commands
@@ -291,27 +294,48 @@ results = simple_evaluate(model=SavedAnswers(answers), tasks=["countbench"], lim
 ```
 
 ## 14) Remote Evaluation via HTTP Server
-For async workflows (e.g. triggering evaluations during training), use the
-eval server and client:
-```python
-# Server side
-from lmms_eval.entrypoints import ServerArgs, launch_server
-```
+
+In one terminal, start the server with the CLI command in section 6 **or**
+run the Python equivalent below. Both block until you stop the server.
 
 ```python
-# Client side
-from lmms_eval.entrypoints import EvalClient
-client = EvalClient("http://eval-server:8000")
-# Submit a non-blocking evaluation job
-job = client.evaluate(
-    model="qwen2_5_vl",
-    tasks=["mme", "mmmu_val"],
-    model_args={"pretrained": "Qwen/Qwen2.5-VL-7B-Instruct"},
-)
-# Poll or wait for results
-result = client.wait_for_job(job["job_id"])
-print(result["result"])
+from lmms_eval.entrypoints import ServerArgs, launch_server
+
+launch_server(ServerArgs(host="127.0.0.1", port=8000))
 ```
+
+In a second terminal on the same machine, check that the server is ready.
+This does not load a model or download a dataset.
+
+```python
+from lmms_eval.entrypoints import EvalClient
+
+with EvalClient("http://127.0.0.1:8000") as client:
+    print(client.health()["status"])  # healthy
+```
+
+To submit a job, the server also needs the model dependencies and hardware
+for the evaluation. Submission returns a job ID immediately; only
+`wait_for_job` waits for the result.
+
+```python
+from lmms_eval.entrypoints import EvalClient
+
+with EvalClient("http://127.0.0.1:8000") as client:
+    job = client.evaluate(
+        model="qwen2_5_vl",
+        tasks=["mme", "mmmu_val"],
+        model_args={"pretrained": "Qwen/Qwen2.5-VL-7B-Instruct"},
+        limit=8,
+    )
+    result = client.wait_for_job(job["job_id"])
+    print(result["result"])
+```
+
+For a client on another machine, bind the server to a trusted private
+interface and use its reachable hostname in the client URL. Do not expose
+the server directly to an untrusted network.
+
 An async client (`AsyncEvalClient`) is also available for use in async
 training loops. See the [v0.6 release notes](../releases/lmms-eval-0.6.md) for full
 server API documentation.
