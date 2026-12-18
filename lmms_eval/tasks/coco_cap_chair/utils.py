@@ -4,6 +4,8 @@ import nltk
 from nltk.corpus import wordnet
 from nltk.stem import WordNetLemmatizer
 
+from lmms_eval.tasks._task_utils.nltk_utils import ensure_chair_data
+
 CHAIR_METRICS = ["chair_s", "chair_i", "recall"]
 
 MSCOCO_OBJECTS = [
@@ -922,6 +924,7 @@ def caption_to_words(caption):
             return None
 
     # standard preprocessing
+    ensure_chair_data()
     words = nltk.word_tokenize(caption.lower())
     tagged_sent = nltk.pos_tag(words)
     lemmas_sent = []
