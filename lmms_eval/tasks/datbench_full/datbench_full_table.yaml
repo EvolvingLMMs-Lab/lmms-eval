@@ -1,0 +1,3 @@
+dataset_name: table
+task: datbench_full_table
+include: _default_template_yaml

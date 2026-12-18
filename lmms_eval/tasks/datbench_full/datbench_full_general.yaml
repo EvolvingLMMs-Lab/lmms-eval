@@ -1,0 +1,3 @@
+dataset_name: general
+task: datbench_full_general
+include: _default_template_yaml

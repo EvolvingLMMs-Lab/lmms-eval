@@ -1,0 +1,3 @@
+dataset_name: grounding
+task: datbench_full_grounding
+include: _default_template_yaml

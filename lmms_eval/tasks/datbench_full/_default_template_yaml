@@ -1,0 +1,20 @@
+dataset_path: DatologyAI/DatBench-Full
+dataset_kwargs:
+  revision: 32c676ec51d9ce6c40be6ee012dbd661fb5888cb
+test_split: test
+output_type: generate_until
+doc_to_visual: !function utils.doc_to_visual
+doc_to_text: !function utils.doc_to_text
+doc_to_messages: !function utils.doc_to_messages
+doc_to_target: answer
+process_results: !function utils.process_results
+generation_kwargs:
+  max_new_tokens: 4096
+  temperature: 0.0
+  do_sample: false
+metric_list:
+  - metric: accuracy
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

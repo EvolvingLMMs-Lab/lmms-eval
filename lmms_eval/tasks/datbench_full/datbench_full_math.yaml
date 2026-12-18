@@ -1,0 +1,3 @@
+dataset_name: math
+task: datbench_full_math
+include: _default_template_yaml
