@@ -1,0 +1,47 @@
+task: phd
+dataset_path: AIMClab-RUC/PhD-webdataset
+# The release evaluated in the paper, pinned to the commit it was published in. Its four modes form one split.
+dataset_kwargs:
+  revision: 6eee709b08dd9aca430a630c23a602b718c243c8
+  data_files:
+    test:
+      - phd_webdataset/phd_base.tar
+      - phd_webdataset/phd_sec.tar
+      - phd_webdataset/phd_icc.tar
+      - phd_webdataset/phd_ccs.tar
+test_split: test
+output_type: generate_until
+doc_to_visual: !function utils.phd_doc_to_visual
+doc_to_text: !function utils.phd_doc_to_text
+doc_to_target: !function utils.phd_doc_to_target
+generation_kwargs:
+  max_new_tokens: 128
+  temperature: 0
+  top_p: 1.0
+  num_beams: 1
+  do_sample: false
+process_results: !function utils.phd_process_results
+# phd_index is the paper's overall score; phd_index_base, _sec, _icc and _ccs score the four modes.
+metric_list:
+  - metric: phd_index
+    aggregation: !function utils.phd_aggregate_index
+    higher_is_better: true
+  - metric: phd_index_base
+    aggregation: !function utils.phd_aggregate_index_base
+    higher_is_better: true
+  - metric: phd_index_sec
+    aggregation: !function utils.phd_aggregate_index_sec
+    higher_is_better: true
+  - metric: phd_index_icc
+    aggregation: !function utils.phd_aggregate_index_icc
+    higher_is_better: true
+  - metric: phd_index_ccs
+    aggregation: !function utils.phd_aggregate_index_ccs
+    higher_is_better: true
+# The paper asks the question as is, with no instruction on the answer format.
+lmms_eval_specific_kwargs:
+  default:
+    pre_prompt: ""
+    post_prompt: ""
+metadata:
+  version: 0.0
