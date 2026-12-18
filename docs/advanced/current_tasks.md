@@ -77,6 +77,7 @@ python -m lmms_eval --tasks list_with_num
   - NoCaps Test (nocaps_test)
 - [OKVQA](https://okvqa.allenai.org/) (ok_vqa)
   - OKVQA Validation 2014 (ok_vqa_val2014)
+- [PhD](https://huggingface.co/datasets/AIMClab-RUC/PhD) (phd)
 - [POPE](https://github.com/RUCAIBox/POPE) (pope)
 - [RealWorldQA](https://huggingface.co/datasets/xai-org/RealworldQA) (realworldqa)
 - [ScienceQA](https://scienceqa.github.io/) (scienceqa_full)
