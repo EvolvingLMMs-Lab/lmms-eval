@@ -156,6 +156,8 @@ class TaskOutput:
         # Get cluster_key from task config (e.g., "videoID" for videomme)
         cluster_key = self.task_config.get("cluster_key") if self.task_config else None
         score_key = self.task_config.get("score_key", "score") if self.task_config else "score"
+        if cluster_key and self.sample_metrics and not any(isinstance(x, dict) and cluster_key in x for items in self.sample_metrics.values() for x in items):
+            eval_logger.warning(f"[{self.task_name}] cluster_key '{cluster_key}' is not a field of any per-sample result, so the clustered stderr is N/A. Add it to the dicts that process_results returns.")
 
         for (metric, filter_key), items in self.sample_metrics.items():
             if metric not in self.task.aggregation():

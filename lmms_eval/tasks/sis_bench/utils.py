@@ -83,6 +83,7 @@ def sis_bench_process_results(doc, results):
     answer = str(doc["answer"]).strip().upper()
     record = {
         "question_id": doc["question_id"],
+        "video_name": doc["video_name"],
         "task_type": doc["task_type"],
         "dimension": _dimension_for_task(doc["task_type"]),
         "prediction": prediction,
