@@ -30,6 +30,7 @@ from lmms_eval.models.model_utils.usage_metrics import (
     get_running_totals,
     is_budget_exceeded,
     log_usage,
+    split_completion_tokens,
 )
 from lmms_eval.protocol import ChatMessages
 
@@ -245,9 +246,7 @@ class AsyncOpenAIChat(lmms):
         reasoning_tokens = 0
         if hasattr(response, "usage") and response.usage:
             input_tokens = getattr(response.usage, "prompt_tokens", 0) or 0
-            output_tokens = getattr(response.usage, "completion_tokens", 0) or 0
-            if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details:
-                reasoning_tokens = getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+            output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
         total_input_tokens += input_tokens
         total_output_tokens += output_tokens
         total_reasoning_tokens += reasoning_tokens
@@ -306,9 +305,7 @@ class AsyncOpenAIChat(lmms):
             reasoning_tokens = 0
             if hasattr(response, "usage") and response.usage:
                 input_tokens = getattr(response.usage, "prompt_tokens", 0) or 0
-                output_tokens = getattr(response.usage, "completion_tokens", 0) or 0
-                if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details:
-                    reasoning_tokens = getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+                output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
             total_input_tokens += input_tokens
             total_output_tokens += output_tokens
             total_reasoning_tokens += reasoning_tokens

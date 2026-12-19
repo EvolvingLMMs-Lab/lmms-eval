@@ -30,7 +30,7 @@ from lmms_eval.models.model_utils.media_encoder import (
     encode_image_to_base64,
     encode_image_to_base64_with_size_limit,
 )
-from lmms_eval.models.model_utils.usage_metrics import is_budget_exceeded, log_usage
+from lmms_eval.models.model_utils.usage_metrics import is_budget_exceeded, log_usage, split_completion_tokens
 
 try:
     from openai import DefaultHttpxClient
@@ -351,18 +351,19 @@ class OpenAICompatible(lmms):
                     response_text = _normalize_openai_message_content(require_chat_message_content(response))
                     token_counts = None
                     if hasattr(response, "usage") and response.usage:
+                        output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
                         log_usage(
                             model_name=self.model_version,
                             task_name=None,
                             input_tokens=getattr(response.usage, "prompt_tokens", 0) or 0,
-                            output_tokens=getattr(response.usage, "completion_tokens", 0) or 0,
-                            reasoning_tokens=(getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0) if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details else 0,
+                            output_tokens=output_tokens,
+                            reasoning_tokens=reasoning_tokens,
                             source="model",
                         )
                         token_counts = TokenCounts(
                             input_tokens=getattr(response.usage, "prompt_tokens", 0) or 0,
-                            output_tokens=getattr(response.usage, "completion_tokens", 0) or 0,
-                            reasoning_tokens=(getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0) if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details else 0,
+                            output_tokens=output_tokens,
+                            reasoning_tokens=reasoning_tokens,
                         )
                     latency = time.time() - started_at
                     return response_text, local_index, True, rate_limited, latency, token_counts
