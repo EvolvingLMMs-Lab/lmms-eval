@@ -3,6 +3,7 @@ dataset_kwargs:
   features: !function utils.egoplan2_features
 task: egoplan2
 test_split: train
+process_docs: !function utils.egoplan2_process_docs
 output_type: generate_until
 doc_to_visual: !function utils.egoplan2_doc_to_visual
 doc_to_text: !function utils.egoplan2_doc_to_text
