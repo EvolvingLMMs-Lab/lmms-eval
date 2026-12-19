@@ -1,0 +1,3 @@
+dataset_name: document
+task: datbench_full_document
+include: _default_template_yaml
