@@ -5,7 +5,6 @@ task: "babyvision_gen"
 test_split: test 
 output_type: generate_until
 
-cluster_key: "type"
 score_key: "correct"
 
 doc_to_visual: !function utils.babyvision_doc_to_visual
