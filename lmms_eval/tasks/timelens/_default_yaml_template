@@ -29,6 +29,25 @@ metric_list:
   - metric: timelens_mIOU
     aggregation: !function utils.timelens_aggregate_miou
     higher_is_better: true
+  # Diagnostic columns (definitions in utils._timelens_extra_metrics); the metrics above are unchanged.
+  - metric: timelens_parse_fail
+    aggregation: !function utils.timelens_aggregate_parse_fail
+    higher_is_better: false
+  - metric: timelens_cIOU
+    aggregation: !function utils.timelens_aggregate_ciou
+    higher_is_better: true
+  - metric: timelens_len_err
+    aggregation: !function utils.timelens_aggregate_len_err
+    higher_is_better: false
+  - metric: timelens_pred_share
+    aggregation: !function utils.timelens_aggregate_pred_share
+    higher_is_better: null
+  - metric: timelens_floor_mIOU
+    aggregation: !function utils.timelens_aggregate_floor_miou
+    higher_is_better: null
+  - metric: timelens_floor_norm_mIOU
+    aggregation: !function utils.timelens_aggregate_floor_norm_miou
+    higher_is_better: true
 
 lmms_eval_specific_kwargs:
   default:
