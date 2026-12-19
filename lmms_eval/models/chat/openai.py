@@ -23,6 +23,7 @@ from lmms_eval.models.model_utils.usage_metrics import (
     get_running_totals,
     is_budget_exceeded,
     log_usage,
+    split_completion_tokens,
 )
 from lmms_eval.models.simple.openai import OpenAICompatible as OpenAICompatibleSimple
 from lmms_eval.models.simple.openai import _get_max_new_tokens
@@ -210,13 +211,9 @@ class OpenAICompatible(OpenAICompatibleSimple):
                     reasoning_tokens = 0
                     if hasattr(response, "usage") and response.usage:
                         input_tokens = getattr(response.usage, "prompt_tokens", 0) or 0
-                        output_tokens = getattr(response.usage, "completion_tokens", 0) or 0
-                        if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details:
-                            reasoning_tokens = getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0
-                        completion_tokens = output_tokens
+                        output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
                     else:
-                        completion_tokens = len(response_text.split())
-                        output_tokens = completion_tokens
+                        output_tokens = len(response_text.split())
                     log_usage(
                         model_name=self.model_version,
                         task_name=None,
@@ -240,7 +237,7 @@ class OpenAICompatible(OpenAICompatibleSimple):
                         True,
                         rate_limited,
                         elapsed,
-                        completion_tokens,
+                        output_tokens,
                         input_tokens,
                         reasoning_tokens,
                     )
@@ -408,7 +405,7 @@ class OpenAICompatible(OpenAICompatibleSimple):
                         success,
                         rate_limited,
                         elapsed,
-                        completion_tokens,
+                        output_tokens,
                         input_tokens,
                         reasoning_tokens,
                     ) = future.result()
@@ -417,12 +414,12 @@ class OpenAICompatible(OpenAICompatibleSimple):
                         text=response_text,
                         token_counts=TokenCounts(
                             input_tokens=input_tokens,
-                            output_tokens=completion_tokens,
+                            output_tokens=output_tokens,
                             reasoning_tokens=reasoning_tokens,
                         ),
                     )
                     total_latency += elapsed
-                    total_tokens += completion_tokens
+                    total_tokens += output_tokens + reasoning_tokens  # generated tokens, for throughput
                     latencies.append(elapsed)
                     if not success:
                         failed_requests += 1
