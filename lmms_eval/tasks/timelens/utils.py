@@ -1,7 +1,9 @@
 import json
+import math
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 import yaml
 from loguru import logger as eval_logger
@@ -110,6 +112,8 @@ def timelens_doc_to_target(doc):
 
 
 TIMELENS_METRICS = ["IOU@3", "IOU@5", "IOU@7", "mIOU"]
+# Diagnostic columns; their per-sample records also carry the video duration.
+TIMELENS_EXTRA_METRICS = ["parse_fail", "cIOU", "len_err", "pred_share", "floor_mIOU", "floor_norm_mIOU"]
 
 
 def timelens_process_results(doc, result):
@@ -118,8 +122,12 @@ def timelens_process_results(doc, result):
     key = f"{doc['video_path']}>>>{doc['query']}>>>{doc['span']}"
 
     data_dict = {key: pred}
+    extra_dict = {key: {"pred": pred, "duration": float(doc["duration"])}}
 
-    return {f"timelens_{metric}": data_dict for metric in TIMELENS_METRICS}
+    return {
+        **{f"timelens_{metric}": data_dict for metric in TIMELENS_METRICS},
+        **{f"timelens_{metric}": extra_dict for metric in TIMELENS_EXTRA_METRICS},
+    }
 
 
 def _timelens_compute_metrics(results, args=None):
@@ -188,3 +196,79 @@ def timelens_aggregate_iou7(results, args):
 def timelens_aggregate_miou(results, args):
     metrics = _timelens_compute_metrics(results, args)
     return metrics["mIOU"]
+
+
+def _is_unparsed(span: tuple[float, float] | None, duration: float) -> bool:
+    """No span, an empty or reversed span, or one starting at/after the video end."""
+    return span is None or span[0] >= span[1] or span[0] >= duration
+
+
+def _centred_iou(pred: tuple[float, float], gt: tuple[float, float], duration: float) -> float:
+    """IoU of a ground-truth-length window at the predicted centre, clipped to the video."""
+    centre, length = (pred[0] + pred[1]) / 2, gt[1] - gt[0]
+    return iou((max(0.0, centre - length / 2), min(duration, centre + length / 2)), gt)
+
+
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values) if values else float("nan")
+
+
+def _timelens_extra_metrics(results: list[dict[str, dict[str, Any]]]) -> dict[str, float]:
+    """Diagnostic columns, over the same queries as mIOU.
+
+    parse_fail: % of predictions with no usable span (see _is_unparsed); they score 0 everywhere.
+    cIOU: mean IoU of a ground-truth-length window at the predicted centre; ignores the predicted length.
+    len_err: mean |log(predicted length / ground-truth length)| over parsed predictions.
+    pred_share: mean predicted length as a % of the video, over parsed predictions.
+    floor_mIOU: the mIOU of predicting the whole video, [0, duration], for every query.
+    floor_norm_mIOU: (mIOU - floor_mIOU) / (100 - floor_mIOU); 0 is the whole-video floor, 1 is perfect.
+    """
+    combined_submission = {}
+    for submission_dict in results:
+        combined_submission.update(submission_dict)
+
+    rows = []
+    for k, record in combined_submission.items():
+        try:
+            gt = parse_target_from_key(k)
+        except ValueError as e:
+            eval_logger.warning(f"Failed to process result: {e}")
+            continue
+        pred_times = extract_time(record["pred"])
+        rows.append((gt, pred_times[0] if pred_times else None, record["duration"]))
+
+    miou = _timelens_compute_metrics([{k: record["pred"] for k, record in combined_submission.items()}])["mIOU"]
+    parsed = [(gt, pred, duration) for gt, pred, duration in rows if not _is_unparsed(pred, duration)]
+    floor = 100 * _mean([iou((0.0, duration), gt) for gt, _, duration in rows])
+    return {
+        "parse_fail": 100 * (len(rows) - len(parsed)) / len(rows),
+        "cIOU": 100 * sum(_centred_iou(pred, gt, duration) for gt, pred, duration in parsed) / len(rows),
+        "len_err": _mean([abs(math.log((pred[1] - pred[0]) / (gt[1] - gt[0]))) for gt, pred, _ in parsed if gt[1] > gt[0]]),
+        "pred_share": 100 * _mean([(pred[1] - pred[0]) / duration for _, pred, duration in parsed]),
+        "floor_mIOU": floor,
+        "floor_norm_mIOU": (miou - floor) / (100 - floor),
+    }
+
+
+def timelens_aggregate_parse_fail(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["parse_fail"]
+
+
+def timelens_aggregate_ciou(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["cIOU"]
+
+
+def timelens_aggregate_len_err(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["len_err"]
+
+
+def timelens_aggregate_pred_share(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["pred_share"]
+
+
+def timelens_aggregate_floor_miou(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["floor_mIOU"]
+
+
+def timelens_aggregate_floor_norm_miou(results: list[dict[str, dict[str, Any]]]) -> float:
+    return _timelens_extra_metrics(results)["floor_norm_mIOU"]
