@@ -15,6 +15,7 @@ from lmms_eval.api.metrics import clustered_stderr
 from lmms_eval.evaluator_utils import TaskOutput
 from lmms_eval.tasks.longvideo_reason import utils as lvr_utils
 from lmms_eval.tasks.sis_bench import utils as sis_utils
+from lmms_eval.tasks.vcrbench import utils as vcr_utils
 
 TASKS_DIR = Path(lvr_utils.__file__).resolve().parents[1]
 OPTIONS = "A. First option.\nB. Second option.\nC. Third option.\nD. Fourth option."
@@ -47,6 +48,10 @@ def _lvr_doc(i: int, video: int) -> dict:
     }
 
 
+def _vcr_doc(i: int, video: int) -> dict:
+    return {"qid": i, "video_file": f"video_{video}.mp4", "goal": "make a pizza", "ground_truth": [2, 0, 3, 1]}
+
+
 # 4 videos with 3 questions each; questions on the same video are scored alike,
 # so the clustered stderr is larger than the naive one.
 SCORES = [1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1]
@@ -63,6 +68,7 @@ CASES = {
         "<think>x</think><answer>B</answer>",
         "<think>x</think><answer>C</answer>",
     ),
+    "vcrbench": ("vcrbench/_default_template_yaml", "vcrbench_accuracy", vcr_utils.vcrbench_aggregate_accuracy, vcr_utils.vcrbench_process_results, _vcr_doc, "Correct order: 3, 1, 4, 2", "Correct order: 3, 2, 4, 1"),
 }
 
 
