@@ -1,19 +1,29 @@
 import asyncio
+import inspect
 from datetime import timedelta
 from typing import List, Union
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.types import AudioContent, ImageContent, TextContent
+from mcp.types import AudioContent, ImageContent, PaginatedRequestParams, TextContent
 
 
 class MCPClient:
-    def __init__(self, server_path: str, timeout: timedelta = timedelta(seconds=600)):
+    def __init__(self, server_path: str, timeout: Union[timedelta, float, int] = timedelta(seconds=600)):
         """
         Initialize the MCPClient with the path to the MCP server.
         """
         self.server_path = server_path
         self.timeout = timeout
+
+    def _read_timeout(self) -> Union[float, timedelta, None]:
+        if self.timeout is None:
+            return None
+        param = inspect.signature(ClientSession.__init__).parameters.get("read_timeout_seconds")
+        annotation = str(param.annotation) if param is not None else ""
+        if "timedelta" in annotation:
+            return self.timeout if isinstance(self.timeout, timedelta) else timedelta(seconds=self.timeout)
+        return self.timeout.total_seconds() if isinstance(self.timeout, timedelta) else float(self.timeout)
 
     async def get_function_list(self):
         """
@@ -21,14 +31,30 @@ class MCPClient:
         """
         server_params = StdioServerParameters(command="python", args=[self.server_path])
         async with stdio_client(server=server_params) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream, read_timeout_seconds=self.timeout) as session:
+            async with ClientSession(read_stream, write_stream, read_timeout_seconds=self._read_timeout()) as session:
                 await session.initialize()
 
-                tools = (await session.list_tools()).tools
+                tools = []
+                cursor = None
+                seen_cursors = set()
+                while True:
+                    if cursor is None:
+                        result = await session.list_tools()
+                    else:
+                        result = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
+                    tools.extend(result.tools)
+                    next_cursor = getattr(result, "next_cursor", None) or getattr(result, "nextCursor", None)
+                    if not next_cursor or next_cursor in seen_cursors:
+                        break
+                    seen_cursors.add(next_cursor)
+                    cursor = next_cursor
 
                 functions = []
                 for tool in tools:
-                    functions.append({"type": "function", "function": {"name": tool.name, "description": tool.description or "", "parameters": tool.inputSchema}})
+                    parameters = getattr(tool, "input_schema", None)
+                    if parameters is None:
+                        parameters = getattr(tool, "inputSchema", None)
+                    functions.append({"type": "function", "function": {"name": tool.name, "description": tool.description or "", "parameters": parameters}})
                 return functions
 
     async def run_tool(self, tool_name: str, tool_args: dict):
@@ -40,7 +66,7 @@ class MCPClient:
         """
         server_params = StdioServerParameters(command="python", args=[self.server_path])
         async with stdio_client(server=server_params) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream, read_timeout_seconds=self.timeout) as session:
+            async with ClientSession(read_stream, write_stream, read_timeout_seconds=self._read_timeout()) as session:
                 await session.initialize()
 
                 result = await session.call_tool(tool_name, tool_args)
