@@ -10,7 +10,7 @@ from lmms_eval.models.model_utils.usage_metrics import log_usage
 
 from ..base import AsyncServerInterface
 from ..protocol import Request, Response, ServerConfig
-from .openai import OpenAIProvider
+from .openai import OpenAIProvider, build_sampling_kwargs
 
 
 class AsyncAzureOpenAIProvider(AsyncServerInterface):
@@ -51,8 +51,7 @@ class AsyncAzureOpenAIProvider(AsyncServerInterface):
         payload = {
             "model": config.model_name,
             "messages": messages,
-            "temperature": config.temperature,
-            "max_tokens": config.max_tokens,
+            **build_sampling_kwargs(config),
         }
 
         if config.top_p is not None:
