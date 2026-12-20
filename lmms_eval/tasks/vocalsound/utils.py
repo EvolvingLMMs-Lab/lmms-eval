@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 
 from loguru import logger as eval_logger
@@ -68,6 +69,14 @@ def vocalsound_aggregate_results(results):
 
 
 def get_answer(response):
+    # Take the class named first in the reply, as a whole word, so that
+    # "a cough, not laughter" is a cough and "sight" is not a sigh.
+    response = response.lower()
+    best = None
     for temp in classes:
-        if temp.lower() in response.lower():
-            return temp if temp != "Throat" else "Throat clearing"
+        match = re.search(rf"\b{temp.lower()}(?:s|es|ed|ing)?\b", response)
+        if match and (best is None or match.start() < best[0]):
+            best = (match.start(), temp)
+    if best is None:
+        return None
+    return best[1] if best[1] != "Throat" else "Throat clearing"
