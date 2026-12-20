@@ -74,7 +74,7 @@ def get_answer(response):
     response = response.lower()
     best = None
     for temp in classes:
-        match = re.search(rf"\b{temp.lower()}(?:s|es|ed|ing)?\b", response)
+        match = re.search(rf"\b{temp.lower()}(?:s|es|ed|ing|le|les|led|ling)?\b", response)
         if match and (best is None or match.start() < best[0]):
             best = (match.start(), temp)
     if best is None:

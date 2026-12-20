@@ -11,6 +11,8 @@ from lmms_eval.tasks.vocalsound.utils import get_answer, vocalsound_process_resu
         ("Cough", "Cough"),
         ("Throat clearing", "Throat clearing"),
         ("The person is sniffing.", "Sniff"),
+        ("The person is sniffling.", "Sniff"),
+        ("A sniffle.", "Sniff"),
         ("She sighs.", "Sigh"),
         # Two classes named: the first one in the reply is the answer, not the first one in the class list.
         ("This is a cough, not laughter.", "Cough"),
