@@ -16,7 +16,7 @@ def csbench_mcq_doc_to_text(doc: Dict, lmms_eval_specific_kwargs: Dict) -> str:
     b = doc["B"]
     c = doc["C"]
     d = doc["D"]
-    question = f"{assertion_prompt}\nQuestion: {q}\nA: {a}\nB: {b}\nC: {c}\nD: {d}\n"
+    question = f"{mcq_prompt}\nQuestion: {q}\nA: {a}\nB: {b}\nC: {c}\nD: {d}\n"
     return question
 
 
