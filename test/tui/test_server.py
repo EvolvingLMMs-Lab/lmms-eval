@@ -203,3 +203,47 @@ def test_stream_launches_hostile_values_as_structured_argv(monkeypatch):
         "start_new_session": True,
         "cwd": server.get_repo_root() or None,
     }
+
+
+def test_list_log_runs_skips_non_utf8_results_file(tmp_path):
+    bad_file = tmp_path / "20260101_000000_results.json"
+    bad_file.write_bytes(b"\xff\xfeinvalid utf-8")
+
+    good_file = tmp_path / "20260102_000000_results.json"
+    good_file.write_text(
+        '{"model_name": "demo", "date": "20260102_000000", "results": {"mme": {"acc": 0.5}}}',
+        encoding="utf-8",
+    )
+
+    response = _request("GET", f"/logs/runs?logs_path={tmp_path}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["model_name"] == "demo"
+    assert data[0]["tasks"] == ["mme"]
+
+
+def test_get_log_run_results_handles_non_utf8_file(tmp_path):
+    bad_file = tmp_path / "20260101_000000_results.json"
+    bad_file.write_bytes(b"\xff\xfeinvalid utf-8")
+
+    response = _request("GET", f"/logs/runs/20260101_000000_results.json/results?logs_path={tmp_path}")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Run results JSON is invalid"}
+
+
+def test_get_log_run_samples_skips_non_utf8_lines(tmp_path):
+    results_file = tmp_path / "20260101_000000_results.json"
+    results_file.write_text('{"results": {"mme": {}}}', encoding="utf-8")
+
+    samples_file = tmp_path / "20260101_000000_samples_mme.jsonl"
+    samples_file.write_bytes(b'{"doc_id": 0}\n\xff\xfeinvalid utf-8\n{"doc_id": 1}\n')
+
+    response = _request("GET", f"/logs/runs/20260101_000000_results.json/samples/mme?logs_path={tmp_path}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 2
+    assert data["samples"] == [{"doc_id": 0}, {"doc_id": 1}]

@@ -723,7 +723,7 @@ async def list_log_runs(logs_path: str = Query("./logs/")) -> list[LogRunSummary
         try:
             with resolved_file.open("r", encoding="utf-8") as f:
                 result_data = json.load(f)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             continue
 
         if not isinstance(result_data, dict):
@@ -790,7 +790,7 @@ async def get_log_run_results(
             result_data = json.load(f)
     except OSError as exc:
         raise HTTPException(status_code=404, detail="Run results not found") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=500, detail="Run results JSON is invalid") from exc
 
     if not isinstance(result_data, dict):
@@ -829,9 +829,12 @@ async def get_log_run_samples(
     total = 0
 
     try:
-        with samples_path.open("r", encoding="utf-8") as f:
+        with samples_path.open("rb") as f:
             for raw_line in f:
-                line = raw_line.strip()
+                try:
+                    line = raw_line.decode("utf-8").strip()
+                except UnicodeDecodeError:
+                    continue
                 if not line:
                     continue
                 try:
