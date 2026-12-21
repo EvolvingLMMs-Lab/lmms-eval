@@ -24,6 +24,9 @@ def olympiadbench_doc_to_visual(doc):
 
 def olympiadbench_doc_to_text(doc):
     question = doc["question"]
+    # Physics problems keep their shared setup or constants in "context"; the official code puts it before the question.
+    if doc.get("context") and doc["subject"] == "Physics":
+        question = doc["context"] + "\n" + question
     subject = doc["subfield"]
     mul_ans = doc["is_multiple_answer"]
     if mul_ans is None:
