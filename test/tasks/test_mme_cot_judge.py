@@ -135,13 +135,17 @@ def test_braces_in_question_options_and_answer_reach_the_judge_unchanged(mmecot,
     assert prompt.endswith(f"Correct answer: {doc['answer']}")
 
 
-def test_model_prompt_is_unchanged(mmecot):
-    # Byte-for-byte what the model was shown before the option code was shared with the judge.
-    expected = (
-        NEXT_ACTION + "\nA. Open the laptop.\nB. Close the laptop\nC. Turn on the TV\nD. Check the phone\n" + "\n".join(f"{letter}. nan" for letter in "EFGHIJKL") + "\nPlease directly provide the final answer without any other output."
-    )
-    assert mmecot.mmecot_doc_to_text(LAPTOP, {"postfix_type": "direct"}) == expected
-    assert mmecot.mmecot_doc_to_text(DOC, {"postfix_type": "direct"}) == DOC["question"] + "\nPlease directly provide the final answer without any other output."
+DIRECT = "\nPlease directly provide the final answer without any other output."
+
+
+def test_model_prompt_lists_only_real_options(mmecot):
+    options = "\nA. Open the laptop.\nB. Close the laptop\nC. Turn on the TV\nD. Check the phone"
+    assert mmecot.mmecot_doc_to_text(LAPTOP, {"postfix_type": "direct"}) == NEXT_ACTION + options + DIRECT
+
+
+@pytest.mark.parametrize("doc", [DOC, FREE_FORM], ids=["no_option_columns", "unused_option_columns"])
+def test_free_form_model_prompt_has_no_options(mmecot, doc):
+    assert mmecot.mmecot_doc_to_text(doc, {"postfix_type": "direct"}) == DOC["question"] + DIRECT
 
 
 def test_failed_judge_call_scores_zero(mmecot, judge):
