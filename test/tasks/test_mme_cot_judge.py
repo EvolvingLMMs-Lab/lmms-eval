@@ -143,6 +143,12 @@ def test_model_prompt_lists_only_real_options(mmecot):
     assert mmecot.mmecot_doc_to_text(LAPTOP, {"postfix_type": "direct"}) == NEXT_ACTION + options + DIRECT
 
 
+def test_model_prompt_drops_none_placeholders(mmecot):
+    # 27 rows fill part of the unused columns with "None"; a real option that starts with the word stays.
+    doc = {**DOC, "A": "None of the choices provided", "B": "5", **{letter: "None" for letter in "CDEFGHIJ"}, "K": "nan", "L": "nan"}
+    assert mmecot.mmecot_doc_to_text(doc, {"postfix_type": "direct"}) == DOC["question"] + "\nA. None of the choices provided\nB. 5" + DIRECT
+
+
 @pytest.mark.parametrize("doc", [DOC, FREE_FORM], ids=["no_option_columns", "unused_option_columns"])
 def test_free_form_model_prompt_has_no_options(mmecot, doc):
     assert mmecot.mmecot_doc_to_text(doc, {"postfix_type": "direct"}) == DOC["question"] + DIRECT
