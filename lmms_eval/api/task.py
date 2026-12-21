@@ -1815,9 +1815,22 @@ class ConfigurableMessagesTask(ConfigurableTask):
     def _visual_to_content(cls, visual) -> dict:
         if isinstance(visual, PIL_Image.Image):
             return {"type": "image", "url": visual}
+        if (
+            type(visual).__name__ in ("AudioDecoder", "AudioSamples")
+            or (hasattr(visual, "get_all_samples") and callable(visual.get_all_samples))
+            or (hasattr(visual, "sample_rate") and (hasattr(visual, "data") or hasattr(visual, "samples") or hasattr(visual, "array")))
+        ):
+            return {"type": "audio", "url": visual}
         if isinstance(visual, dict):
+            if "array" in visual and "sampling_rate" in visual and visual.get("type", "audio") == "audio" and not any(key in visual for key in ("video", "video_start", "video_end")):
+                return {"type": "audio", "url": visual}
             media_type = visual.get("type", "video")
-            media_url = visual.get("url") or visual.get("path") or visual.get("video") or visual
+            media_url = visual
+            for key in ("url", "path", "video", "audio"):
+                value = visual.get(key)
+                if value is not None and (not isinstance(value, str) or value != ""):
+                    media_url = value
+                    break
             content = {"type": media_type, "url": media_url}
             if media_type == "video" and isinstance(media_url, str):
                 start = visual.get("video_start", visual.get("start_time"))
