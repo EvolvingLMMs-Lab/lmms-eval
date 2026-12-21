@@ -9,7 +9,7 @@ from loguru import logger as eval_logger
 from lmms_eval.api.registry import register_model
 from lmms_eval.models.chat._chat_base import ChatMixin
 from lmms_eval.models.simple.qwen3_omni import Qwen3_Omni as Qwen3_OmniSimple
-from lmms_eval.protocol import ChatMessage, ChatMessages, ChatTextContent
+from lmms_eval.protocol import ChatMessage, ChatMessages, ChatTextContent, decode_audio_waveform, is_decoded_audio
 
 try:
     from qwen_omni_utils import process_mm_info
@@ -25,11 +25,26 @@ class Qwen3_Omni(ChatMixin, Qwen3_OmniSimple):
         system = ChatMessage(role="system", content=[ChatTextContent(text=self.system_prompt)])
         return ChatMessages(messages=[system, *chat_messages.messages])
 
+    def _prepare_hf_messages(self, hf_messages: list[dict]) -> list[dict]:
+        """Normalize decoded audio objects/dicts to 16 kHz mono float32 arrays for process_mm_info."""
+        prepared = []
+        for message in hf_messages:
+            new_content = []
+            for block in message["content"]:
+                if block.get("type") == "audio" and is_decoded_audio(block.get("audio")):
+                    waveform, sample_rate = decode_audio_waveform(block["audio"])
+                    block = {**block, "audio": self.resample_audio(waveform, sample_rate)}
+                new_content.append(block)
+            prepared.append({**message, "content": new_content})
+        return prepared
+
     def _infer_one(self, chat_messages: ChatMessages, gen_kwargs: dict) -> str:
         chat_messages = self._with_system(chat_messages)
-        hf_messages = chat_messages.to_hf_messages(
-            image_kwargs=self.image_kwargs,
-            video_kwargs=self.video_kwargs,
+        hf_messages = self._prepare_hf_messages(
+            chat_messages.to_hf_messages(
+                image_kwargs=self.image_kwargs,
+                video_kwargs=self.video_kwargs,
+            )
         )
 
         use_audio_in_video = False
