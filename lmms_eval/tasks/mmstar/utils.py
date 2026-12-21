@@ -72,22 +72,66 @@ def mmstar_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return question
 
 
-def exact_match(pred, gt):
-    """Extract MCQ letter from prediction and compare to ground truth."""
+def _option_texts(doc):
+    """Read MMStar's embedded choices or the separate OpenCompass columns."""
+    if "A" in doc:
+        return {key: doc[key] for key in "ABCD" if isinstance(doc.get(key), str)}
+
+    question = doc.get("question")
+    if not isinstance(question, str):
+        return {}
+    # K-MMStar appends this instruction after the last option.
+    question = question.strip().removesuffix("\n\n주어진 선택지 중 해당 옵션의 문자로 바로 답하세요.").rstrip()
+    blocks = re.split(r"\b(?:Options|Choices|선택지|옵션):\s*", question)
+    if len(blocks) > 2:
+        return {}
+    block = blocks[-1]
+    # Two K-MMStar visual questions list just the four letters, one per line.
+    if block.splitlines() == list("ABCD"):
+        return {letter: letter for letter in "ABCD"}
+
+    # Split only at labels. Code and letter sequences can contain commas and newlines.
+    if block.startswith("A:"):
+        parts = re.split(r"(?:^|,\s*|\n)([A-Z]):", block)
+    else:
+        # Some questions omit the Choices heading or the space after (D).
+        parts = re.split(r"(?:^|\n)\(([A-Z])\)", block)
+    labels, texts = parts[1::2], parts[2::2]
+    if "".join(labels) not in ("AB", "ABC", "ABCD") or not all(text.strip() for text in texts):
+        return {}
+    return dict(zip(labels, texts))
+
+
+def _restated_option(pred, doc):
+    """Resolve competing labels only when the whole reply repeats its own option."""
+    if not isinstance(pred, str):
+        return ""
+    match = re.fullmatch(r"(?:([A-D])[.:)]|\(([A-D])\))\s+(.+)", pred.strip(), re.DOTALL)
+    if not match:
+        return ""
+    letter = match[1] or match[2]
+    option = _option_texts(doc).get(letter)
+    if not option:
+        return ""
+
+    def normalize(text):
+        return " ".join(text.split()).casefold().removesuffix(".")
+
+    return letter if normalize(match[3]) == normalize(option) else ""
+
+
+def exact_match(pred, gt, doc=None):
+    """Extract the prediction before comparing it with the ground truth."""
     from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
 
-    gt_letter = gt.strip().upper()
     pred_letter = extract_mcq_answer(pred, choices=["A", "B", "C", "D"])
-    return 1.0 if pred_letter == gt_letter else 0.0
+    if not pred_letter and doc is not None:
+        pred_letter = _restated_option(pred, doc)
+    return float(pred_letter == gt.strip().upper())
 
 
-def exact_match_ko(pred, gt):
-    """Extract MCQ letter from Korean prediction and compare to ground truth."""
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    gt_letter = gt.strip().upper()
-    pred_letter = extract_mcq_answer(pred, choices=["A", "B", "C", "D"])
-    return 1.0 if pred_letter == gt_letter else 0.0
+def exact_match_ko(pred, gt, doc=None):
+    return exact_match(pred, gt, doc)
 
 
 def mmstar_process_results_ko(doc, results):
@@ -101,7 +145,7 @@ def mmstar_process_results_ko(doc, results):
     pred = results[0]
     gt = doc["answer"]
 
-    score = exact_match_ko(pred, gt)
+    score = exact_match_ko(pred, gt, doc)
     category = doc["category"]
     l2_category = doc["l2_category"]
     return {category: {"question_id": doc["index"], "l2_category": l2_category, "score": score}, "average": {"question_id": doc["index"], "l2_category": l2_category, "score": score}}
@@ -118,7 +162,7 @@ def mmstar_process_results(doc, results):
     pred = results[0]
     gt = doc["answer"]
 
-    score = exact_match(pred, gt)
+    score = exact_match(pred, gt, doc)
     category = doc["category"]
     l2_category = doc["l2_category"]
     return {category: {"question_id": doc["index"], "l2_category": l2_category, "score": score}, "average": {"question_id": doc["index"], "l2_category": l2_category, "score": score}}
