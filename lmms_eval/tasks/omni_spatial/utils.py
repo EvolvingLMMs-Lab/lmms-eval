@@ -87,13 +87,16 @@ def omni_spatial_process_results(doc: Dict[str, Any], results: List[str]) -> Dic
         "task_type": str(doc.get("task_type", "")),
         "sub_task_type": str(doc.get("sub_task_type", "")),
     }
-    return {
-        "omni_spatial_score": item,
-        "complex_logic": item,
-        "dynamic_reasoning": item,
-        "perspective_taking": item,
-        "spatial_interaction": item,
-    }
+    records = {"omni_spatial_score": item}
+    category = {
+        "Complex_Logic": "complex_logic",
+        "Dynamic_Reasoning": "dynamic_reasoning",
+        "Perspective_Taking": "perspective_taking",
+        "Spatial_Interaction": "spatial_interaction",
+    }.get(item["task_type"])
+    if category is not None:
+        records[category] = item
+    return records
 
 
 # ---------------------------------------------------------------------------

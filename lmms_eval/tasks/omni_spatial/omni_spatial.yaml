@@ -38,4 +38,5 @@ lmms_eval_specific_kwargs:
     prompt_type: "none"
 
 metadata:
-  version: 0.1
+  # Category statistics use matching rows; absent categories are omitted.
+  version: 0.2
