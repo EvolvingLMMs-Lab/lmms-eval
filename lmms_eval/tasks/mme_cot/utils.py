@@ -32,9 +32,13 @@ def mmecot_doc_to_visual(doc):
     return visual_list
 
 
+# The dataset fills unused option columns with these strings. Neither is ever a real option.
+_EMPTY_OPTIONS = ("nan", "None")
+
+
 def _mmecot_options(doc):
-    """The answer options in columns A, B, C, ... that are shown to the model."""
-    return {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand])}
+    """The answer options in columns A, B, C, ... that are shown to the model and the judge."""
+    return {cand: doc[cand] for cand in string.ascii_uppercase if cand in doc and not pd.isna(doc[cand]) and doc[cand] not in _EMPTY_OPTIONS}
 
 
 def _format_options(options):
@@ -81,8 +85,7 @@ def mmecot_process_results(doc, results):
     question = doc["question"]
     answer = doc["answer"]
     # Multiple-choice answers are letters, so the judge needs the options the model saw.
-    # The dataset fills unused option columns with the string "nan"; those are left out.
-    options = {key: item for key, item in _mmecot_options(doc).items() if item != "nan"}
+    options = _mmecot_options(doc)
     if options:
         question = question + "\n" + _format_options(options)
 
