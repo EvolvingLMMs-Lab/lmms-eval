@@ -70,9 +70,8 @@ Return only "1" or "0" with no additional text or formatting."""
 
         # Parse the result
         if result["success"]:
-            judge_response = result["result"]
-            judge_score = judge_response.strip()
-            score = 1 if judge_score == "1" else 0
+            # evaluate_binary already parsed the 0/1 reply into an int
+            score = result["result"]
         else:
             eval_logger.error(f"Judge evaluation failed: {result.get('raw_response', 'Unknown error')}")
             score = 0
