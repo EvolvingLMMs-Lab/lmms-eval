@@ -390,6 +390,12 @@ def parse_eval_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         help="Whether you will process you dataset with audio, image. By default set to FalseIn case some benchmarks need to be processed with media, set this flag to True.",
     )
     parser.add_argument(
+        "--judge-prefetch",
+        "--judge_prefetch",
+        action="store_true",
+        help="Overlap supported remote judges with async_openai generation. Uses --process-docs-parallel workers. Disabled by default.",
+    )
+    parser.add_argument(
         "--process-docs-parallel",
         "--process_docs_parallel",
         dest="process_docs_parallel",
@@ -795,6 +801,7 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
         baseline=args.baseline,
         max_tokens=args.max_tokens,
         process_docs_parallel=getattr(args, "process_docs_parallel", 4),
+        judge_prefetch=getattr(args, "judge_prefetch", False),
         **request_caching_args,
     )
 

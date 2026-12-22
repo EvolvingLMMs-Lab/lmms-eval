@@ -46,6 +46,7 @@ class TestCliParseArgs(unittest.TestCase):
         with patch.object(sys, "argv", argv):
             _, args = main_module.parse_eval_args()
         self.assertEqual(args.process_docs_parallel, 4)
+        self.assertFalse(args.judge_prefetch)
 
     def test_process_docs_parallel_accepts_hyphenated_option(self):
         argv = [
@@ -56,10 +57,12 @@ class TestCliParseArgs(unittest.TestCase):
             "mme",
             "--process-docs-parallel",
             "7",
+            "--judge-prefetch",
         ]
         with patch.object(sys, "argv", argv):
             _, args = main_module.parse_eval_args()
         self.assertEqual(args.process_docs_parallel, 7)
+        self.assertTrue(args.judge_prefetch)
 
     def test_process_docs_parallel_rejects_zero(self):
         argv = [

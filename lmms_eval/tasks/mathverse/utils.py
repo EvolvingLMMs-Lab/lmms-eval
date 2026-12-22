@@ -4,6 +4,7 @@ from pathlib import Path
 import yaml
 from loguru import logger as eval_logger
 
+from lmms_eval.api.judge_prefetch import prefetchable_judge
 from lmms_eval.tasks._task_utils.file_utils import generate_submission_file
 from lmms_eval.tasks.mathverse.mathverse_evals import MathVerseEvaluator
 
@@ -41,6 +42,7 @@ def mathverse_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return query_prompt
 
 
+@prefetchable_judge
 def mathverse_process_results(doc, results):
     prediction = results[0].strip()
     question = doc["question_for_eval"]
