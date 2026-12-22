@@ -16,7 +16,7 @@ def synthdog_doc_to_target(doc):
 
 
 def synthdog_process_results(doc, results):
-    pred = {"output": results[0].lower().strip()}
+    pred = {"text_sequence": results[0].strip()}
     gt_ans = json.loads(doc["ground_truth"])["gt_parse"]
 
     predictions = []
@@ -36,7 +36,4 @@ def synthdog_process_results(doc, results):
 
 
 def synthdog_aggregate_ted(results, args):
-    final_score = 0
-    for result in results:
-        final_score += result["score"]
-    return final_score
+    return sum(result["score"] for result in results) / len(results)
