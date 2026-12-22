@@ -14,6 +14,8 @@ from lmms_eval.tasks.countbenchqa import utils
         ("13.", 10, 0.0),
         ("I cannot tell.", 3, 0.0),
         ("", 3, 0.0),
+        ("3 or 4", 3, 0.0),
+        ("-3", 3, 0.0),
     ],
 )
 def test_process_results_compares_the_parsed_count(response, number, expected):

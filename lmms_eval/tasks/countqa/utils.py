@@ -36,6 +36,11 @@ _NUMBER_WORDS = {
 }
 _INT_RE = re.compile(r"(?<![\d.])\d{1,3}(?:,\d{3})+(?![\d,])|(?<![\d.])\d+(?!\.\d)")
 _WORD_RE = re.compile(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b", re.IGNORECASE)
+# A count joined to another by "or" or "to" ("3 or 4", "3 (or 4)", "three to four"),
+# or to a number by a hyphen or en dash with no space ("3-4", "2–3"), gives a range.
+_COUNT = r"(?:\d|\b(?:" + "|".join(_NUMBER_WORDS) + r")\b)"
+_RANGE_AFTER_RE = re.compile(r"\s*[,(]?\s*\b(?:or|to)\b\s*" + _COUNT + r"|[-–]\d", re.IGNORECASE)
+_RANGE_BEFORE_RE = re.compile(_COUNT + r"\s*[,(]?\s*\b(?:or|to)\b\s*$|\d[-–]$", re.IGNORECASE)
 
 
 def countqa_process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
@@ -69,21 +74,32 @@ def countqa_doc_to_text(doc: Dict[str, Any], lmms_eval_specific_kwargs: Optional
     return f"{kwargs.get('pre_prompt', '')}{doc['question']}{kwargs.get('post_prompt', '')}"
 
 
+def _is_negative(text: str, start: int) -> bool:
+    """Whether a minus sign precedes the number at ``start`` ("-3"), unlike the hyphen of "3-4"."""
+    return start > 0 and text[start - 1] in "-−" and (start == 1 or not text[start - 2].isalnum())
+
+
 def parse_count(response: str) -> Optional[int]:
     """Extract the first integer of the final answer, or ``None`` if there is none.
 
     Text up to the last ``</think>`` is dropped so that reasoning models are scored
     on their final answer. Thousands separators (``1,200``) and the number words
-    zero-twenty are accepted; decimals are not counts and are ignored.
+    zero-twenty are accepted; decimals and negative numbers are not counts and are
+    ignored. An answer whose count is part of a range ("3 or 4", "3-4", "three to
+    four") gives no single count, so it returns ``None``.
     """
     text = response.rsplit("</think>", 1)[-1]
-    match = _INT_RE.search(text)
+    match = next((m for m in _INT_RE.finditer(text) if not _is_negative(text, m.start())), None)
     if match:
-        return int(match.group().replace(",", ""))
-    word = _WORD_RE.search(text)
-    if word:
-        return _NUMBER_WORDS[word.group(1).lower()]
-    return None
+        count = int(match.group().replace(",", ""))
+    else:
+        match = _WORD_RE.search(text)
+        if not match:
+            return None
+        count = _NUMBER_WORDS[match.group(1).lower()]
+    if _RANGE_BEFORE_RE.search(text, 0, match.start()) or _RANGE_AFTER_RE.match(text, match.end()):
+        return None
+    return count
 
 
 def countqa_process_results(doc: Dict[str, Any], results: List[str]) -> Dict[str, Dict[str, Any]]:
