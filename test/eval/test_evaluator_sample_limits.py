@@ -1,6 +1,7 @@
 import pytest
 
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
+from lmms_eval.api.judge_prefetch import prefetchable_judge
 from lmms_eval.api.model import lmms
 from lmms_eval.api.task import ConfigurableTask, Task, TaskConfig
 from lmms_eval.caching.response_cache import ResponseCache
@@ -152,6 +153,69 @@ def test_evaluate_resolves_limit_per_task_for_build_scoring_and_reporting(limit,
         "small": {"original": 3, "effective": expected[0]},
         "large": {"original": 7, "effective": expected[1]},
     }
+
+
+def test_prefetch_preserves_order_scores_and_logs_with_mixed_tasks(monkeypatch):
+    monkeypatch.setenv("API_TYPE", "openai")
+
+    class StreamingLM(_CountingLM):
+        def generate_until_with_callback(self, requests, on_response):
+            self.used_callback = True
+            responses = self.generate_until(requests)
+            for req, text in reversed(list(zip(requests, responses))):
+                on_response(req, text)
+            return responses
+
+    def run(enabled):
+        model = StreamingLM()
+        first = _CountingTask("first", 5)
+        second = _CountingTask("second", 5)
+        ordinary = _CountingTask("ordinary", 5)
+        for task in (first, second):
+            task.config.process_results = prefetchable_judge(lambda doc, results: {"score": 1.0})
+        tasks = {t.task_name: t for t in (first, second, ordinary)}
+        results = evaluate(model, tasks, offset=1, limit=3, bootstrap_iters=0, log_samples=True, process_docs_parallel=2, judge_prefetch=enabled)
+        assert getattr(model, "used_callback", False) == enabled
+        for task in tasks.values():
+            assert sorted(task.scored_doc_ids) == [1, 2, 3]
+        return results["results"], results["samples"]
+
+    assert run(True) == run(False)
+
+
+def test_prefetch_requires_explicit_boolean():
+    with pytest.raises(ValueError, match="judge_prefetch must be a boolean"):
+        evaluate(_CountingLM(), {}, judge_prefetch="false")
+
+
+@pytest.mark.parametrize("reason", ["response_cache", "model_world_size", "manual_process_group", "unsupported_backend"])
+def test_prefetch_falls_back_to_ordinary_scoring(monkeypatch, reason):
+    from lmms_eval.evaluator import dist
+
+    monkeypatch.setenv("API_TYPE", "openai")
+    task = _CountingTask("example", 3)
+    task.config.process_results = prefetchable_judge(lambda doc, results: {"score": 1.0})
+    model = _CountingLM()
+    if reason != "unsupported_backend":
+        model.generate_until_with_callback = lambda *_: pytest.fail("unexpected early scoring")
+    cache = None
+    if reason == "response_cache":
+
+        class Cache:
+            def execute(self, lm, reqtype, requests):
+                return lm.generate_until(requests)
+
+        cache = Cache()
+    elif reason == "model_world_size":
+        model._world_size = 2
+    elif reason == "manual_process_group":
+        monkeypatch.setattr(dist, "is_available", lambda: True)
+        monkeypatch.setattr(dist, "is_initialized", lambda: True)
+        monkeypatch.setattr(dist, "get_world_size", lambda: 2)
+        monkeypatch.setattr(dist, "all_gather_object", lambda targets, value: targets.__setitem__(slice(None), [value, value]))
+
+    evaluate(model, {"example": task}, bootstrap_iters=0, judge_prefetch=True, response_cache=cache)
+    assert sorted(task.scored_doc_ids) == [0, 1, 2]
 
 
 class _LikelihoodTask(_CountingTask):

@@ -5,7 +5,7 @@ import tempfile
 import time
 import uuid
 from multiprocessing import cpu_count
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from accelerate import Accelerator, DistributedType
 from dotenv import load_dotenv
@@ -328,11 +328,20 @@ class AsyncOpenAIChat(lmms):
         return all_response, idx, TokenCounts(input_tokens=total_input_tokens, output_tokens=total_output_tokens, reasoning_tokens=total_reasoning_tokens)
 
     def generate_until(self, requests) -> List[GenerationResult]:
-        results = []
+        return self.generate_until_with_callback(requests, None)
+
+    def generate_until_with_callback(self, requests: List[Instance], on_response: Optional[Callable[[Instance, str], None]]) -> List[GenerationResult]:
+        """Notify a nonblocking callback of successful responses on the event loop.
+
+        The callback receives the original instance and its text as responses
+        arrive, until the first exhausted failure. The returned list always
+        follows the original request order.
+        """
+        budget_exceeded = "[LMMS_EVAL_BUDGET_EXCEEDED]"
 
         async def run():
             res: List[Tuple[GenerationResult, int]] = []
-            pbar = tqdm(total=len(requests), disable=(self.rank != 0), desc="Model Responding")
+            notify = on_response
             current_concurrency = (
                 min(
                     max(1, self.num_cpus),
@@ -357,7 +366,7 @@ class AsyncOpenAIChat(lmms):
 
             async def _process(req, idx):
                 if is_budget_exceeded():
-                    return "[LMMS_EVAL_BUDGET_EXCEEDED]", idx, TokenCounts(), True, False, 0.0
+                    return budget_exceeded, idx, TokenCounts(), True, False, 0.0
                 started_at = time.time()
                 rate_limited = False
                 last_error_msg = "unknown error"
@@ -450,6 +459,11 @@ class AsyncOpenAIChat(lmms):
                     res.append((GenerationResult(text=content, token_counts=token_counts), request_idx))
                     if not success:
                         failed_requests += 1
+                        # The evaluator will reject this run. Avoid further judge charges.
+                        notify = None
+                    elif notify is not None and content != budget_exceeded:
+                        # Keep callback errors outside the inference retry loop.
+                        notify(requests[request_idx], content)
                     if rate_limited:
                         rate_limited_requests += 1
                     request_latencies.append(elapsed)
@@ -461,12 +475,12 @@ class AsyncOpenAIChat(lmms):
 
             maybe_update_concurrency(force=True)
 
-            pbar.close()
             return res
 
-        eval_results = asyncio.run(run())
+        with tqdm(total=len(requests), disable=(self.rank != 0), desc="Model Responding") as pbar:
+            eval_results = asyncio.run(run())
         eval_results.sort(key=lambda x: x[1])  # Sort by index to restore original
-        results = results + [content for content, _ in eval_results]
+        results = [content for content, _ in eval_results]
         if self.mcp_client is not None:
             shutil.rmtree(self.work_dir)
         return results
