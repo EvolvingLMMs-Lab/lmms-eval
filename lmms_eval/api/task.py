@@ -62,6 +62,11 @@ ALL_OUTPUT_TYPES = [
 ]
 
 
+def _no_visual(doc) -> list:
+    """Visual callback of an unconditional likelihood request: the choice is scored with no context and no media."""
+    return []
+
+
 def _expand_cache_path(path: str) -> str:
     return os.path.expanduser(os.path.expandvars(path))
 
@@ -1598,12 +1603,14 @@ class ConfigurableTask(Task):
                 # here mutual info refers to calculating
                 # log(P(choice|ctx) / P(choice)) = log(P(choice|ctx)) - log(P(choice))
                 # in other words normalizing by subtracting the unconditional logprob of each choice.
+                # Use the same six-field likelihood layout as the conditional requests, with an empty
+                # context and no media, since backends unpack (ctx, continuation, visual, doc_id, task, split).
                 request_list.extend(
                     [
                         Instance(
                             request_type="loglikelihood",
                             # doc=doc,
-                            arguments=("", "{}".format(choice)),
+                            arguments=("", "{}".format(choice), _no_visual, doc_id, self.config.task, split),
                             idx=i,
                             task_name=self.config.task,
                             doc_id=doc_id,
@@ -1718,7 +1725,9 @@ class ConfigurableTask(Task):
             }
 
             if "acc_mutual_info" in use_metric:
-                lls_mutual_info = [ll_c - ll_u for ll_c, ll_u in zip(lls, lls_unconditional)]
+                # lls holds negative log-likelihoods (hence the argmin above), so the pointwise mutual
+                # information log P(choice|ctx) - log P(choice) is nll_unconditional - nll_conditional.
+                lls_mutual_info = [ll_u - ll_c for ll_c, ll_u in zip(lls, lls_unconditional)]
                 acc_mutual_info = 1.0 if np.argmax(lls_mutual_info) == gold else 0.0
                 result_dict["acc_mutual_info"] = acc_mutual_info
 
