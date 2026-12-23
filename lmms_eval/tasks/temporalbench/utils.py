@@ -36,7 +36,7 @@ def temporalbench_doc_to_visual(doc):
     video_path = os.path.join(cache_dir, doc["video_name"])
     if not os.path.exists(video_path):
         raise Exception(f"video path:{video_path} does not exist, please check")
-    return video_path
+    return [video_path]
 
 
 def temporalbench_doc_to_text(doc, lmms_eval_specific_kwargs=None):
