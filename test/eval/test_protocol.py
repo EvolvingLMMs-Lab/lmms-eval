@@ -4,10 +4,15 @@ Validates the unified message protocol that all chat models consume,
 including construction, media extraction, and HuggingFace format conversion.
 """
 
+import base64
+from io import BytesIO
+
+import numpy as np
 import pytest
 from PIL import Image
 from pydantic import ValidationError
 
+from lmms_eval import protocol
 from lmms_eval.protocol import (
     ChatAudioContent,
     ChatImageContent,
@@ -550,3 +555,32 @@ def test_to_hf_messages_does_not_mutate_video_kwargs():
 
     # Assert
     assert video_kwargs == {"nframes": 16, "backend": "decord"}
+
+
+# ============================================================================
+# to_openai_messages() video frame Tests
+# ============================================================================
+
+
+@pytest.mark.parametrize("method", ["to_openai_messages", "to_qwen3_vl_openai_messages"])
+def test_openai_messages_send_each_video_frame_in_order(monkeypatch, method):
+    # Arrange
+    torch = pytest.importorskip("torch")
+    monkeypatch.delenv("LMMS_IMAGE_ENCODE_FORMAT", raising=False)
+    frames = torch.arange(32, dtype=torch.uint8).reshape(32, 1, 1, 1).repeat(1, 3, 224, 224)
+
+    def fake_fetch_video(ele, return_video_metadata=False, return_video_sample_fps=False):
+        if return_video_metadata:
+            return (frames, {"frames_indices": list(range(32)), "fps": 2.0}), 2.0
+        return frames
+
+    monkeypatch.setattr(protocol, "fetch_video", fake_fetch_video)
+    messages = _build_chat_messages([{"role": "user", "content": [{"type": "video", "url": "clip.mp4"}]}])
+
+    # Act
+    content = getattr(messages, method)()[0]["content"]
+
+    # Assert
+    urls = [part["image_url"]["url"] for part in content if part["type"] == "image_url"]
+    decoded = [np.asarray(Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))))[0, 0, 0] for url in urls]
+    assert decoded == list(range(32))
