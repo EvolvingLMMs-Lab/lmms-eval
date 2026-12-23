@@ -389,6 +389,7 @@ python -m lmms_eval --tasks list_with_num
   - WorldQA Generation (worldqa_gen)
   - WorldQA Multiple Choice (worldqa_mc)
 - [WorldVQA](https://huggingface.co/datasets/moonshotai/WorldVQA) (worldvqa)
+  - WorldVQA with Moonshot’s prompt, judge accuracy and exact match (worldvqa_judge)
   - WorldQA Compatibility Generation (worldvqa_gen)
   - WorldQA Compatibility Multiple Choice (worldvqa_mc)
 - [YouCook2](http://youcook2.eecs.umich.edu/) (youcook2_val)
