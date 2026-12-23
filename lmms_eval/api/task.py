@@ -1650,9 +1650,15 @@ class ConfigurableTask(Task):
         result_dict = {}
         use_metric = list(self._metric_fn_list.keys())
         if self.OUTPUT_TYPE == "loglikelihood":
-            ll, is_greedy = results
+            # The evaluator passes one response per request; a loglikelihood document has one request.
+            if len(results) == 1:
+                results = results[0]
+            nll, is_greedy = results
             return {
-                **({"perplexity": ll} if "perplexity" in use_metric else {}),
+                # Backends return the continuation's negative log-likelihood (lower is better, as the
+                # argmin in multiple_choice assumes). The perplexity aggregation, exp(-mean(items)),
+                # expects log-likelihoods, so pass -nll to get exp(mean NLL) instead of its reciprocal.
+                **({"perplexity": -nll} if "perplexity" in use_metric else {}),
                 **({"acc": int(is_greedy)} if "acc" in use_metric else {}),
             }
         elif self.OUTPUT_TYPE == "multiple_choice":
