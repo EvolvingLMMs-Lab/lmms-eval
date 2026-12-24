@@ -5,6 +5,7 @@ from accelerate import Accelerator, DistributedType
 from loguru import logger as eval_logger
 from tqdm import tqdm
 from transformers import AutoProcessor, WhisperForConditionalGeneration
+from transformers.models.whisper.tokenization_whisper import TO_LANGUAGE_CODE
 
 from lmms_eval import utils
 from lmms_eval.api.instance import Instance
@@ -26,7 +27,7 @@ class Whisper(lmms):
         device_map: Optional[str] = None,
         batch_size: Optional[Union[int, str]] = 1,
         use_cache: bool = True,
-        language: str = "en",
+        language: Optional[str] = None,
         task: str = "transcribe",
         **kwargs,
     ) -> None:
@@ -53,6 +54,8 @@ class Whisper(lmms):
         self._config = self.model.config
         self.batch_size_per_gpu = int(batch_size)
         self.use_cache = use_cache
+        self.language = language
+        self.transcribe_task = task
 
         if accelerator.num_processes > 1:
             assert accelerator.distributed_type in [
@@ -125,6 +128,15 @@ class Whisper(lmms):
                 new_list.append(j)
         return new_list
 
+    def _languages(self, input_features: torch.Tensor) -> Optional[List[str]]:
+        """Return one language token per clip (e.g. "<|fr|>"), or None for an English-only checkpoint."""
+        if not getattr(self.model.generation_config, "is_multilingual", False):
+            return None
+        if self.language:
+            code = TO_LANGUAGE_CODE.get(self.language.lower(), self.language.lower())
+            return [f"<|{code}|>"] * len(input_features)
+        return self.tokenizer.convert_ids_to_tokens(self.model.detect_language(input_features).tolist())
+
     def generate_until(self, requests: List[Instance]) -> List[str]:
         res = []
 
@@ -188,6 +200,7 @@ class Whisper(lmms):
                 gen_kwargs["num_beams"] = 1
 
             try:
+                languages = self._languages(inputs["input_features"])
                 predicted_ids = self.model.generate(
                     **inputs,
                     do_sample=True if gen_kwargs["temperature"] > 0 else False,
@@ -197,10 +210,13 @@ class Whisper(lmms):
                     max_new_tokens=gen_kwargs["max_new_tokens"],
                     min_new_tokens=1,
                     use_cache=self.use_cache,
+                    **({"language": languages, "task": self.transcribe_task} if languages else {}),
                 )
 
-                transcriptions = self.processor.batch_decode(predicted_ids)
-                answers = [self.tokenizer.normalize(transcription) for transcription in transcriptions]  # whisper post processing
+                transcriptions = self.processor.batch_decode(predicted_ids, skip_special_tokens=True)
+                # tokenizer.normalize() is for English. In other languages it removes accents and vowel signs.
+                is_english = [language == "<|en|>" for language in languages] if languages else [True] * len(transcriptions)
+                answers = [self.tokenizer.normalize(text) if english else text.strip() for text, english in zip(transcriptions, is_english)]
                 for i, ans in enumerate(answers):
                     for term in until:
                         if len(term) > 0:
