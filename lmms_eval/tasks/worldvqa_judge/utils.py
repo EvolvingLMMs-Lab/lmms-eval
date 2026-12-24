@@ -43,5 +43,5 @@ def process_results(doc: dict, results: list[str]) -> dict[str, int]:
         raise RuntimeError("WorldVQA judge request failed")
     # Only the final label decides accuracy. An invalid verdict scores zero.
     correct = re.fullmatch(r"Evaluation: \S[^\r\n]*(?:\r?\n)+Label: Correct", (response.content or "").strip())
-    em = exact_match_hf_evaluate(predictions=[answer], references=[doc["answer"]], ignore_case=True, ignore_punctuation=True)
+    em = exact_match_hf_evaluate(predictions=[answer], references=[doc["answer"].strip()], ignore_case=True, ignore_punctuation=True)
     return {"accuracy": int(correct is not None), "exact_match": int(em["exact_match"])}
