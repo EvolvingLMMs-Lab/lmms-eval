@@ -1,5 +1,52 @@
 # Changelog
 
+## v0.7.5 (2026-12-26)
+
+**Security release. Upgrade from 0.7.4 or earlier.** It also fixes scoring in many tasks, so some scores change.
+
+### Security
+
+- **HTTP eval server** (`lmms-eval serve`): it had no authentication and did not check the `Host` header, so a web page could submit jobs through DNS rebinding, run commands as the user running the server, and read its `OPENAI_API_KEY`. It now needs a token and checks `Host` and `Origin`. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+- **Tool calls in `async_openai`**: with `mcp_server_path` set, the tool-call arguments written by the evaluated model went to Python `eval()`. They are now parsed as JSON. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+- **Web UI** (`lmms-eval ui`): it listened on all network interfaces without authentication, so any machine that could reach the port could run commands. It now listens on `localhost` and checks `Host`. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+- **MEGA-Bench and AuxSolidMath scoring**: the model's answer went to Python `eval()`. Both now evaluate arithmetic only. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025), [#1693](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1693))
+
+Thanks to Aman Verma, Swarn Priya and Basavesh Ammanaghatta Shivakumar (Washington State University) and Peng Gao (Virginia Tech) for reporting the first two issues.
+
+If you cannot upgrade yet, do not run `lmms-eval serve` or `lmms-eval ui`, do not set `mcp_server_path` for a model or endpoint you do not trust, and score untrusted MEGA-Bench or AuxSolidMath outputs only in a sandbox. MEGA-Bench also runs programs written by the model by design, so use a sandbox for it in this version too.
+
+### Breaking changes
+
+- Clients of `lmms-eval serve` must send a token. Set `LMMS_EVAL_SERVER_TOKEN` to the same value for the server and its clients, or pass `token=` to `EvalClient` or `AsyncEvalClient`. Without it, the server generates a token at each launch and prints it. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+- A server bound to `localhost` accepts only loopback host names. Add others, such as a reverse proxy's, with `--allowed_hosts`. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+- `lmms-eval ui` is no longer reachable from other machines by default. Forward the port with `ssh -L 8000:localhost:8000 <server>`, or use `--host` on a network you trust. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
+
+### Scores that change
+
+Do not compare new scores with ones from 0.7.4 or earlier without checking these fixes. Besides the ones below, many single tasks changed; the full list is linked at the end.
+
+- **Answer extraction**: multiple-choice and yes/no scorers read the answer the reply states, instead of a stray letter or word in it. This affects many tasks. ([#1656](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1656), [#1659](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1659), [#1663](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1663), [#1674](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1674), [#1742](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1742))
+- **Reasoning answers**: the last stated answer counts in the reasoning, OlympiadBench and MathVision scorers, and answers with opposite signs no longer match. ([#1650](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1650), [#1867](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1867))
+- **Few-shot**: samples written in `fewshot_config` are used, and `num_fewshot` works without a `fewshot_config`. ([#2024](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2024), [#1879](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1879))
+- **Prompts**: images go where their `<image>` markers are in automatically built chat messages, and MathVision prompts have a line break before the question. ([#1671](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1671), [#1650](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1650))
+- **Batching**: with `--batch_size` above 1, some samples could be answered with another task's image. Requests of different tasks no longer share a batch. ([#2021](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2021))
+- **Aggregation**: size-weighted groups use each metric's own sample count, the median is correct, and standard errors of percentage scores are on the right scale. ([#1645](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1645), [#1681](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1681), [#1830](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1830))
+- **Failed API requests**: a run stops before scoring when a request failed on every retry, instead of scoring the error text. ([#1825](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1825))
+
+### New models and backends
+
+- Qwen3.8 and Qwen3.8-Flash-Next ([#1647](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1647)), MiniCPM-o-4.5 ([#1709](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1709)), MiniCPM-OCR ([#1661](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1661)), native Qwen3-ASR ([#1708](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1708))
+- Batched Qwen2.5-Omni chat requests ([#1633](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1633))
+- MiniMax and TypeSafe Jev as LLM judges ([#1629](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1629), [#1632](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1632))
+
+### New benchmarks
+
+- **Documents and OCR**: CC-OCR V2 ([#1696](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1696)), DocVQA 2026 ([#1655](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1655)), olmOCR-Bench ([#1660](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1660)), ParseBench-2 ([#1676](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1676)), ExtractBench ([#1682](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1682)), TABVERSE ([#1723](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1723)), TAT-DQA ([#1662](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1662)), OfficeQA Pro V2 ([#1733](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1733)), FERMAT-PINK ([#1680](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1680))
+- **Robotics, drawings and inspection**: RoboAfford-Eval ([#1625](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1625)), ShareRobot-Bench ([#1627](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1627)), DimBench-RFQ ([#1810](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1810)), MMAD ([#1741](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1741))
+- **Audio, video and images**: Full-Duplex-Bench v1.5 and Omni-DuplexEval ([#1709](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1709)), IMAVB ([#1646](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1646)), AoTBench ([#1635](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1635)), MMNeedle ([#1887](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1887)), FRAMED ([#1740](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1740))
+
+[All changes since 0.7.4](https://github.com/EvolvingLMMs-Lab/lmms-eval/compare/v0.7.4...v0.7.5)
+
 ## v0.7 (2026-02-27)
 
 [Release notes](lmms-eval-0.7.md)
