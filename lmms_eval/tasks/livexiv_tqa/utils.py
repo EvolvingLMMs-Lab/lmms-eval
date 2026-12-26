@@ -1,12 +1,6 @@
 import json
-import re
 
-
-def extract_answer(text):
-    match = re.findall(r"(?<!^)[A-Z]", text)
-    if match:
-        return match[0]
-    return None
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 
 def livexiv_doc_to_visual(doc):
@@ -23,12 +17,7 @@ def livexiv_doc_to_text(doc, model_specific_kwargs=None):
 
 
 def livexiv_process_result(doc, result):
-    pred = result[0].strip()
-    if len(pred) > 1:
-        if "answer" in pred.lower():
-            pred = extract_answer(pred)
-        else:
-            pred = pred[0]
+    pred = extract_final_mcq_answer(result[0], ["A", "B", "C", "D"])
     answer = doc["gt"]
 
     return {"livexiv_tqa": {"pred": pred, "answer": answer}}
