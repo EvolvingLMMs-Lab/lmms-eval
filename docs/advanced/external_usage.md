@@ -63,6 +63,8 @@ lmms-eval ui
 lmms-eval ui --port 3000
 ```
 
+The UI has no authentication, so it listens on `localhost` only. To use it from another machine, forward the port with `ssh -L 8000:localhost:8000 <server>`.
+
 ## 4) Interactive Evaluation Wizard
 
 Run `lmms-eval eval` with no arguments to launch a step-by-step wizard that

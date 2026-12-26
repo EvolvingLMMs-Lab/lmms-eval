@@ -1,9 +1,10 @@
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from lmms_eval.tui import server
+from lmms_eval.tui import cli, server
 
 
 def _request(
@@ -15,7 +16,7 @@ def _request(
 ) -> httpx.Response:
     async def send() -> httpx.Response:
         transport = httpx.ASGITransport(app=server.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://tui.test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
             return await client.request(method, path, headers=headers, json=json)
 
     return asyncio.run(send())
@@ -71,6 +72,36 @@ def test_cors_allows_only_configured_origin():
     assert "access-control-allow-credentials" not in allowed.headers
     assert denied.status_code == 400
     assert "access-control-allow-origin" not in denied.headers
+
+
+@pytest.mark.parametrize("host", ["rebind.attacker.example:8000", "localhost.attacker.example", "localhost/health?", "x@localhost", ""])
+def test_rebound_page_cannot_read_from_the_ui(host):
+    response = _request("GET", "/logs/runs", headers={"Host": host})
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Host not allowed"}
+
+
+@pytest.mark.parametrize("host", ["localhost:8000", "127.0.0.1:3000", "[::1]:8000", "tui.internal.example"])
+def test_loopback_and_configured_hosts_can_read(monkeypatch, tmp_path, host):
+    monkeypatch.setattr(server, "_ALLOWED_TUI_HOSTS", frozenset({"tui.internal.example"}))
+
+    assert _request("GET", f"/logs/runs?logs_path={tmp_path}", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize(("configured", "expected"), [(None, "localhost"), ("0.0.0.0", "0.0.0.0")])
+def test_ui_listens_on_loopback_unless_told_otherwise(monkeypatch, capsys, configured, expected):
+    commands = []
+    monkeypatch.delenv("LMMS_SERVER_HOST", raising=False)
+    if configured:
+        monkeypatch.setenv("LMMS_SERVER_HOST", configured)
+    monkeypatch.setattr(cli, "check_web_built", lambda: True)
+    monkeypatch.setattr(cli.webbrowser, "open", lambda url: None)
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda command: commands.append(command) or SimpleNamespace(wait=lambda: 0))
+
+    assert cli.main() == 0
+    assert commands[0][commands[0].index("--host") + 1] == expected
+    assert ("without authentication" in capsys.readouterr().err) == (configured is not None)
 
 
 def test_disallowed_origin_cannot_stop_job(monkeypatch):

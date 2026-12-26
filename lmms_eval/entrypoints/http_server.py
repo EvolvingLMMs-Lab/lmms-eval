@@ -6,14 +6,12 @@ Jobs are managed through a JobScheduler that processes requests sequentially.
 """
 
 import asyncio
-import ipaddress
 import os
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -21,6 +19,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from loguru import logger
 
+from lmms_eval.entrypoints.host_check import is_loopback, parse_hostname
 from lmms_eval.entrypoints.job_scheduler import JobScheduler
 from lmms_eval.entrypoints.protocol import (
     EvaluateRequest,
@@ -55,27 +54,6 @@ TOKEN_ENV_VAR = "LMMS_EVAL_SERVER_TOKEN"
 _PUBLIC_PATHS = frozenset({"/health", "/docs", "/redoc", "/openapi.json"})
 
 
-def _hostname(netloc: str) -> Optional[str]:
-    """Return the lower-case host name of ``host[:port]``, or None if it is malformed."""
-    if any(character in "/\\?#@" or character.isspace() for character in netloc):
-        return None
-    try:
-        parsed = urlsplit(f"//{netloc}")
-        parsed.port  # Raises ValueError for an invalid port.
-        return parsed.hostname
-    except ValueError:
-        return None
-
-
-def _is_loopback(hostname: str) -> bool:
-    if hostname == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(hostname).is_loopback
-    except ValueError:
-        return False
-
-
 def _check_host_and_origin(request: Request, args: ServerArgs) -> Optional[str]:
     """
     Return why the request must be refused, or None.
@@ -85,16 +63,16 @@ def _check_host_and_origin(request: Request, args: ServerArgs) -> Optional[str]:
     the Host and Origin headers.
     """
     allowed_hosts = {host.lower() for host in args.allowed_hosts}
-    any_host = not allowed_hosts and not _is_loopback(args.host.strip("[]").lower())
+    any_host = not allowed_hosts and not is_loopback(args.host.strip("[]").lower())
 
-    host = _hostname(request.headers.get("host", ""))
-    if host is None or not (any_host or _is_loopback(host) or host in allowed_hosts):
+    host = parse_hostname(request.headers.get("host", ""))
+    if host is None or not (any_host or is_loopback(host) or host in allowed_hosts):
         return "Host not allowed"
 
     origin = request.headers.get("origin")
     if origin is not None:
-        origin_host = _hostname(origin.partition("://")[2])
-        if origin_host is None or not (origin_host == host or _is_loopback(origin_host) or origin_host in allowed_hosts):
+        origin_host = parse_hostname(origin.partition("://")[2])
+        if origin_host is None or not (origin_host == host or is_loopback(origin_host) or origin_host in allowed_hosts):
             return "Origin not allowed"
     return None
 
