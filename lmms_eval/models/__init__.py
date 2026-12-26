@@ -152,6 +152,7 @@ _BUILTIN_CHAT_TEMPLATE_MODELS = {
     "qwen2_5_vl": "Qwen2_5_VL",
     "qwen2_5_omni": "Qwen2_5_Omni",
     "qwen3_omni": "Qwen3_Omni",
+    "wemm_video": "WeMM_Video",
     "omnivinci": "OmniVinci",
     "baichuan_omni": "BaichuanOmni",
     "minicpm_o": "MiniCPM_O",
