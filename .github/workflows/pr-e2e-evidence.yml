@@ -1,15 +1,23 @@
 name: PR E2E Evidence
 
+# Off by default: since 2026-12-03 every automatic run has ended in startup_failure.
+# To turn it back on, restore this trigger next to workflow_dispatch:
+#   pull_request_target:
+#     types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
 on:
-  pull_request_target:
-    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
+    inputs:
+      pull_number:
+        description: Number of the pull request to check
+        required: true
+        type: number
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: pr-e2e-evidence-${{ github.event.pull_request.number }}
+  group: pr-e2e-evidence-${{ github.event.pull_request.number || inputs.pull_number }}
   cancel-in-progress: true
 
 jobs:

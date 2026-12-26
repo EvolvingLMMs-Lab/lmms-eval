@@ -170,11 +170,11 @@ test("blocked runs must stay in draft", () => {
   assert(check(null, [], { draft: true }).draft);
 });
 
-async function runWithApi(pull, files, eventBody = report) {
+async function runWithApi(pull, files, eventBody = report, payload = { pull_request: { number: 1544, body: eventBody } }) {
   const failures = [];
   const notices = [];
   let listed = false;
-  const context = { repo: { owner: "example", repo: "lmms-eval" }, payload: { pull_request: { number: 1544, body: eventBody } } };
+  const context = { repo: { owner: "example", repo: "lmms-eval" }, payload };
   const listFiles = () => {};
   const github = {
     rest: { pulls: { get: async (params) => {
@@ -191,6 +191,11 @@ async function runWithApi(pull, files, eventBody = report) {
   await run({ github, context, core: { setFailed: (message) => failures.push(message), notice: (message) => notices.push(message) } });
   return { failures, notices, listed };
 }
+
+test("a manual run checks the pull request given as input", async () => {
+  const outcome = await runWithApi({ body: "", head: { sha: head }, changed_files: 1 }, [modelFile], "", { inputs: { pull_number: "1544" } });
+  assert.equal(outcome.failures.length, 1);
+});
 
 test("reruns use current PR metadata instead of stale successful event evidence", async () => {
   const outcome = await runWithApi({ body: "", head: { sha: head }, changed_files: 1 }, [modelFile]);
