@@ -12,6 +12,10 @@ python -m lmms_eval --tasks hipho --model <model_name> --batch_size 1
 
 Run a single exam with a task such as `hipho_ipho_2025`.
 
+## Prompt
+
+The prompt holds the `context`, `question` and `information` fields and the images. The `marking` field is the official grading scheme and often states the answer, so it is not sent to the model.
+
 ## Scoring
 
 - Predicted answers are read from `\boxed{...}`, otherwise from a `Final Answer:` line, otherwise from the last line of the response. They are split at top-level commas and semicolons.
