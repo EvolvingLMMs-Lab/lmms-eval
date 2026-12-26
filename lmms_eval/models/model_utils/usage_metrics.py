@@ -9,7 +9,7 @@ from worker threads without external synchronisation.
 """
 
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger as eval_logger
 
@@ -127,6 +127,25 @@ def log_usage(
         reasoning_tokens,
         source,
     )
+
+
+def split_completion_tokens(usage: Any) -> Tuple[int, int]:
+    """Return ``(output_tokens, reasoning_tokens)`` from an OpenAI-style usage object or dict.
+
+    OpenAI's ``completion_tokens`` includes the reasoning tokens, while ``log_usage``
+    counts the two separately. Some compatible servers already report them apart,
+    which shows in ``total_tokens``; their ``completion_tokens`` is kept as is.
+    """
+
+    def _get(obj: Any, key: str) -> Any:
+        return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+
+    completion = _get(usage, "completion_tokens") or 0
+    reasoning = _get(_get(usage, "completion_tokens_details"), "reasoning_tokens") or 0
+    reported_apart = (_get(usage, "total_tokens") or 0) >= (_get(usage, "prompt_tokens") or 0) + completion + reasoning
+    if reasoning and not reported_apart:
+        completion = max(completion - reasoning, 0)
+    return completion, reasoning
 
 
 def is_budget_exceeded() -> bool:

@@ -9,7 +9,7 @@ from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.models.model_utils.usage_metrics import log_usage
 
 from ..protocol import Request, Response, ServerConfig
-from .openai import OpenAIProvider  # Import OpenAIJudge for shared methods
+from .openai import OpenAIProvider, build_sampling_kwargs  # Import OpenAIJudge for shared methods
 
 
 class AzureOpenAIProvider(OpenAIProvider):
@@ -50,8 +50,7 @@ class AzureOpenAIProvider(OpenAIProvider):
         payload = {
             "model": config.model_name,
             "messages": messages,
-            "temperature": config.temperature,
-            "max_tokens": config.max_tokens,
+            **build_sampling_kwargs(config),
         }
 
         if config.top_p is not None:

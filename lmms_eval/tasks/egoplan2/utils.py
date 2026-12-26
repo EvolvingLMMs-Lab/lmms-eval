@@ -23,6 +23,15 @@ egoplan2_features = datasets.Features(
 )
 
 
+def egoplan2_process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
+    """Score each of the 1,321 official questions once.
+
+    Only the four stale Hub shards lack a domain. Their copies can precede the current rows.
+    https://github.com/qiulu66/EgoPlan-Bench2/blob/5c75ffff73688fc454473cc7a19ad6d09415c5e3/eval.py#L104-L134
+    """
+    return dataset.filter(bool, input_columns="domain", keep_in_memory=True)
+
+
 def egoplan2_doc_to_visual(doc):
     return doc["keyframes"]
 

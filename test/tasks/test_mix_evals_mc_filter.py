@@ -27,6 +27,7 @@ MODULES = [
     "lmms_eval.tasks.mix_evals.video2text.utils",
 ]
 IMAGE2TEXT_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks" / "mix_evals" / "image2text"
+VIDEO2TEXT_DIR = IMAGE2TEXT_DIR.with_name("video2text")
 PROXY_VARS = ("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "https_proxy", "http_proxy")
 AZURE_VARS = ("AZURE_ENDPOINT", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_API_KEY")
 AZURE_ENV = {"API_TYPE": "azure", "AZURE_ENDPOINT": "https://judge.example.azure.com", "AZURE_API_KEY": "test-key", "OPENAI_API_VERSION": "2024-06-01"}
@@ -250,3 +251,34 @@ def test_yaml_task_scores_judged_answer(monkeypatch, tmp_path, gold, reply, stat
 
     assert requests and requests[0]["model"] == "gpt-4o-2024-11-20"
     assert result == {"exact_match": expected}
+
+
+def test_openended_video_task_uses_first_turn_inputs_and_row_id(monkeypatch, tmp_path):
+    set_judge_env(monkeypatch, tmp_path)
+    row = {
+        "id": "1",
+        "first_turn_inputs": ["inputs/first.mp4", "inputs/second.mp4"],
+        "second_turn_inputs": ["inputs/followup.mp4"],
+        "first_turn_placeholders": ["<video_1>", "<video_2>"],
+        "second_turn_placeholders": ["<video_3>"],
+        "first_turn_user_prompt": "<video_1> Compare this clip with <video_2>.",
+        "second_turn_user_prompt": "<video_3> What happens next?",
+    }
+    cache_dir = tmp_path / "mix_evals_video2text"
+    (cache_dir / "inputs").mkdir(parents=True)
+    for path in row["first_turn_inputs"]:
+        (cache_dir / path).touch()
+
+    data = tmp_path / "open_ended.jsonl"
+    data.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    def one_row_download(self, dataset_kwargs=None):
+        self.dataset = datasets.load_dataset("json", data_files={self.config.test_split: str(data)})
+
+    monkeypatch.setattr(ConfigurableTask, "download", one_row_download)
+    name = "mix_evals_video2text_openended"
+    task = TaskManager(include_path=str(VIDEO2TEXT_DIR), include_defaults=False).load_task_or_group(name)[name]
+    doc = task.test_docs()[0]
+
+    assert task.doc_to_visual(doc) == [str(cache_dir / path) for path in row["first_turn_inputs"]]
+    assert task.process_results(doc, ["Two clips"]) == {"submission": {"pred": "Two clips", "question_idx": "1", "target": ""}}

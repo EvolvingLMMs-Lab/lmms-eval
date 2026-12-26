@@ -197,3 +197,57 @@ def test_ungraded_samples_count_as_incorrect(task, judge):
     judge(["correct", "I think it is right", None, "correct"])
 
     assert utils.mmesci_agg(results) == pytest.approx(50.0)
+
+
+def _encoded_image(width):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, 4), "red").save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+# Row 50948433-1_16: the four candidate graphs are the options, and the question tags no image.
+OPTIONS_ONLY_DOC = {
+    "id": "50948433-1_16",
+    "question": "Given \\( a > 0 \\) and \\( a \\neq e \\), the graph of \\( f(x) = e^x - a \\ln x \\) could be ( )",
+    "options": ["<image_1>", "<image_2>", "<image_3>", "<image_4>"],
+    "answer": "BCD",
+    **{f"image_{n}": _encoded_image(n) for n in range(1, 5)},
+}
+
+# Row 50948433-1_15: the question shows the speed curve as image_1, and the four candidate graphs are the options.
+QUESTION_AND_OPTIONS_DOC = {
+    "id": "50948433-1_15",
+    "question": "<image_1>The figure shows the speed \\(V(x)\\) of a drone over 15 minutes. The graph of the speed difference \\(v(x)\\) is ( )",
+    "options": ["<image_2>", "<image_3>", "<image_4>", "<image_5>"],
+    "answer": "C",
+    **{f"image_{n}": _encoded_image(n) for n in range(1, 6)},
+}
+
+# Row 51214509-1_6-01: option B names the monomers image_2 and image_3, then image_2 again.
+REPEATED_TAG_DOC = {
+    "id": "51214509-1_6-01",
+    "question": "<image_1>Polymer P is synthesized along the route below. Which statement is incorrect? ( )",
+    "options": [
+        "C-O and C-N bonds break in the first stage",
+        "<image_2> and <image_3> may polymerize much faster than <image_2> and $O=C=O$",
+        "Polymer P contains 3 functional groups",
+        "Adding a mol $CO_2$ gives at most $\\frac{a}{z}$ mol of polymer P",
+    ],
+    "answer": "C",
+    **{f"image_{n}": _encoded_image(n) for n in range(1, 4)},
+}
+
+
+@pytest.mark.parametrize(
+    ("doc", "widths"),
+    [(OPTIONS_ONLY_DOC, [1, 2, 3, 4]), (QUESTION_AND_OPTIONS_DOC, [1, 2, 3, 4, 5]), (REPEATED_TAG_DOC, [1, 2, 3])],
+    ids=["options-only", "question-and-options", "repeated-tag"],
+)
+def test_images_tagged_in_the_options_are_sent(doc, widths):
+    """32 rows tag images only in their options; each tagged image goes to the model once, in order of first appearance."""
+    utils = _load_utils("mme_sci")
+
+    content = utils.doc_to_messages(doc)[0]["content"]
+
+    assert [part["url"].size[0] for part in content if part["type"] == "image"] == widths
+    assert [image.size[0] for image in utils.doc_to_visual(doc)] == widths

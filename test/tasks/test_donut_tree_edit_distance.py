@@ -7,8 +7,10 @@ Both scorers use ``Levenshtein.distance``, the same unit-cost distance with no l
 
 import json
 
+import pytest
+
 from lmms_eval.tasks.cc_ocr.evaluators import kie_metric
-from lmms_eval.tasks.synthdog.utils import synthdog_process_results
+from lmms_eval.tasks.synthdog.utils import synthdog_aggregate_ted, synthdog_process_results
 
 PAGE = "the quick brown fox jumps over the lazy dog " * 60  # 2,640 characters
 
@@ -25,7 +27,27 @@ def test_synthdog_scores_a_page_over_2000_characters():
     assert 0.0 <= half < full <= 1.0
 
 
+@pytest.mark.parametrize("page", ["The Court of Chancery, Delaware", "\u9b5a\u985e SynthDoG 2024"])
+def test_synthdog_gives_an_exact_transcription_full_marks(page):
+    assert _synthdog_score(page, page) == 1.0
+    assert _synthdog_score(page.lower(), page) < 1.0
+
+
+def test_synthdog_reports_the_mean_over_pages():
+    assert synthdog_aggregate_ted([{"score": 1.0}, {"score": 0.5}, {"score": 0.0}], None) == 0.5
+
+
 def test_cc_ocr_kie_scores_a_field_over_2000_characters():
     answer = {"address": PAGE.strip()}
     assert kie_metric._cal_acc(answer, answer) == 1.0
     assert 0.0 <= kie_metric._cal_acc({"address": PAGE[:1000]}, answer) < 1.0
+
+
+def test_cc_ocr_doc_parsing_scores_text_over_2000_characters():
+    from lmms_eval.tasks.cc_ocr.evaluators import doc_parsing_metric
+
+    formula = r"\frac{a}{b}+" * 300
+    assert len(formula) > 2000
+    assert doc_parsing_metric._eval_formula(formula, formula) == 1.0
+    assert 0.0 < doc_parsing_metric._eval_formula(formula[:-5], formula) < 1.0
+    assert doc_parsing_metric._eval_doc(formula[:-5], formula) < 1.0

@@ -3,7 +3,7 @@ dataset_name: "open_ended"
 task: "mix_evals_video2text_openended"
 test_split: video2text
 output_type: generate_until
-doc_to_visual: !function utils.mix_evals_video2text_doc_to_visual
+doc_to_visual: !function utils.mix_evals_video2text_doc_to_visual_open_convs
 doc_to_text: !function utils.mix_evals_video2text_doc_to_text_open_convs
 doc_to_target: ""
 process_results: !function utils.mix_evals_video2text_process_results_open_convs
