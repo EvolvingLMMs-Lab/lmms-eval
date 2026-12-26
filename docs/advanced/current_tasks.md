@@ -47,6 +47,8 @@ python -m lmms_eval --tasks list_with_num
   - COCO 2017 Caption (coco2017_cap)
     - COCO 2017 Caption MiniVal (coco2017_cap_val)
     - COCO 2017 Caption MiniTest (coco2017_cap_test)
+- [COCO CHAIR](https://huggingface.co/datasets/tsunghanwu/mscoco_chair) (coco_cap_chair)
+  - Scoring downloads missing NLTK data on first use. For offline runs with NLTK 3.9 or later, run `python -m nltk.downloader punkt_tab averaged_perceptron_tagger_eng wordnet` in advance.
 - [ConBench](https://github.com/foundation-multimodal-models/ConBench) (conbench)
 - [CountBench](https://huggingface.co/datasets/vikhyatk/CountBenchQA) (countbench)
 - [CountQA](https://huggingface.co/datasets/Jayant-Sravan/CountQA) (countqa): counting in cluttered real-world photos; exact-match and off-by-one accuracy
