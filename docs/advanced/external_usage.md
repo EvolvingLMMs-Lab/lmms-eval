@@ -90,8 +90,13 @@ lmms-eval --model qwen2_5_vl --tasks mme --batch_size 1 --limit 8
 ## 6) Start the HTTP Eval Server
 
 ```bash
+export LMMS_EVAL_SERVER_TOKEN=<secret>  # clients need the same value
 lmms-eval serve --host 0.0.0.0 --port 8000
 ```
+
+Every endpoint except `/health` and the API docs needs a token, sent as `Authorization: Bearer <token>`. Set `LMMS_EVAL_SERVER_TOKEN` to the same value for the server and its clients; `EvalClient` and `AsyncEvalClient` read it, or take `token=...`. If it is unset, the server generates a token at each launch and prints it.
+
+A server bound to `localhost` accepts only loopback host names. Add others with `--allowed_hosts` (`ServerArgs.allowed_hosts`), for example behind a reverse proxy. Anyone who holds the token can run code as the user running the server, so treat it like a password, and use TLS or a private network for remote access.
 
 ## 7) Other Commands
 
@@ -301,6 +306,7 @@ from lmms_eval.entrypoints import ServerArgs, launch_server
 ```python
 # Client side
 from lmms_eval.entrypoints import EvalClient
+# Reads LMMS_EVAL_SERVER_TOKEN, or pass token="..."
 client = EvalClient("http://eval-server:8000")
 # Submit a non-blocking evaluation job
 job = client.evaluate(
