@@ -21,6 +21,8 @@ If you cannot upgrade yet, do not run `lmms-eval serve` or `lmms-eval ui`, do no
 - A server bound to `localhost` accepts only loopback host names. Add others, such as a reverse proxy's, with `--allowed_hosts`. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
 - `lmms-eval ui` is no longer reachable from other machines by default. Forward the port with `ssh -L 8000:localhost:8000 <server>`, or use `--host` on a network you trust. ([#2025](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2025))
 
+- The MEGA-Bench evaluator stops if `antlr4-python3-runtime` 4.11 is not installed; a default `lmms-eval` install has 4.13. Install the task's `requirements.txt` in a separate environment, or pass `--latex_parser latex2sympy2`, whose scores can differ from the official ones. ([#2028](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2028))
+
 ### Scores that change
 
 Do not compare new scores with ones from 0.7.4 or earlier without checking these fixes. Besides the ones below, many single tasks changed; the full list is linked at the end.
@@ -31,6 +33,8 @@ Do not compare new scores with ones from 0.7.4 or earlier without checking these
 - **Prompts**: images go where their `<image>` markers are in automatically built chat messages, and MathVision prompts have a line break before the question. ([#1671](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1671), [#1650](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1650))
 - **Batching**: with `--batch_size` above 1, some samples could be answered with another task's image. Requests of different tasks no longer share a batch. ([#2021](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2021))
 - **Aggregation**: size-weighted groups use each metric's own sample count, the median is correct, and standard errors of percentage scores are on the right scale. ([#1645](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1645), [#1681](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1681), [#1830](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1830))
+- **MEGA-Bench**: with antlr 4.13, LaTeX answers such as `\frac{3}{4}` scored 0 without a message. Compute those scores again in a new output file. ([#2028](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/2028))
+- **SynthDoG**: the score is now the mean over pages instead of the sum, and case matters. ([#1996](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1996))
 - **Failed API requests**: a run stops before scoring when a request failed on every retry, instead of scoring the error text. ([#1825](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1825))
 
 ### New models and backends
