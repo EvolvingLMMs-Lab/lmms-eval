@@ -1,3 +1,6 @@
+from functools import partial
+
+
 class ContextSampler:
     def __init__(self, docs, task, fewshot_indices=None, rnd=None) -> None:
         self.rnd = rnd
@@ -9,8 +12,16 @@ class ContextSampler:
         self.target_delimiter = self.config.target_delimiter
         self.fewshot_delimiter = self.config.fewshot_delimiter
 
+        # A task can render its demonstrations differently from the question it asks.
+        fewshot_config = self.config.fewshot_config or {}
         self.doc_to_text = self.task.doc_to_text
+        if fewshot_config.get("doc_to_text") is not None:
+            self.doc_to_text = partial(self.task.doc_to_text, doc_to_text=fewshot_config["doc_to_text"])
         self.doc_to_target = self.task.doc_to_target
+        if fewshot_config.get("doc_to_target") is not None:
+            self.doc_to_target = partial(self.task.doc_to_target, doc_to_target=fewshot_config["doc_to_target"])
+        # With an empty target, doc_to_text already holds the answer and the separator.
+        self.text_is_complete = fewshot_config.get("doc_to_target") == ""
         self.doc_to_choice = self.task.doc_to_choice
 
         self.docs = docs  # HF dataset split, provided by task._fewshot_docs()
@@ -27,6 +38,9 @@ class ContextSampler:
         # get rid of the doc that's the one we're evaluating, if it's in the fewshot
         # TODO: should we just stop people from using fewshot from same split as evaluating?
         selected_docs = [x for x in fewshotex if x != doc][:num_fewshot]
+
+        if self.text_is_complete:
+            return "".join(self.doc_to_text(doc) for doc in selected_docs)
 
         labeled_examples = (
             self.fewshot_delimiter.join(
