@@ -40,7 +40,8 @@ uv run python -m lmms_eval \
    uv run pre-commit run --all-files
    ```
 5. **Commit** with a descriptive message (see [Commit Style](#commit-style))
-6. **Open a pull request** against `main`
+6. **Check** your change against the [design checklist](docs/guides/design_checklist.md)
+7. **Open a pull request** against `main`
 
 ### End-to-end validation
 
@@ -151,6 +152,8 @@ refactor: extract shared flatten() to model_utils
 ### Adding a New Benchmark / Task
 
 This is the most common contribution. Each benchmark lives in its own directory under `lmms_eval/tasks/`.
+
+We add benchmarks that are published and used by others. Check the [design checklist](docs/guides/design_checklist.md) before you start.
 
 1. **Create the directory**:
    ```
