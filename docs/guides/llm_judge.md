@@ -79,7 +79,7 @@ Timeouts, HTTP 429, 529, and 5xx are retried with exponential backoff. A numeric
 
 These read the canonical string, or the parsed bool / int from `evaluate_binary`, and do not send the judge an image. Set `API_TYPE=jev`.
 
-- `k12` and `olympiadbench` testmini (`evaluate_binary`; `0/1` and `yes/no`).
+- `k12`, `olympiadbench` testmini, `mme_cot`, and `internal_eval` (`d170_en`, `d170_cn`) (`evaluate_binary`; `0/1` and `yes/no`).
 - `mathverse` scoring via `score_answer` (`evaluate_binary`, `0/1`). The separate answer-extraction step cannot.
 - `mathvision` when the verifier is `OpenAIVerifier(judge_type="binary")`.
 - `voicebench` open QA (prompt asks for `Yes` / `No`; the task reads `response.content`).
@@ -90,10 +90,9 @@ These read the canonical string, or the parsed bool / int from `evaluate_binary`
 
 ### Tasks that cannot use Jev
 
-- Image judges: `holisafe_llm_judge`, `llava_wilder`, and `mavis`. The call raises `JevTextOnlyError`. HoliSafe and MAVIS already fall back when the judge fails.
+- Image judges: `holisafe_llm_judge`, `llava_wilder`, `mavis`, and `internal_eval` (`dc100_en`, `dc200_cn`). The call raises `JevTextOnlyError`. HoliSafe and MAVIS already fall back when the judge fails.
 - Free-text extraction: `mathvista` answer extraction and the `mathverse` extract step (`Extracted answer:`).
 - `omnispatial` `eval_type=llm` asks for `True` / `False`, but the task treats any reply containing the substring `true` as correct, and `false` contains `true`. The canonical `False` would be scored as correct. Do not switch this task until that parser is exact.
-- `mme_cot` and `internal_eval` (`d170_en`, `d170_cn`, `dc100_en`, `dc200_cn`) call `evaluate_binary`, which Jev answers, then call `.lower()` or `.strip()` on the parsed bool or int. That raises for every backend, and the sample is scored 0. Fixing those tasks is separate from this provider.
 - `mmrefine` calls the OpenAI client directly, not this registry.
 - `wenet_speech` constructs a judge server and does not call it.
 
