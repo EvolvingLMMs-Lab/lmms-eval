@@ -1,0 +1,21 @@
+include: _default_template_sketchbench_yaml
+task: "sketchbench_development"
+dataset_name: development
+doc_to_visual: !function utils.sketchbench_doc_to_visual
+doc_to_text: !function utils.sketchbench_doc_to_text
+metric_list:
+  - metric: accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: answered
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_original
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_perturbed
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_distractor
+    aggregation: mean
+    higher_is_better: true

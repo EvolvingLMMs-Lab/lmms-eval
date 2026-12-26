@@ -1,0 +1,4 @@
+group: sketchbench
+task:
+- sketchbench_hard
+- sketchbench_hard_words

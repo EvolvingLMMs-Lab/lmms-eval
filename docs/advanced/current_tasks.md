@@ -219,6 +219,10 @@ python -m lmms_eval --tasks list_with_num
 - [AV-SpeakerBench](https://plnguyen2908.github.io/AV-SpeakerBench-project-page/) (av-speakerbench)
 
 ---
+- [SketchBench](https://huggingface.co/datasets/tunassahin/sketchbench) (sketchbench) - Reading loads and dimensions off beam drawings
+  - SketchBench Hard (sketchbench_hard)
+  - SketchBench Hard, in words (sketchbench_hard_words)
+  - SketchBench Development (sketchbench_development)
 
 ## 2. Multi-image Tasks
 
