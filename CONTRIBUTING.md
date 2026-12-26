@@ -77,12 +77,18 @@ Reviewers must verify that the reported run exercises the change. Run the
 validator's regression tests with
 `node --test .github/pr-evidence/validate.test.cjs`.
 
-**Maintainer setup:** configure `validate-e2e-evidence` from GitHub Actions as a
-required status check for `main` in branch protection/rulesets. A workflow by
-itself does not block merging. Policy updates take effect after merging because
-the metadata check executes trusted base-branch code using `pull_request_target`.
-For existing PRs, trigger a new run by editing their description after the
-policy lands; rerunning an old workflow run uses its old workflow revision.
+**The check is off by default.** It does not run on pull requests, so reviewers
+must check the evidence fields themselves. Maintainers can run it for one PR from
+the Actions tab ("PR E2E Evidence", then enter the PR number). Do not make it a
+required status check while it is off, because it would never report.
+
+**Turning it back on:** restore the `pull_request_target` trigger in
+`.github/workflows/pr-e2e-evidence.yml`, then configure `validate-e2e-evidence`
+from GitHub Actions as a required status check for `main` in branch
+protection/rulesets. A workflow by itself does not block merging. The metadata
+check executes trusted base-branch code, so policy updates take effect after
+merging. For existing PRs, trigger a new run by editing their description after
+the policy lands; rerunning an old workflow run uses its old workflow revision.
 
 ### Contributor Funnel and Labels
 
