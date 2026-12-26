@@ -1,0 +1,24 @@
+include: _default_template_sketchbench_yaml
+task: "sketchbench_hard_words"
+dataset_name: hard
+doc_to_visual: !function utils.sketchbench_no_visual
+doc_to_text: !function utils.sketchbench_doc_to_text_in_words
+metric_list:
+  - metric: accuracy
+    aggregation: mean
+    higher_is_better: true
+  - metric: answered
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_crowded
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_almost
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_baselines
+    aggregation: mean
+    higher_is_better: true
+  - metric: accuracy_missing
+    aggregation: mean
+    higher_is_better: true
