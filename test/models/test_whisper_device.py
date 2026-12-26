@@ -24,6 +24,7 @@ from lmms_eval.models.simple import whisper  # noqa: E402
 )
 def test_whisper_single_process_device(kwargs, expected_map, loaded_on):
     model = MagicMock(device=torch.device(loaded_on))
+    model.generation_config.is_multilingual = False
     model.eval.return_value = model
     with (
         patch.object(whisper, "Accelerator", return_value=SimpleNamespace(num_processes=1, local_process_index=0)),
