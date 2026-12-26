@@ -17,6 +17,42 @@ MiniMax: a task that asks for a non-MiniMax model (its GPT default) is sent to `
 
 OpenAI-compatible models use an explicit `base_url` argument, then `OPENAI_API_BASE`. If neither is set, the OpenAI SDK handles `OPENAI_BASE_URL` and its official OpenAI default. Models do not read the judge's `OPENAI_API_URL`. For example, use `OPENAI_API_BASE=http://localhost:8000/v1` with `OPENAI_API_URL=https://api.openai.com/v1` to evaluate a local vLLM model with an OpenAI judge. To opt models into OpenRouter, set `OPENAI_API_BASE=https://openrouter.ai/api/v1` and supply an OpenRouter key and supported model id.
 
+## Overlap remote judging with generation
+
+For an independent remote judge, add `--judge-prefetch` to an `async_openai` evaluation.
+The default is off. Configure the generator and judge endpoints as above before running.
+
+```bash
+python -m lmms_eval --model async_openai --model_args "model_version=$GENERATOR_MODEL" \
+  --tasks mathverse_testmini_text_only --limit 8 --log_samples --output_path ./results \
+  --judge-prefetch --process-docs-parallel 4
+```
+
+Each document becomes eligible when all its responses arrive. Up to four workers
+in this example call the existing scorer, with at most eight documents running
+or queued. If the queue fills, the evaluator scores the remaining documents in
+the usual postprocessing pass. It reuses each early result in document order.
+The `Judge prefetch` log reports submissions, completions at the end of generation,
+deferrals due to capacity and the time spent waiting for outstanding work (`drain_s`).
+The wait counts toward scoring time.
+
+The first supported scorers are MathVerse and the GPT-scored MathVision variants.
+Use one process, one response per request, the default take-first filter and
+`API_TYPE=openai` or `azure`. Other scorers, custom filtering, automatic thinking
+removal, response caching, a configured token budget, prediction-only runs and
+evaluator-launched judge servers keep the usual schedule.
+
+`--process-docs-parallel` limits concurrent scoring workers. Provider rate limits,
+retries and pricing still apply. A judge request that starts before a later
+generation failure may be billed. Shared endpoints can slow generation.
+Use the flag only when both endpoints have spare capacity.
+
+Task authors can mark a thread-safe, independent per-document `process_results`
+function with `@prefetchable_judge` from `lmms_eval.api.judge_prefetch`.
+The function must be safe to run before generation finishes, with the same
+document and prediction inputs as normal scoring. Scorers that depend on global
+state, another document or an aggregation step should keep the default schedule.
+
 ## TypeSafe Jev
 
 Jev is a System One model ([models](https://docs.typesafe.ai/models), [System One](https://docs.typesafe.ai/concepts/system-one)). It does not write text. `POST https://api.typesafe.ai/v1/systemone` takes a text `state` plus typed `questions` and returns probabilities. Input is text only (64k tokens per request, 32k per question). Model ids: `jev-latest` (default), `jev-1.14.0`, `jev-1.13.0`.

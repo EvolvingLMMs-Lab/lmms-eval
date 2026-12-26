@@ -9,7 +9,9 @@ from worker threads without external synchronisation.
 """
 
 import threading
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Dict, Iterator, List, Optional
 
 from loguru import logger as eval_logger
 
@@ -27,6 +29,7 @@ _BUDGET_EXCEEDED: bool = False
 # providers (which have no visibility into the current task) can inherit
 # the task name automatically.
 _CURRENT_TASK_CONTEXT: Optional[str] = None
+_JUDGE_TASK_NAME: ContextVar[str] = ContextVar("judge_task_name")
 
 
 # ---------------------------------------------------------------------------
@@ -62,6 +65,11 @@ def set_budget(max_tokens: Optional[int] = None) -> None:
     _BUDGET = max_tokens
 
 
+def has_token_budget() -> bool:
+    """Return whether inference and judging share a configured token limit."""
+    return _BUDGET is not None
+
+
 def set_task_context(task_name: Optional[str]) -> None:
     """Set the current task name used as fallback by ``log_usage``.
 
@@ -75,6 +83,16 @@ def set_task_context(task_name: Optional[str]) -> None:
     """
     global _CURRENT_TASK_CONTEXT
     _CURRENT_TASK_CONTEXT = task_name
+
+
+@contextmanager
+def judge_task_context(task_name: str) -> Iterator[None]:
+    """Attribute background judge usage without changing the evaluator's task."""
+    token = _JUDGE_TASK_NAME.set(task_name)
+    try:
+        yield
+    finally:
+        _JUDGE_TASK_NAME.reset(token)
 
 
 def log_usage(
@@ -92,8 +110,8 @@ def log_usage(
     model_name:
         The model identifier (e.g. ``"gpt-4o"``, ``"claude-sonnet-4"``).
     task_name:
-        Evaluation task that triggered this call.  Falls back to
-        ``_CURRENT_TASK_CONTEXT`` when ``None``.
+        Evaluation task that triggered this call. Judge calls can inherit
+        a worker-specific task before falling back to the evaluator's task.
     input_tokens / output_tokens / reasoning_tokens:
         Token counts extracted from the API response.
     source:
@@ -103,7 +121,7 @@ def log_usage(
     global _BUDGET_EXCEEDED
 
     if task_name is None:
-        task_name = _CURRENT_TASK_CONTEXT
+        task_name = _JUDGE_TASK_NAME.get(_CURRENT_TASK_CONTEXT) if source == "judge" else _CURRENT_TASK_CONTEXT
 
     record: Dict[str, Any] = {
         "model_name": model_name,

@@ -3,6 +3,7 @@ import threading
 
 from loguru import logger as eval_logger
 
+from lmms_eval.api.judge_prefetch import prefetchable_judge
 from lmms_eval.verifiers import VerificationPipeline
 from lmms_eval.verifiers.extractors import StripReasoningExtractor
 from lmms_eval.verifiers.openai import OpenAIVerifier
@@ -64,6 +65,7 @@ def mathvision_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return query_prompt
 
 
+@prefetchable_judge
 def mathvision_gpt_eval_process_results(doc, results):
     correct_list = []
     pipeline = _get_pipeline()

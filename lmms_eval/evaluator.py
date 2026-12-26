@@ -31,6 +31,7 @@ import lmms_eval.api.metrics  # noqa: E402
 import lmms_eval.api.registry  # noqa: E402
 from lmms_eval import models  # noqa: E402
 from lmms_eval.api.instance import Instance, is_failed_request, unwrap_generation_output  # noqa: E402
+from lmms_eval.api.judge_prefetch import prefetch_judgments  # noqa: E402
 from lmms_eval.api.reasoning import parse_reasoning_tags_config, strip_reasoning_tags  # noqa: E402
 from lmms_eval.api.task import Task  # noqa: E402
 from lmms_eval.baselines import (  # noqa: E402
@@ -411,7 +412,7 @@ def _per_repeat_filtered_results(requests: list, *, doc, task: Task, filter_key:
     return [[filter_one(req.resps[repeat_index]) for req in requests] for repeat_index in range(repeats)]
 
 
-def _process_document_results(item, *, task: Task, filter_key: str, reasoning_tags, log_samples: bool) -> _ProcessedDocument:
+def _process_document_results(item, *, task: Task, filter_key: str, reasoning_tags, log_samples: bool, prefetched=None) -> _ProcessedDocument:
     """Run one document's scoring without mutating shared ``TaskOutput`` state."""
 
     doc_id, doc, requests = item
@@ -425,7 +426,14 @@ def _process_document_results(item, *, task: Task, filter_key: str, reasoning_ta
             elif isinstance(raw_resp, list):
                 req.filtered_resps[filter_key] = [strip_reasoning_tags(response, reasoning_tags) if isinstance(response, str) else response for response in raw_resp]
 
-    metrics = task.process_results(doc, [req.filtered_resps[filter_key] for req in requests])
+    predictions = [req.filtered_resps[filter_key] for req in requests]
+    if prefetched is None:
+        metrics = task.process_results(doc, predictions)
+    else:
+        # Consume the worker result exactly once, preserving error and sample ordering.
+        judged, metrics = prefetched.result()
+        if filter_key != "none" or judged != predictions:
+            raise RuntimeError(f"Prefetched judge input differs from final scoring input for document {doc_id}")
 
     per_sample_scores = {}
     repeats = task.config.repeats if hasattr(task, "config") and hasattr(task.config, "repeats") else 1
@@ -537,6 +545,7 @@ def simple_evaluate(
     max_tokens: Optional[int] = None,
     process_docs_parallel: int = 4,
     performance_recorder: Optional[BaselinePerformanceRecorder] = None,
+    judge_prefetch: bool = False,
 ):
     """Instantiate and evaluate a model on a list of tasks.
 
@@ -600,6 +609,8 @@ def simple_evaluate(
         The backend to use for distributed execution, `accelerate` or `torchrun`. Defaults to "accelerate" for the `accelerate` library.
     :param process_docs_parallel: int
         Number of worker threads used for per-document ``process_results`` calls. Set to 1 for serial postprocessing.
+    :param judge_prefetch: bool
+        Allow eligible remote judges to start during generation. Disabled by default and for prediction-only runs.
     :return
         Dictionary of results
     """
@@ -815,6 +826,7 @@ def simple_evaluate(
             response_cache=response_cache,
             process_docs_parallel=process_docs_parallel,
             performance_recorder=performance_recorder,
+            judge_prefetch=False if predict_only else judge_prefetch,
         )
         eval_succeeded = True
     finally:
@@ -861,6 +873,8 @@ def simple_evaluate(
                 "fewshot_seed": fewshot_random_seed,
             }
         )
+        if judge_prefetch is True and not predict_only:
+            results["config"]["judge_prefetch"] = True
         # Store full resolved CLI args for reproducibility
         if cli_args is not None:
             resolved = {}
@@ -1194,6 +1208,7 @@ def evaluate(
     output_dir: Optional[str] = None,
     model_output_dir: Optional[str] = None,
     sample_files: Optional[dict] = None,
+    judge_prefetch: bool = False,
 ):
     """Instantiate and evaluate a model on a list of tasks.
 
@@ -1221,6 +1236,8 @@ def evaluate(
         The backend to use for distributed execution, `accelerate` or `torchrun`. Defaults to "accelerate" for the `accelerate` library.
     :param process_docs_parallel: int
         Number of worker threads used for per-document ``process_results`` calls. Set to 1 for serial postprocessing.
+    :param judge_prefetch: bool
+        Use up to ``process_docs_parallel`` workers to score eligible documents while generating.
     :return
         Dictionary of results
     """
@@ -1230,6 +1247,9 @@ def evaluate(
     process_docs_parallel = int(process_docs_parallel)
     if process_docs_parallel < 1:
         raise ValueError(f"process_docs_parallel must be at least 1, got {process_docs_parallel}")
+
+    if not isinstance(judge_prefetch, bool):
+        raise ValueError("judge_prefetch must be a boolean")
 
     # stores the final result for each task, for each metric/filter pair.
     results = collections.defaultdict(dict)
@@ -1421,6 +1441,16 @@ def evaluate(
     else:
         canonical_reqtypes = list(requests.keys())
 
+    prefetched_scores = {}
+    can_prefetch = (
+        judge_prefetch
+        and world_size == 1
+        and getattr(lm, "world_size", 1) == 1
+        and not (dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1)
+        and eval_server_launcher is None
+        and response_cache is None
+        and callable(getattr(lm, "generate_until_with_callback", None))
+    )
     # execute each type of request
     for reqtype in canonical_reqtypes:
         reqs = requests.get(reqtype, [])
@@ -1444,7 +1474,11 @@ def evaluate(
                     performance_recorder.increment("padding_instances", created_padding_instances)
 
         # run requests through model (with optional response cache)
-        with _performance_phase(performance_recorder, "inference"):
+        # Exit the inference timer before waiting for outstanding remote scores.
+        overlap = nullcontext()
+        if can_prefetch and reqtype == "generate_until":
+            overlap = prefetch_judgments(eval_tasks, cli_args, process_docs_parallel, prefetched_scores, drain_phase=_performance_phase(performance_recorder, "score"))
+        with overlap as on_response, _performance_phase(performance_recorder, "inference"):
             if reqtype == "generate_until_agentic":
                 trace_mode = "basic"
                 if cli_args is not None:
@@ -1457,6 +1491,8 @@ def evaluate(
                 )
             elif response_cache is not None:
                 resps = response_cache.execute(lm, reqtype, cloned_reqs)
+            elif on_response is not None:
+                resps = lm.generate_until_with_callback(cloned_reqs, on_response)
             else:
                 resps = getattr(lm, reqtype)(cloned_reqs)
         if performance_recorder is not None:
@@ -1620,12 +1656,14 @@ def evaluate(
                     yield doc_id, doc, requests
 
             def process_document(item):
+                _, _, doc_requests = item
                 return _process_document_results(
                     item,
                     task=task,
                     filter_key=filter_key,
                     reasoning_tags=reasoning_tags,
                     log_samples=log_samples,
+                    prefetched=prefetched_scores.get(id(doc_requests[0])),
                 )
 
             with _performance_phase(performance_recorder, "score"):
