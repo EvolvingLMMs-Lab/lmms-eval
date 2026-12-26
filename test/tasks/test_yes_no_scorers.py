@@ -65,6 +65,11 @@ def _ovobench(module, response, gold):
     return scores
 
 
+def _phd(module, response, gold):
+    doc = {"json": {"question_id": "base_0_1", "question": "", "answer": gold, "mode": "phd-base", "task": "object", "image": ""}}
+    return module.phd_process_results(doc, [response])
+
+
 # (id, module under lmms_eval.tasks, call(module, response, gold) -> output, correct(output, gold) -> bool)
 SITES = [
     ("pope", "pope.utils", _pope, lambda out, gold: out["pope_accuracy"]["score"] == 1.0),
@@ -88,6 +93,7 @@ SITES = [
     ("vlms_are_biased", "vlms_are_biased.utils", _vlms_are_biased, lambda out, gold: out["accuracy"] == 1.0),
     ("wm_abench", "wm_abench.utils", _wm_abench, lambda out, gold: out["wm_abench_acc"]["is_correct"] is True),
     ("ovobench_forward", "ovobench.score_utils.score", _ovobench, lambda out, gold: out["SSR"] == [1]),
+    ("phd", "phd.utils", _phd, lambda out, gold: out["phd_index"]["pred"] == gold),
 ]
 SITE_IDS = [site[0] for site in SITES]
 
