@@ -227,7 +227,9 @@ def _aggregate(results: List[Dict], metric: str) -> float:
         eval_logger.warning(f"No samples for metric refcoco_grounding_{metric}; returning NaN")
         return float("nan")
     fn = _SCORERS[metric]
-    scores = [float(fn(r["bbox"], r["pred"])) for r in results]
+    # The fallback box has its center at (0, 0), which can lie inside the target.
+    # Count missing predictions as misses without dropping them from the denominator.
+    scores = [0.0 if r.get("pred_boxes") == [] else float(fn(r["bbox"], r["pred"])) for r in results]
     return sum(scores) / len(scores)
 
 
