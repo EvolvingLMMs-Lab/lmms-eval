@@ -1,0 +1,6 @@
+include: _default_template_yaml
+task: socialomni_how
+metric_list:
+  - metric: qgold
+    aggregation: mean
+    higher_is_better: true

@@ -1,0 +1,5 @@
+group: socialomni
+task:
+  - socialomni_who
+  - socialomni_when
+  - socialomni_how
