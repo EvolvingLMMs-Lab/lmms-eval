@@ -1,4 +1,4 @@
-dataset_path: MM-UPD/MM-UPD
+dataset_path: csv
 doc_to_target: "answer"
 doc_to_visual: !function utils.mmupd_doc_to_visual
 doc_to_text: !function utils.mmupd_doc_to_text
