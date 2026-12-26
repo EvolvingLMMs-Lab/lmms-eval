@@ -6,8 +6,13 @@ import sys
 from types import ModuleType
 
 import pytest
+from sympy.parsing.latex.errors import LaTeXParsingError
 
 _PATH = pathlib.Path(__file__).resolve().parents[2] / "lmms_eval/tasks/megabench/metrics/scoring/general_numerical_match.py"
+
+
+def _not_latex(text):
+    raise LaTeXParsingError(text)
 
 
 @pytest.fixture
@@ -16,7 +21,10 @@ def matcher(monkeypatch):
     # dependencies, so stand in for the one class the matcher takes from it.
     simple_str_match = ModuleType("metrics.scoring.simple_str_match")
     simple_str_match.SimpleStrMatch = type("SimpleStrMatch", (), {"match": staticmethod(lambda response, target: float(response == target))})
-    for module in (ModuleType("metrics"), ModuleType("metrics.scoring"), simple_str_match):
+    # These tests cover the arithmetic that runs when an answer is not LaTeX. test_megabench_latex_parser.py covers the parsers.
+    latex_parser = ModuleType("metrics.scoring.common.latex_parser")
+    latex_parser.parse_latex = _not_latex
+    for module in (ModuleType("metrics"), ModuleType("metrics.scoring"), ModuleType("metrics.scoring.common"), latex_parser, simple_str_match):
         monkeypatch.setitem(sys.modules, module.__name__, module)
     spec = importlib.util.spec_from_file_location("megabench_general_numerical_match", _PATH)
     module = importlib.util.module_from_spec(spec)

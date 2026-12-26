@@ -1,10 +1,10 @@
 import re
 import signal
 
+from metrics.scoring.common.latex_parser import parse_latex
 from metrics.scoring.common.transformations import normalize_latex
 from metrics.scoring.simple_str_match import SimpleStrMatch
 from sympy.core.sympify import SympifyError
-from sympy.parsing.latex import parse_latex
 from sympy.parsing.latex.errors import LaTeXParsingError
 
 

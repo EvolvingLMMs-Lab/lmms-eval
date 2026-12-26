@@ -5,8 +5,8 @@ import operator
 import re
 import signal
 
+from metrics.scoring.common.latex_parser import parse_latex
 from metrics.scoring.simple_str_match import SimpleStrMatch
-from sympy.parsing.latex import parse_latex
 
 
 class TimeoutException(Exception):
@@ -157,6 +157,8 @@ def number_it(num):
     num = clean_units(num)
     try:
         num = str(parse_latex(num))
+    except ImportError:
+        raise  # a missing dependency must not turn into wrong scores
     except Exception:
         pass
 
