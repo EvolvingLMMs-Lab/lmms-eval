@@ -208,6 +208,10 @@ python -m lmms_eval --tasks list_with_num
 - [LiveXiv TQA](https://livexiv.github.io/) (livexiv_tqa)
 - [LSD-Bench](https://github.com/LSD-Bench/LSD-Bench) (lsdbench)
 - [MIA-Bench](https://github.com/MIA-Bench/MIA-Bench) (mia_bench)
+- [SketchBench](https://huggingface.co/datasets/tunassahin/sketchbench) (sketchbench) - Reading loads and dimensions off beam drawings
+  - SketchBench Hard (sketchbench_hard)
+  - SketchBench Hard, in words (sketchbench_hard_words)
+  - SketchBench Development (sketchbench_development)
 - [SNS-Bench](https://github.com/SNS-Bench/SNS-Bench) (snsbench)
 - [TOMATO](https://github.com/TOMATO-Lab/TOMATO) (tomato)
 - [VMC-Bench](https://github.com/VMC-Bench/VMC-Bench) (vmcbench)
@@ -219,10 +223,6 @@ python -m lmms_eval --tasks list_with_num
 - [AV-SpeakerBench](https://plnguyen2908.github.io/AV-SpeakerBench-project-page/) (av-speakerbench)
 
 ---
-- [SketchBench](https://huggingface.co/datasets/tunassahin/sketchbench) (sketchbench) - Reading loads and dimensions off beam drawings
-  - SketchBench Hard (sketchbench_hard)
-  - SketchBench Hard, in words (sketchbench_hard_words)
-  - SketchBench Development (sketchbench_development)
 
 ## 2. Multi-image Tasks
 
