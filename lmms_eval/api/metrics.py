@@ -937,7 +937,7 @@ def power_analysis(
     }
 
     if current_n is not None:
-        achieved_z_beta = d * math.sqrt(current_n) - z_alpha
+        achieved_z_beta = abs(d) * math.sqrt(current_n) - z_alpha
         achieved_power = stats.norm.cdf(achieved_z_beta)
         result["current_n"] = current_n
         result["current_power"] = round(achieved_power, 4)
