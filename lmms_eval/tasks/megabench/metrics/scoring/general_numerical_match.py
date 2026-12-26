@@ -36,10 +36,16 @@ _OPERATORS = {
     ast.USub: operator.neg,
 }
 
+_FUNCTIONS = {"abs": abs, "round": round, "min": min, "max": max, "sum": sum, "pow": pow}
+
+
+def _is_math_member(node):
+    return isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "math" and not node.attr.startswith("_")
+
 
 def evaluate_arithmetic(expression):
     """
-    Evaluate arithmetic on literals, lists and tuples.
+    Evaluate arithmetic on literals, lists and tuples, with ``_FUNCTIONS`` and the ``math`` module.
 
     The expression comes from the model's answer, so it must never reach eval().
     """
@@ -57,6 +63,16 @@ def evaluate_arithmetic(expression):
             return _OPERATORS[type(node.op)](visit(node.left), visit(node.right))
         if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
             return _OPERATORS[type(node.op)](visit(node.operand))
+        if _is_math_member(node) and isinstance(getattr(math, node.attr, None), float):
+            return getattr(math, node.attr)
+        if isinstance(node, ast.Call) and not node.keywords:
+            function = None
+            if isinstance(node.func, ast.Name):
+                function = _FUNCTIONS.get(node.func.id)
+            elif _is_math_member(node.func):
+                function = getattr(math, node.func.attr, None)
+            if callable(function):
+                return function(*[visit(argument) for argument in node.args])
         raise ValueError(f"Unsupported expression: {type(node).__name__}")
 
     return visit(ast.parse(expression.strip(), mode="eval").body)

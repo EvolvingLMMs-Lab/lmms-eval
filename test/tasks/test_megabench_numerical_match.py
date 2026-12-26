@@ -33,7 +33,24 @@ def test_code_in_the_answer_is_not_run(matcher, tmp_path, template):
     assert not marker.exists()
 
 
-@pytest.mark.parametrize("expression", ["__import__('os')", "(1).__class__", "[x for x in (1,)]", "lambda: 1", "print"])
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "__import__('os')",
+        "(1).__class__",
+        "[x for x in (1,)]",
+        "lambda: 1",
+        "print",
+        "max",
+        "math.sqrt",
+        "print(1)",
+        "math.__loader__",
+        "math.__dir__()",
+        "math.pi.hex()",
+        "max([1], key=abs)",
+        "abs(print(1))",
+    ],
+)
 def test_only_arithmetic_is_evaluated(matcher, expression):
     with pytest.raises(ValueError, match="Unsupported expression"):
         matcher.evaluate_arithmetic(expression)
@@ -46,3 +63,20 @@ def test_only_arithmetic_is_evaluated(matcher, expression):
 def test_arithmetic_answers_still_match(matcher, answer, target):
     assert matcher.GeneralSingleNumericalMatch.match(answer, target) == 1.0
     assert matcher.GeneralSingleNumericalMatch.match(answer, "1000") == 0.0
+
+
+@pytest.mark.parametrize(
+    ("answer", "target"),
+    [("math.sqrt(2)", "1.4142"), ("2*math.pi", "6.2832"), ("abs(-3)", "3"), ("max(1, 2)", "2"), ("round(2.6)", "3"), ("sum([1, 2])", "3"), ("pow(2, 3)", "8")],
+)
+def test_numeric_functions_match_when_latex_is_not_parsed(matcher, monkeypatch, answer, target):
+    def parse_latex(text):
+        raise ImportError("sympy needs another antlr4 version")
+
+    monkeypatch.setattr(matcher, "parse_latex", parse_latex)
+    assert matcher.GeneralSingleNumericalMatch.match(answer, target) == 1.0
+    assert matcher.GeneralSingleNumericalMatch.match(answer, "1000") == 0.0
+
+
+def test_slow_function_call_is_stopped(matcher):
+    assert matcher.eval_with_timeout("pow(7, 10**9)", timeout=0.5) == "Timeout or error during evaluation"
