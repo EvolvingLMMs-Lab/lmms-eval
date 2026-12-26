@@ -202,8 +202,8 @@ Each line is a JSON object representing one evaluated sample. Below is the full 
 | `doc_id` | `int` | Index of the document within the dataset split. |
 | `input` | `str` | The prompt / context string that was fed to the model (extracted from the first element of the request arguments). |
 | `target` | `str` | The ground-truth answer produced by `doc_to_target()`. |
-| `resps` | `list` | Raw model output **before** any post-processing. When reasoning tag stripping is enabled (see `--reasoning_tags`), this preserves the original text with `<think>` blocks intact so you can inspect the model's chain-of-thought. If no stripping occurred, this field is omitted when it is identical to `filtered_resps` (to save space). |
-| `filtered_resps` | `list` | Model output **after** the filter pipeline and reasoning tag stripping. This is the text that was actually scored by `process_results()`. |
+| `resps` | `list` (optional) | Raw generations before filtering or reasoning tag stripping. For a single request, this is the list of generations for that request (including repeats). Omitted when it duplicates the filtered output. |
+| `filtered_resps` | `str` or `list` | Output used for scoring. For a single request with a text answer, this is the answer string itself. With multiple requests per sample, it is a list of per-request results. |
 | `doc_hash` | `str` | A SHA-256 hash of the full document JSON, useful for deduplication and cross-run alignment. |
 | `<metric>` | `float\|int` | Per-sample metric scores returned by `process_results()`. The exact keys depend on the task (e.g., `exact_match`, `acc`, `f1`, task-specific metrics). |
 
@@ -214,12 +214,14 @@ Each line is a JSON object representing one evaluated sample. Below is the full 
   "doc_id": 0,
   "input": "What is shown in this image?\nAnswer with a single word.",
   "target": "cat",
-  "resps": [["<think>\nThe image shows a small furry animal...\n</think>\ncat"]],
-  "filtered_resps": ["cat"],
+  "resps": ["<think>\nThe image shows a small furry animal...\n</think>\ncat"],
+  "filtered_resps": "cat",
   "doc_hash": "a1b2c3d4e5...",
   "exact_match": 1.0
 }
 ```
+
+For this record, `row["filtered_resps"]` gives the full answer `"cat"`; `row["filtered_resps"][0]` would give only `"c"`.
 
 ### How `resps` vs `filtered_resps` Work
 
@@ -229,14 +231,13 @@ The evaluation pipeline produces these two fields through the following stages:
 Model.generate_until()
     |
     v
-raw output (e.g., "<think>...reasoning...</think>\ncat")
+raw output (e.g., "<think>...reasoning...</think>\ncat")  ->  resps
     |
     v
 Filter pipeline (regex, first-line, etc.)  ->  filtered_resps (initial)
     |
     v
 Reasoning tag stripping (if --reasoning_tags enabled)
-    |-> resps = pre-strip value (preserved for analysis)
     |-> filtered_resps = clean text (used for scoring)
     |
     v
