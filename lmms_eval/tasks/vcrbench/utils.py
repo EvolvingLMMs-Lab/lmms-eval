@@ -177,6 +177,7 @@ def vcrbench_process_results(doc: Document, results: Sequence[str]) -> dict[str,
         eval_logger.debug(f"VCRBench qid={doc['qid']}: no valid clip order found in the response.")
     record = {
         "qid": doc["qid"],
+        "video_file": doc["video_file"],
         "goal": doc["goal"],
         "num_steps": len(target_order),
         "prediction": prediction,
