@@ -484,9 +484,18 @@ class Task(abc.ABC):
                 cache_key += f"-fewshot_rng{utils.hash_string(repr(rng.getstate()))}"
             # The same random state picks other demonstrations from another split or sampler.
             cache_key += f"-fewshot_source{type(sampler).__qualname__}-{self.config.fewshot_split}"
+        # A rank can keep the same IDs when filtering changes the total number of documents.
+        if cache_requests:
+            cache_key += f"-docs{len(_docs)}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None
+
+        # Even a limited run caches the entire rank. Validate it before slicing the hit.
+        if cached_contexts:
+            expected_ids = range(offset + rank, len(_docs), world_size)
+            if len(cached_contexts) != len(expected_ids) or any(entry["doc_id"] != i for entry, i in zip(cached_contexts, expected_ids)):
+                cached_contexts = None
 
         if cached_contexts:
             instances = []
