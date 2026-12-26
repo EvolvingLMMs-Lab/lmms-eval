@@ -54,6 +54,7 @@ dependencies = [
     "av>=17.1.0,<18.0.0", # PyAV 18 requires Python 3.11+
     "hf_transfer",
     "nltk",
+    "anls",
     "langdetect",
     "immutabledict",
     "sentencepiece",
@@ -117,7 +118,6 @@ audio = [
 metrics = [
     "pywsd",
     "spacy",
-    "anls",
     "rouge",
     "capture_metric",
     "Levenshtein",
