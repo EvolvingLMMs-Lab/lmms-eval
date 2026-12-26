@@ -34,7 +34,7 @@ def _build_cache_key(
     image_format: str,
     convert_rgb: bool,
     quality: Optional[int],
-) -> Tuple[object, ...]:
+) -> Optional[Tuple[object, ...]]:
     if isinstance(image, str):
         abs_path = os.path.abspath(image)
         try:
@@ -45,7 +45,8 @@ def _build_cache_key(
             mtime_ns = None
             size = None
         return ("path", abs_path, mtime_ns, size, image_format, convert_rgb, quality)
-    return ("obj", id(image), image_format, convert_rgb, quality)
+    # No key for PIL images: CPython reuses the id() of a freed image.
+    return None
 
 
 def _lookup_path_cache(key: Tuple[object, ...]) -> Optional[str]:
@@ -108,6 +109,8 @@ def encode_image_to_base64(
 ) -> str:
     normalized_format = _normalize_format(image_format)
     cache_key = _build_cache_key(image, image_format=normalized_format, convert_rgb=convert_rgb, quality=quality)
+    if cache_key is None:
+        cache = None
 
     if cache is not None:
         cached = cache.get(cache_key)
