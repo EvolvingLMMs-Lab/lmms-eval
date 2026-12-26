@@ -135,6 +135,86 @@ def test_mmstar_actual_scoring(case: dict[str, Any], scorer_name: str) -> None:
         assert scorer(doc, [case["response"]])["average"]["score"] == 0.0
 
 
+@pytest.mark.parametrize(
+    "index,answer,question,reply",
+    [
+        (
+            657,
+            "A",
+            "Options: A: The wine bottle(s) is on the left of the wine glass, B: The wine bottle(s) is behind the wine glass, C: The wine bottle(s) is on the right of the wine glass, D: It is not clear from the image",
+            "A. The wine bottle(s) is on the left of the wine glass",
+        ),
+        (
+            784,
+            "D",
+            'Options: A: other, B: other, C: other, D: fruits = ["apple", "banana", "cherry"]\nfor x in fruits:\nif x == "banana":\ncontinue\nprint(x)',
+            'D. fruits = ["apple", "banana", "cherry"]\nfor x in fruits:\nif x == "banana":\ncontinue\nprint(x)',
+        ),
+        (977, "B", 'Options: A: other, B: n = 5\nstring = "Hello!"\nprint(string * n), C: other, D: other', 'B. n = 5\nstring = "Hello!"\nprint(string * n)'),
+        (979, "B", "Options: A: other, B: x = min(5, 10, 25)\\ny = max(5, 10, 25)\\n\\nprint(x)\\nprint(y), C: other, D: other", "B. x = min(5, 10, 25)\\ny = max(5, 10, 25)\\n\\nprint(x)\\nprint(y)"),
+        (987, "A", "Options: A: Team A and Team B., B: Team A and Team C., C: Team B and Team C., D: Team A and Team D.", "A. Team A and Team B."),
+        (998, "B", "Choices:\n(A) A, R, N\n(B) R, D, N\n(C) I, A, M\n(D) H, O, W", "B. R, D, N"),
+        (1040, "A", "Options: A: (a+b)*(a-b), B: (a+b)*(a+b), C: (a-b)*(a-b), D: a-b", "A. (a+b)*(a-b)"),
+    ],
+)
+def test_mmstar_restated_option(index, answer, question, reply):
+    """Qwen2-VL-7B-Instruct replies from OpenVLMRecords c29391cf. Code distractors are shortened."""
+    module = importlib.import_module("lmms_eval.tasks.mmstar.utils")
+    doc = {"index": index, "question": question, "answer": answer, "category": "logical reasoning", "l2_category": "common reasoning"}
+    assert module.mmstar_process_results(doc, [reply])["average"]["score"] == 1.0
+    doc["answer"] = "C"
+    assert module.mmstar_process_results(doc, [reply])["average"]["score"] == 0.0
+
+
+@pytest.mark.parametrize("label", ["D.", "D:", "D)", "(D)"])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"question": "Which?\n(A) cat\n(B) dog\n(C) bird\n(D)Team A and Team B"},
+        {"question": "Options:\nA: cat\nB: dog\nC: bird\nD: Team A and Team B\n\n주어진 선택지 중 해당 옵션의 문자로 바로 답하세요."},
+        {"question": "선택지: A: cat, B: dog, C: bird, D: Team A and Team B"},
+        {"question": "옵션: A: cat, B: dog, C: bird, D: Team A and Team B"},
+        {"question": "Choices: A: cat, B: dog, C: bird, D: Team A and Team B"},
+        {"question": "Which?", "A": "cat", "B": "dog", "C": "bird", "D": "Team A and Team B"},
+    ],
+)
+def test_mmstar_restatement_layouts(label, fields):
+    module = importlib.import_module("lmms_eval.tasks.mmstar.utils")
+    doc = {"index": 1, "answer": "D", "category": "logical reasoning", "l2_category": "common reasoning", **fields}
+    reply = f"  {label} TEAM   A\nand Team B.  "
+    for scorer in (module.mmstar_process_results, module.mmstar_process_results_ko):
+        assert scorer(doc, [reply])["average"]["score"] == 1.0
+    assert module.mmstar_cot_process_results(doc, [reply])["average"]["score"] == 0.0
+
+
+@pytest.mark.parametrize(
+    "reply,expected",
+    [
+        ("A", 1.0),
+        ("A. Team B", 1.0),
+        ("A. B is right", 1.0),
+        ("A. Team B.", 0.0),
+        ("A. Team A and Team C.", 0.0),
+        ("B. Team A and Team C.", 0.0),
+        ("A. Team A and Team B. Extra", 0.0),
+        ("A. Team A and Team B. Answer: B", 0.0),
+    ],
+)
+def test_mmstar_only_restates_own_option(reply, expected):
+    module = importlib.import_module("lmms_eval.tasks.mmstar.utils")
+    doc = {"index": 987, "answer": "A", "category": "logical reasoning", "l2_category": "common reasoning", "question": "Options: A: Team A and Team B., B: Team A and Team C., C: Team B and Team C., D: Team A and Team D."}
+    assert module.mmstar_process_results(doc, [reply])["average"]["score"] == expected
+
+
+def test_mmstar_unparseable_options_preserve_extraction():
+    module = importlib.import_module("lmms_eval.tasks.mmstar.utils")
+    assert module.exact_match("A. dog", "A", {"question": "Options: A: dog, B: cat"}) == 1.0
+    for question in ("", "Options: A: Team B., A: dog, C: cat", "Options: A: Team B., C: cat", "Options: A: cat, B: dog\nOptions: A: Team B., B: dog"):
+        doc = {"index": 1, "answer": "A", "category": "logical reasoning", "l2_category": "common reasoning", "question": question}
+        assert module.mmstar_process_results(doc, ["A. Team B."])["average"]["score"] == 0.0
+        assert module.mmstar_process_results(doc, ["A. dog"])["average"]["score"] == 1.0
+
+
 def test_mmstar_aggregation_weights_every_question_equally() -> None:
     """MMStar category and average scores are accuracies over questions, as in the official scorer."""
     module = importlib.import_module("lmms_eval.tasks.mmstar.utils")
