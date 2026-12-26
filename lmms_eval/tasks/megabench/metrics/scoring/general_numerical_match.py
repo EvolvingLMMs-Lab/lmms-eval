@@ -1,5 +1,7 @@
+import ast
 import math
 import multiprocessing
+import operator
 import re
 import signal
 
@@ -21,10 +23,48 @@ E = 2.718
 # Numerical comparison from https://github.com/TIGER-AI-Lab/MAmmoTH/blob/main/math_eval/number_utils.py
 
 
+_OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.BitXor: operator.xor,
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def evaluate_arithmetic(expression):
+    """
+    Evaluate arithmetic on literals, lists and tuples.
+
+    The expression comes from the model's answer, so it must never reach eval().
+    """
+
+    def visit(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name) and node.id == "E":
+            return E
+        if isinstance(node, ast.List):
+            return [visit(item) for item in node.elts]
+        if isinstance(node, ast.Tuple):
+            return tuple(visit(item) for item in node.elts)
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](visit(node.left), visit(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](visit(node.operand))
+        raise ValueError(f"Unsupported expression: {type(node).__name__}")
+
+    return visit(ast.parse(expression.strip(), mode="eval").body)
+
+
 def run_eval(expression, output):
     try:
-        # Safely evaluate the expression
-        result = eval(expression)
+        result = evaluate_arithmetic(expression)
         output.put(result)
     except Exception as e:
         output.put(e)

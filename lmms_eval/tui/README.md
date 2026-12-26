@@ -36,7 +36,7 @@ This starts the server on http://localhost:8000 and opens your browser.
 
 ```bash
 # Start server only
-uv run uvicorn lmms_eval.tui.server:app --host 0.0.0.0 --port 8000
+uv run uvicorn lmms_eval.tui.server:app --host localhost --port 8000
 
 # Then open http://localhost:8000 in your browser
 ```
@@ -49,7 +49,9 @@ LMMS_SERVER_PORT=3000 LMMS_EVAL_TUI_ALLOWED_ORIGINS=http://localhost:3000 uv run
 
 ## Security configuration
 
-The TUI is a trusted-network tool. Its default browser origins are `http://localhost:8000`, `http://127.0.0.1:8000`, `http://localhost:5173`, and `http://127.0.0.1:5173`. An operator may replace them with a comma-separated exact-origin allowlist:
+The TUI has no authentication, and anyone who can reach it can run code as the user running it. It therefore listens on `localhost` only. To use it from another machine, forward the port: `ssh -L 8000:localhost:8000 <server>`. On a network where you trust every machine, `lmms-eval ui --host 0.0.0.0` (or `LMMS_SERVER_HOST=0.0.0.0`) listens on all interfaces; also list the address you open in the origin allowlist below.
+
+Requests must name a loopback host or the host of an allowed origin. The default browser origins are `http://localhost:8000`, `http://127.0.0.1:8000`, `http://localhost:5173`, and `http://127.0.0.1:5173`. An operator may replace them with a comma-separated exact-origin allowlist:
 
 ```bash
 LMMS_EVAL_TUI_ALLOWED_ORIGINS=https://tui.internal.example uv run lmms-eval-ui

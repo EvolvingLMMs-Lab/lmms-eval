@@ -3,7 +3,8 @@ Client for interacting with the LMMS-Eval HTTP server.
 
 Example usage:
     >>> from lmms_eval.entrypoints import EvalClient
-    >>> client = EvalClient("http://localhost:8000")
+    >>> # The token printed by the server; or set LMMS_EVAL_SERVER_TOKEN for both sides
+    >>> client = EvalClient("http://localhost:8000", token="<server token>")
     >>>
     >>> # Submit an evaluation job
     >>> job = client.evaluate(
@@ -19,6 +20,7 @@ Example usage:
 """
 
 import asyncio
+import os
 import time
 from typing import Any, Dict, List, Literal, Optional, Union
 
@@ -26,6 +28,12 @@ import httpx
 
 # Type aliases for context manager exit args
 ExcInfo = tuple[type[BaseException], BaseException, Any] | tuple[None, None, None]
+
+
+def _auth_headers(token: Optional[str]) -> Dict[str, str]:
+    """Build the headers that carry the server token, which defaults to LMMS_EVAL_SERVER_TOKEN."""
+    token = token or os.environ.get("LMMS_EVAL_SERVER_TOKEN")
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def _process_job_status(job: Dict[str, Any], job_id: str, verbose: bool) -> tuple[bool, Dict[str, Any] | None]:
@@ -70,6 +78,7 @@ class EvalClient:
         self,
         base_url: str = "http://localhost:8000",
         timeout: Optional[float] = None,
+        token: Optional[str] = None,
     ):
         """
         Initialize the client.
@@ -77,9 +86,10 @@ class EvalClient:
         Args:
             base_url: Base URL of the evaluation server.
             timeout: Request timeout in seconds. None for no timeout.
+            token: Token the server was started with. Defaults to LMMS_EVAL_SERVER_TOKEN.
         """
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.Client(timeout=timeout)
+        self.client = httpx.Client(timeout=timeout, headers=_auth_headers(token))
 
     def __enter__(self) -> "EvalClient":
         return self
@@ -309,9 +319,10 @@ class AsyncEvalClient:
         self,
         base_url: str = "http://localhost:8000",
         timeout: Optional[float] = None,
+        token: Optional[str] = None,
     ):
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.AsyncClient(timeout=timeout)
+        self.client = httpx.AsyncClient(timeout=timeout, headers=_auth_headers(token))
 
     async def __aenter__(self) -> "AsyncEvalClient":
         return self

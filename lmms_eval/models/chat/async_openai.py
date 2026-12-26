@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import shutil
 import tempfile
@@ -42,6 +43,14 @@ def _turn_text(response) -> str:
     if choices and getattr(choices[0], "finish_reason", None) == "tool_calls" and getattr(choices[0].message, "tool_calls", None):
         return getattr(choices[0].message, "content", None) or ""
     return require_chat_message_text(response)
+
+
+def _parse_tool_arguments(arguments: Optional[str]) -> dict:
+    """Parse the arguments of a tool call as JSON. The model wrote them, so never evaluate them as code."""
+    parsed = json.loads(arguments or "{}")
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Tool call arguments must be a JSON object, got {type(parsed).__name__}")
+    return parsed
 
 
 @register_model("async_openai")
@@ -279,7 +288,7 @@ class AsyncOpenAIChat(lmms):
                 eval_logger.debug("Calling tool with MCP client")
                 for call in message.tool_calls:
                     eval_logger.debug(f"Calling {call.function.name}...")
-                    result = await self.mcp_client.run_tool(call.function.name, eval(call.function.arguments))
+                    result = await self.mcp_client.run_tool(call.function.name, _parse_tool_arguments(call.function.arguments))
                     all_response += f"<tool_call>{call.function.name} {call.function.arguments}</tool_call></tool_response>"
                     tool_messages.append({"role": "tool", "tool_call_id": call.id, "name": call.function.name, "content": []})
                     for content in result.content:
