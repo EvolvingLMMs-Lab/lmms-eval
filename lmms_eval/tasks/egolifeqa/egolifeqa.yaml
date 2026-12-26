@@ -1,0 +1,4 @@
+group: egolifeqa
+task:
+  - egolifeqa_evidence
+  - egolifeqa_query

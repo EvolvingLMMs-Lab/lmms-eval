@@ -1,0 +1,5 @@
+include: _default_template_yaml
+task: egolifeqa_query
+# The latest clip that starts at or before the question time (query_time).
+doc_to_visual: !function utils.egolifeqa_query_doc_to_visual
+doc_to_text: !function utils.egolifeqa_query_doc_to_text
