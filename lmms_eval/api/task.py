@@ -1252,6 +1252,9 @@ class ConfigurableTask(Task):
     def fewshot_docs(self):
         if self.config.fewshot_split is not None:
             return self.dataset[self.config.fewshot_split]
+        elif self.config.fewshot_config is not None and self.config.fewshot_config.get("samples"):
+            # The task writes its own demonstrations, as gsm8k_cot does.
+            return self.config.fewshot_config["samples"]
         else:
             if (self.config.num_fewshot is not None) and (self.config.num_fewshot > 0):
                 eval_logger.warning(f"Task '{self.config.task}': num_fewshot > 0 but fewshot_split is None. using preconfigured rule.")
