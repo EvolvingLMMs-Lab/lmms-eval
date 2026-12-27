@@ -50,7 +50,7 @@ Scoring details:
 - **generation_kwargs** (`dict`, *optional*) — Auxiliary arguments for the `generate` function from HF transformers library. Advanced keyword arguments may not be supported for non-HF LM classes.
 
 Other:
-- **metadata** (`dict`, *optional*) — An optional field where arbitrary metadata can be passed. Most tasks should include a `version` key in this field that is used to denote the version of the yaml config. Other special metadata keys are: `num_fewshot`, to override the printed `n-shot` table column for a task.
+- **metadata** (`dict`, *optional*) — An optional field where arbitrary metadata can be passed. Most tasks should include a `version` key in this field that is used to denote the version of the yaml config. Write `metadata` as a mapping (`version: 0.0`): a version in a list (`- version: 0.0`) is not read, and the results then show `Yaml` as the version. Raise the version when a change to the task can change its scores. Other special metadata keys are: `num_fewshot`, to override the printed `n-shot` table column for a task.
 
 ## Using Yaml Configurations to Define Tasks
 
@@ -99,7 +99,7 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: " Answer:"
 metadata:
-  - version: 0.0
+  version: 0.0
 ```
 
 ### Embedded Python Code
@@ -273,7 +273,7 @@ metric_list:
     aggregation: !function utils.air_bench_aggregate_gpt_eval
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0
 ```
 
 Key differences for audio tasks:
@@ -317,7 +317,7 @@ doc_to_target: !function utils.seed_doc_to_mc_target
 metric_list:
   - metric: acc
 metadata:
-  - version: 0.0
+  version: 0.0
 ```
 
 **Multi-round-generation-based tasks:**

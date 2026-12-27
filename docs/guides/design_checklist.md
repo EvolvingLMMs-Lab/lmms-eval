@@ -9,6 +9,7 @@ End-to-end evidence has its own section in [CONTRIBUTING.md](../../CONTRIBUTING.
 - **One change.** Search the open pull requests first. If two make the same change, the earlier complete one is merged and useful tests from the other are added to it ([#1858](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1858)). If yours builds on another open pull request, name it in the first lines of the description.
 - **A test that fails on `main`.** A bug fix adds a CPU test under `test/` that fails without the fix. A new scorer has a test with at least one correct, one wrong and one unreadable reply.
 - **Score changes are stated.** If scores change for replies that a model already gave, say so under "Risk / Compatibility", with the direction and which earlier numbers are no longer comparable.
+- **Changed scores raise the task version.** If a change to a task's prompt, data or scoring can change its scores, raise `metadata.version` in the task YAML in the same pull request, for example from `0.0` to `0.1` ([#1981](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1981)). Write it as `version: 0.1`, not as a list item: the evaluator does not read `- version: 0.1`. A change to shared code does not raise the version of every task that uses it; list the affected tasks in the description.
 - **Defaults stay the same.** New behavior in shared code is off by default, or the description explains why the old default was wrong.
 
 ## New benchmarks
@@ -25,6 +26,7 @@ End-to-end evidence has its own section in [CONTRIBUTING.md](../../CONTRIBUTING.
 - **Shared answer readers.** Read option letters and yes/no answers with the helpers in [Reading the Answer From a Response](task_guide.md#reading-the-answer-from-a-response). Do not write a new parser for them.
 - **No reasoning-tag handling in the task.** The framework removes `<think>` blocks before `process_results`.
 - **Nothing from the gold answer in the prompt.** This includes marking schemes, rubrics and few-shot examples taken from the test split.
+- **A failed judge call is not a score.** When a judge call still fails after its retries, stop the run with an error that names the cause ([#1794](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1794)), or leave the sample out of the average and log how many samples were left out ([#1597](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1597)). Do not count the sample as wrong and do not pick an answer at random. If the judge did reply but the reply cannot be read, use the official scorer's rule for it, or describe the difference.
 - **Model output is data.** Do not call `eval()` or `exec()` on a reply in the evaluator process. A benchmark that scores programs runs them in a separate interpreter ([#1915](https://github.com/EvolvingLMMs-Lab/lmms-eval/pull/1915)).
 
 ## Shared code
