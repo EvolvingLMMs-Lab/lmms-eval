@@ -102,31 +102,11 @@ def _option_texts(doc):
     return dict(zip(labels, texts))
 
 
-def _restated_option(pred, doc):
-    """Resolve competing labels only when the whole reply repeats its own option."""
-    if not isinstance(pred, str):
-        return ""
-    match = re.fullmatch(r"(?:([A-D])[.:)]|\(([A-D])\))\s+(.+)", pred.strip(), re.DOTALL)
-    if not match:
-        return ""
-    letter = match[1] or match[2]
-    option = _option_texts(doc).get(letter)
-    if not option:
-        return ""
-
-    def normalize(text):
-        return " ".join(text.split()).casefold().removesuffix(".")
-
-    return letter if normalize(match[3]) == normalize(option) else ""
-
-
 def exact_match(pred, gt, doc=None):
     """Extract the prediction before comparing it with the ground truth."""
     from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
 
-    pred_letter = extract_mcq_answer(pred, choices=["A", "B", "C", "D"])
-    if not pred_letter and doc is not None:
-        pred_letter = _restated_option(pred, doc)
+    pred_letter = extract_mcq_answer(pred, choices=["A", "B", "C", "D"], option_texts=_option_texts(doc) if doc is not None else None)
     return float(pred_letter == gt.strip().upper())
 
 

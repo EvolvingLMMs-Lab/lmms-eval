@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
 from lmms_eval.verifiers import build_verification_pipeline
 from lmms_eval.verifiers.extractors import MCQExtractor
 
@@ -133,6 +134,17 @@ def test_mmstar_actual_scoring(case: dict[str, Any], scorer_name: str) -> None:
     if expected:
         doc["answer"] = next(letter for letter in "ABCD" if letter != expected)
         assert scorer(doc, [case["response"]])["average"]["score"] == 0.0
+
+
+def test_mcq_restated_option() -> None:
+    options = {"A": "Team A and Team B", "B": "Team B and Team C"}
+    reply = "A. Team A and Team B."
+    assert extract_mcq_answer(reply) == ""
+    assert extract_mcq_answer(reply, option_texts=options) == "A"
+    assert extract_mcq_answer(reply, choices=["B", "C"], option_texts=options) == ""
+    assert extract_mcq_answer("A. Team B and Team C.", option_texts=options) == ""
+    assert extract_mcq_answer("A. Team A and Team B. Because...", option_texts=options) == ""
+    assert extract_mcq_answer("A. Answer: B", option_texts={"A": "Answer: B"}) == "B"
 
 
 @pytest.mark.parametrize(

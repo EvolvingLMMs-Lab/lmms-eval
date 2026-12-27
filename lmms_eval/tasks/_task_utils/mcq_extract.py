@@ -277,7 +277,7 @@ def _implicit_answer(text: str, allowed: Set[str]) -> str:
     return next(iter(candidates)) if candidates <= allowed else ""
 
 
-def extract_mcq_answer(response: str, choices: Optional[List[str]] = None) -> str:
+def extract_mcq_answer(response: str, choices: Optional[List[str]] = None, option_texts: dict[str, str] | None = None) -> str:
     r"""Extract a single answer choice, or abstain with ``""``.
 
     The last ``<answer>``/``\boxed{}`` container scopes parsing to its content.
@@ -301,6 +301,8 @@ def extract_mcq_answer(response: str, choices: Optional[List[str]] = None) -> st
         response: Model output, with reasoning already stripped upstream.
         choices: Single ASCII letters, case insensitive. None or an empty list
             defaults to A through H. Custom alphabets such as I through N work.
+        option_texts: Optional mapping from uppercase letters to option text.
+            On abstention only, accept a label followed by its own full text.
 
     Returns:
         An uppercase offered choice, or an empty string for absent, invalid,
@@ -308,8 +310,31 @@ def extract_mcq_answer(response: str, choices: Optional[List[str]] = None) -> st
     """
     if not response or not response.strip():
         return ""
-    allowed = {choice.upper() for choice in choices or _DEFAULT_CHOICES if len(choice) == 1 and choice.isascii() and choice.isalpha()}
+    allowed = _allowed_choices(choices)
     text = response.strip()
+    answer = _extract_answer(text, allowed)
+    if not answer and option_texts:
+        return _restated_option(text, allowed, option_texts)
+    return answer
+
+
+def _restated_option(text: str, allowed: Set[str], option_texts: dict[str, str]) -> str:
+    """Resolve competing labels only when the whole reply repeats its own option."""
+    match = re.fullmatch(r"(?:([A-Z])[.:)]|\(([A-Z])\))\s+(.+)", text, re.DOTALL)
+    if not match:
+        return ""
+    letter = match[1] or match[2]
+    option = option_texts.get(letter)
+    if letter not in allowed or not option:
+        return ""
+
+    def normalize(text: str) -> str:
+        return " ".join(text.split()).casefold().removesuffix(".")
+
+    return letter if normalize(match[3]) == normalize(option) else ""
+
+
+def _extract_answer(text: str, allowed: Set[str]) -> str:
     scope = _last_container(text)
     if scope is not None:
         if re.search(r"</?\w", scope):
