@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import shutil
@@ -5,6 +6,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from lmms_eval.api.instance import Instance
@@ -635,6 +637,49 @@ class TestCreateAndFinalize(_CacheTestBase):
 
         self.assertEqual(rc._cache_root, cache_root)
         rc.close()
+
+    def test_named_cache_preserves_legacy_root(self) -> None:
+        root = Path(self.tmpdir)
+        for path, answer, expected in [
+            (root, "old", "old"),
+            (root / "a.db", "A", "A"),
+            (root / "b.db", "B", "B"),
+            (root / "a.db", "changed", "A"),
+            (root / "cache.db", "changed", "old"),
+        ]:
+            with patch("lmms_eval.caching.response_cache.eval_logger.warning") as warn:
+                cache = ResponseCache.create(str(path), model="same")
+            result = cache.execute(_mock_model([answer]), "generate_until", [_gen_request()])
+            cache.finalize(success=True)
+            self.assertEqual(result, [expected])
+            if answer == "A":
+                warn.assert_called_once()
+                self.assertIn(f"--use_cache {root / 'cache.db'}", warn.call_args.args[0])
+
+    def test_named_cache_isolates_remote_rank_shards(self) -> None:
+        root = Path(self.tmpdir) / "remote"
+        scratch = Path(self.tmpdir) / "scratch"
+        scratch.mkdir()
+        with (
+            patch.dict(os.environ, {"LMMS_CACHE_RUN_ID": "same-job"}),
+            patch("lmms_eval.caching.response_cache.detect_fs_type", side_effect=lambda path: FsType.REMOTE if Path(path).is_relative_to(root) else FsType.LOCAL),
+            patch("lmms_eval.caching.response_cache.find_local_scratch", return_value=str(scratch)),
+        ):
+            for rank in (1, 0):
+                for name in ("a", "b"):
+                    cache = ResponseCache.create(str(root / f"{name}.db"), model="same", world_size=2, global_rank=rank)
+                    self.assertIn(scratch, Path(cache.db_path).parents)
+                    result = cache.execute(_mock_model([name]), "generate_until", [_gen_request(doc_id=rank)])
+                    cache.finalize(success=True, dist_backend="none")
+                    self.assertEqual(result, [name])
+
+            for name in ("a", "b"):
+                audit = (root / f"{name}.audit.jsonl").read_text().splitlines()
+                self.assertEqual(len(audit), 2)
+                with patch.dict(os.environ, {"LMMS_CACHE_RUN_ID": "replay"}):
+                    cache = ResponseCache.create(str(root / f"{name}.db"), model="same")
+                with contextlib.closing(cache):
+                    self.assertEqual(cache.execute(_mock_model([]), "generate_until", [_gen_request(doc_id=i) for i in range(2)]), [name, name])
 
     def test_create_remote_uses_scratch(self):
         cache_root = os.path.join(self.tmpdir, "remote_cache")
