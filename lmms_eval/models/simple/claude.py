@@ -200,18 +200,29 @@ class Claude(lmms):
                 gen_kwargs["max_new_tokens"] = 1024
             if gen_kwargs["max_new_tokens"] > 4096:
                 gen_kwargs["max_new_tokens"] = 4096
-            if "temperature" not in gen_kwargs:
-                gen_kwargs["temperature"] = 0
-            if "top_p" not in gen_kwargs or gen_kwargs["top_p"] is None:
-                gen_kwargs["top_p"] = 1
             if "num_beams" not in gen_kwargs:
                 gen_kwargs["num_beams"] = 1
+
+            create_kwargs = {
+                "model": self.model_version,
+                "max_tokens": gen_kwargs["max_new_tokens"],
+                "system": self.system_prompt,
+                "messages": messages,
+            }
+            temperature = gen_kwargs.get("temperature")
+            top_p = gen_kwargs.get("top_p")
+            if temperature is not None:
+                create_kwargs["temperature"] = temperature
+            elif top_p is not None:
+                create_kwargs["top_p"] = top_p
+            else:
+                create_kwargs["temperature"] = 0
 
             message = None
             for attempt in range(5):
                 retry_flag = True
                 try:
-                    message = client.messages.create(model=self.model_version, max_tokens=gen_kwargs["max_new_tokens"], system=self.system_prompt, temperature=gen_kwargs["temperature"], top_p=gen_kwargs["top_p"], messages=messages)
+                    message = client.messages.create(**create_kwargs)
                     retry_flag = False
                 except Exception as e:
                     eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
