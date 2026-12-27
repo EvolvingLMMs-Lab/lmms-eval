@@ -98,8 +98,6 @@ lmms_eval_specific_kwargs:
   qwen_vl:  
     pre_prompt: ""
     post_prompt: " Answer:"
-metadata:
-  version: 0.0
 ```
 
 ### Embedded Python Code
