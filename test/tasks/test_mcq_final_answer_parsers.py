@@ -77,6 +77,7 @@ PARSERS = [
     ("_task_utils.mmmu_mcq_utils", "parse_jmmmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("_task_utils.mmmu_mcq_utils", "parse_videommmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("FALCONBench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("VisualPuzzles.utils", "parse_response", "choices+index2ans", "ABCD"),
     ("longvideobench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCDE"),
     ("egoschema.utils", "parse_multi_choice_response", "choices+index2ans", "ABCDE"),
     ("lemonade.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
