@@ -112,6 +112,7 @@ class HRBenchEval:
         ]
         payload = {"model": self.gpt_model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "n": 1}
 
+        attempts, last_error = patience, None
         while patience > 0:
             patience -= 1
             try:
@@ -123,16 +124,16 @@ class HRBenchEval:
                         eval_logger.warning(f"The judge reply names no single option, so the answer counts as none of them (Z): {prediction!r}")
                     data["gpt_prediction"] = ret or "Z"
                     return data
+                last_error = ValueError(f"unusable judge reply: {prediction!r}")
 
             except Exception as e:
                 # some model may output repetitive answer, which ChatGPT will throw an error.
                 eval_logger.error(e)
+                last_error = e
 
                 if sleep_time > 0:
                     time.sleep(sleep_time)
-        eval_logger.warning("The judge gave no usable reply, so the answer counts as none of the options (Z).")
-        data["gpt_prediction"] = "Z"
-        return data
+        raise RuntimeError(f"HR-Bench judge failed after {attempts} attempts: {last_error}") from last_error
 
     def build_prompt(self, question, options, prediction):
         options_prompt = ""

@@ -60,9 +60,22 @@ def test_a_judge_reply_without_a_single_option_counts_as_wrong(monkeypatch, judg
     assert judge.calls == 1
 
 
-def test_a_judge_that_keeps_failing_counts_as_wrong(monkeypatch):
-    """After every attempt fails, ``gpt_prediction`` used to be missing and raised KeyError."""
-    result, judge = _score(monkeypatch, requests.HTTPError("503 Server Error: Service Unavailable"))
+@pytest.mark.parametrize(
+    ("failure", "cause"),
+    [
+        (requests.HTTPError("503 Server Error: Service Unavailable"), "503 Server Error"),
+        (requests.ConnectionError("Connection refused"), "Connection refused"),
+        ("", "empty or filtered response"),
+        ("Failed to obtain answer via API.", "unusable judge reply"),
+    ],
+    ids=["http-error", "unreachable", "blank-reply", "api-failure-text"],
+)
+def test_a_judge_that_keeps_failing_stops_the_run(monkeypatch, failure, cause):
+    """A sample without a judge verdict has no score, so the last error is raised instead of counting it as wrong."""
+    judge = _Judge(failure)
+    monkeypatch.setattr(utils.hrbench_evaluator, "_post_request", judge)
 
-    assert result["single"]["gpt_score"] == 0
+    with pytest.raises(RuntimeError, match=f"HR-Bench judge failed after 10 attempts: .*{cause}") as error:
+        utils.hrbench_process_results(DOC, [REPLY])
+    assert error.value.__cause__ is not None
     assert judge.calls == 10
