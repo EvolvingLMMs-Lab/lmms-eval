@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 from datasets import load_dataset
 from metrics import AggregationType, MetricType, ResponseParseType
 from metrics.parsing.common.utils import evaluate_as_string
+from metrics.scoring.common.latex_parser import LATEX_PARSERS, set_latex_parser
 from metrics.scoring.vlm_as_judge import VLMJudgeScore
 
 
@@ -16,12 +17,16 @@ class MEGABenchEvaluator:
         subset_name: str,
         responses_file: str,
         output_file: str,
+        latex_parser: str = "sympy",
     ):
         """
         :param hf_data_file: Path to a file containing HF dataset tasks + their metric configs
         :param model_responses_file: Path to a JSON file with tasks + model responses
         :param output_file: Path to store evaluated results
+        :param latex_parser: "sympy" (the official scorer's) or "latex2sympy2"
         """
+        set_latex_parser(latex_parser)  # fails here, before any scoring, if the dependencies are missing
+        self.latex_parser = latex_parser
         self.hf_data = self._load_hf(subset_name)  # e.g. same structure used previously
         self.data = self._load_json(responses_file)  # The model's output
         self.eval_results = self._load_json(output_file) if os.path.exists(output_file) else {"data": self.data}
@@ -244,6 +249,7 @@ class MEGABenchEvaluator:
         output_data = {
             "data": self.data,
             "summary": summary,
+            "latex_parser": self.latex_parser,
         }
         self._save_results(self.output_file, output_data)
         print(f"Evaluation complete! Results saved to {self.output_file}")
@@ -393,12 +399,19 @@ def main():
         required=True,
         help="Where to store the evaluation results (JSON).",
     )
+    parser.add_argument(
+        "--latex_parser",
+        choices=LATEX_PARSERS,
+        default="sympy",
+        help="Parser for LaTeX answers. 'sympy' is the official scorer's and needs antlr4-python3-runtime 4.11 (requirements.txt). 'latex2sympy2' works with a default lmms-eval install, but scores can differ.",
+    )
 
     args = parser.parse_args()
     evaluator = MEGABenchEvaluator(
         subset_name=args.subset_name,
         responses_file=args.submission_file,
         output_file=args.output_file,
+        latex_parser=args.latex_parser,
     )
     evaluator.evaluate()
 

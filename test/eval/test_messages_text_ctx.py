@@ -179,3 +179,23 @@ def test_default_sampler_without_fewshot_config_matches_explicit_default(monkeyp
         task.build_all_requests(limit=1)
         contexts.append(task.instances[0].args[0])
     assert contexts[0] == contexts[1]
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_fewshot_context_uses_the_samples_in_the_config(monkeypatch, tmp_path, task_class):
+    """gsm8k_cot has only a test split and writes its demonstrations in ``fewshot_config``."""
+    config = _text_only_config()
+    del config["training_split"], config["fewshot_split"], config["description"]
+    config["doc_to_target"] = lambda doc: doc.get("answer", doc.get("target"))
+    config["fewshot_config"] = {
+        "sampler": "first_n",
+        "samples": [
+            {"question": "What is 5+4?", "target": "5 + 4 = 9. The answer is 9."},
+            {"question": "What is 9-1?", "target": "9 - 1 = 8. The answer is 8."},
+        ],
+    }
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    context = task.fewshot_context(TEST_DOCS[0], 2)
+
+    assert context == "Question: What is 5+4? 5 + 4 = 9. The answer is 9.\n\nQuestion: What is 9-1? 9 - 1 = 8. The answer is 8.\n\nQuestion: What is 2+2?"

@@ -1,4 +1,5 @@
 import os
+import secrets
 import shutil
 import signal
 import socket
@@ -168,6 +169,9 @@ class ServerProcess:
             "--port",
             str(self.port),
         ]
+
+        # The server process inherits this token, and EvalClient reads it from the same variable.
+        os.environ.setdefault("LMMS_EVAL_SERVER_TOKEN", secrets.token_urlsafe(32))
 
         print(f"[SERVER] Launching server: {' '.join(cmd)}")
 

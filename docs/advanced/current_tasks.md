@@ -47,6 +47,8 @@ python -m lmms_eval --tasks list_with_num
   - COCO 2017 Caption (coco2017_cap)
     - COCO 2017 Caption MiniVal (coco2017_cap_val)
     - COCO 2017 Caption MiniTest (coco2017_cap_test)
+- [COCO CHAIR](https://huggingface.co/datasets/tsunghanwu/mscoco_chair) (coco_cap_chair)
+  - Scoring downloads missing NLTK data on first use. For offline runs with NLTK 3.9 or later, run `python -m nltk.downloader punkt_tab averaged_perceptron_tagger_eng wordnet` in advance.
 - [ConBench](https://github.com/foundation-multimodal-models/ConBench) (conbench)
 - [CountBench](https://huggingface.co/datasets/vikhyatk/CountBenchQA) (countbench)
 - [CountQA](https://huggingface.co/datasets/Jayant-Sravan/CountQA) (countqa): counting in cluttered real-world photos; exact-match and off-by-one accuracy
@@ -77,6 +79,7 @@ python -m lmms_eval --tasks list_with_num
   - NoCaps Test (nocaps_test)
 - [OKVQA](https://okvqa.allenai.org/) (ok_vqa)
   - OKVQA Validation 2014 (ok_vqa_val2014)
+- [PhD](https://huggingface.co/datasets/AIMClab-RUC/PhD) (phd)
 - [POPE](https://github.com/RUCAIBox/POPE) (pope)
 - [RealWorldQA](https://huggingface.co/datasets/xai-org/RealworldQA) (realworldqa)
 - [ScienceQA](https://scienceqa.github.io/) (scienceqa_full)
@@ -296,6 +299,9 @@ python -m lmms_eval --tasks list_with_num
   - egoschema_mcppl
   - egoschema_subset_mcppl
   - egoschema_subset
+- [EgoLifeQA](https://egolife-ai.github.io/) (egolifeqa) - Questions about a week of egocentric video, answered from fixed 30-second clips. [Usage](../../lmms_eval/tasks/egolifeqa/README.md)
+  - Clips at the annotated evidence times (egolifeqa_evidence)
+  - Clip at the question time (egolifeqa_query)
 - [EgoPlan](https://github.com/ChenYi99/EgoPlan) (egoplan)
 - [EgoTempo](https://github.com/google-research-datasets/egotempo) (egotempo)
 - [EgoThink](https://github.com/AdaCheng/EgoThink) (egothink)

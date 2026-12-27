@@ -51,8 +51,13 @@ def odinw13_doc_to_text(doc: Dict[str, Any]) -> str:
     return PROMPT.format(obj_names=obj_names)
 
 
+# The prompt wraps the class list in acute accents, and models often copy them (or other quote
+# marks) into their labels, so labels are compared without quote marks at either end.
+_LABEL_QUOTES = "\u00b4`'\"\u2018\u2019\u201c\u201d"
+
+
 def _norm_label(name: str) -> str:
-    return str(name).strip().lower()
+    return str(name).strip().strip(_LABEL_QUOTES).strip().lower()
 
 
 def _extract_all_objects(text: str) -> List[Any]:

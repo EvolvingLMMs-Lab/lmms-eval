@@ -12,8 +12,8 @@ import pytest
 from transformers import Qwen2_5_VLProcessor, Qwen2TokenizerFast, Qwen2VLImageProcessor, Qwen2VLVideoProcessor
 from transformers.video_utils import VideoMetadata
 
-from lmms_eval.models.chat.qwen2_5_vl import _sampled_fps
 from lmms_eval.models.simple import qwen2_5_vl as simple_qwen
+from lmms_eval.models.simple.qwen2_5_vl import _sampled_fps
 
 SOURCE_FRAMES = 300
 SOURCE_FPS = 30
@@ -101,6 +101,19 @@ def test_simple_path_sampled_fps_follows_frame_cap(monkeypatch, processor, nfram
     assert processor_kwargs["videos_kwargs"]["fps"] == pytest.approx(_expected_sampled_fps(nframes))
     out = processor(text=["<|video_pad|>"], videos=videos, return_tensors="pt", **processor_kwargs)
     assert out["second_per_grid_ts"].tolist() == pytest.approx([2 / _expected_sampled_fps(nframes)])
+
+
+def test_simple_path_several_videos_keep_their_own_fps(monkeypatch, processor):
+    """Two videos in one request (e.g. VideoNet k-shot) with different frame budgets."""
+
+    def fake(messages, return_video_kwargs=False, return_video_metadata=False):
+        videos = [(np.zeros((n, 56, 56, 3), dtype=np.uint8), {"fps": SOURCE_FPS, "total_num_frames": SOURCE_FRAMES, "frames_indices": list(range(n))}) for n in FRAME_BUDGETS]
+        return None, videos, {"do_sample_frames": False}
+
+    monkeypatch.setattr(simple_qwen, "process_vision_info", fake)
+    _, videos, processor_kwargs = simple_qwen._process_vision_inputs([], 32)
+    out = processor(text=["<|video_pad|><|video_pad|>"], videos=videos, return_tensors="pt", **processor_kwargs)
+    assert out["second_per_grid_ts"].tolist() == pytest.approx([2 / _expected_sampled_fps(n) for n in FRAME_BUDGETS])
 
 
 def test_simple_path_without_videos_passes_no_kwargs(monkeypatch):

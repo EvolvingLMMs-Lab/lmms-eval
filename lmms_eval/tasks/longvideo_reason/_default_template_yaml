@@ -5,7 +5,7 @@ dataset_kwargs:
   create_link: true
 test_split: test
 output_type: generate_until
-cluster_key: videos
+cluster_key: video
 doc_to_visual: !function utils.longvideo_reason_doc_to_visual
 doc_to_text: !function utils.longvideo_reason_doc_to_text
 doc_to_target: !function utils.longvideo_reason_doc_to_target

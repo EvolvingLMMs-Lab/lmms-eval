@@ -53,6 +53,11 @@ def mmsu_doc_to_audio(doc):
                             except Exception:
                                 audio_array = np.array(audio_array)
 
+                    # torchcodec decodes to (channels, samples); downmix to the 1-D array the models expect.
+                    audio_array = np.asarray(audio_array)
+                    if audio_array.ndim > 1:
+                        audio_array = audio_array.mean(axis=0)
+
                     sampling_rate = 16000
                     if hasattr(decoded_audio, "sample_rate"):
                         sampling_rate = decoded_audio.sample_rate

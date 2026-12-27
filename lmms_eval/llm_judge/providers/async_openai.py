@@ -7,7 +7,7 @@ from loguru import logger as eval_logger
 from PIL import Image
 
 from lmms_eval.api.chat_response import require_chat_message_text
-from lmms_eval.models.model_utils.usage_metrics import log_usage
+from lmms_eval.models.model_utils.usage_metrics import log_usage, split_completion_tokens
 
 from ..base import AsyncServerInterface
 from ..openai_endpoint import resolve_openai_api_base
@@ -93,21 +93,23 @@ class AsyncOpenAIProvider(AsyncServerInterface):
 
                     # Log usage for token tracking
                     if self.use_async_client and hasattr(response, "usage") and response.usage:
+                        output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
                         log_usage(
                             model_name=model_used or config.model_name,
                             task_name=None,
                             input_tokens=getattr(response.usage, "prompt_tokens", 0) or 0,
-                            output_tokens=getattr(response.usage, "completion_tokens", 0) or 0,
-                            reasoning_tokens=0,
+                            output_tokens=output_tokens,
+                            reasoning_tokens=reasoning_tokens,
                             source="judge",
                         )
                     elif not self.use_async_client and isinstance(usage, dict):
+                        output_tokens, reasoning_tokens = split_completion_tokens(usage)
                         log_usage(
                             model_name=model_used or config.model_name,
                             task_name=None,
                             input_tokens=usage.get("prompt_tokens", 0) or 0,
-                            output_tokens=usage.get("completion_tokens", 0) or 0,
-                            reasoning_tokens=0,
+                            output_tokens=output_tokens,
+                            reasoning_tokens=reasoning_tokens,
                             source="judge",
                         )
 

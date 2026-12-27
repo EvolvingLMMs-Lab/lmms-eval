@@ -1326,7 +1326,12 @@ class Collator:
             self.group_by_index()
 
     def group_by_index(self) -> None:
-        self.arr_with_indices = self.group(self.arr_with_indices, fn=self.group_fn, values=False)
+        # Request args end in (task, split), and model wrappers look a whole batch up in those of its first request.
+        batches = collections.defaultdict(list)
+        for key, values in self.group(self.arr_with_indices, fn=self.group_fn, values=False).items():
+            for value in values:
+                batches[(key, *value[1][-2:])].append(value)
+        self.arr_with_indices = batches
 
     def get_batched(self, n: int = 1, batch_fn: Optional[Callable] = None) -> Iterator:
         """

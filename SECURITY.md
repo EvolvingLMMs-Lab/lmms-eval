@@ -17,7 +17,7 @@ Please do **not** open public GitHub issues for security vulnerabilities.
 
 To report a vulnerability, email:
 
-- `bo.li@microsoft.com`
+- `drluodian@gmail.com`
 
 Include the following details when possible:
 

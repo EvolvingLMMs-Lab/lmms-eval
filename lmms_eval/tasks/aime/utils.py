@@ -221,6 +221,11 @@ def process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
     return dataset.map(_process_doc)
 
 
+def process_docs_aime_2024(dataset: datasets.Dataset) -> datasets.Dataset:
+    """Rename Maxwell-Jia/AIME_2024's ``Problem``, ``Solution`` and ``Answer`` columns to the lowercase names the prompt, target and scorer read."""
+    return dataset.rename_columns({"Problem": "problem", "Solution": "solution", "Answer": "answer"})
+
+
 def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
     metrics = {"exact_match": None, "extracted_answers": []}
     # bp()

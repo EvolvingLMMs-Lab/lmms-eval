@@ -73,7 +73,9 @@ function validateEvidence(pull, files) {
 }
 
 async function run({ github, context, core }) {
-  const params = { owner: context.repo.owner, repo: context.repo.repo, pull_number: context.payload.pull_request.number };
+  // A manual run has no pull request in its event; it takes the number as an input.
+  const pull_number = context.payload.pull_request?.number ?? Number(context.payload.inputs.pull_number);
+  const params = { owner: context.repo.owner, repo: context.repo.repo, pull_number };
   // A rerun must inspect the current description and head, not an old event body.
   const { data: pull } = await github.rest.pulls.get(params);
   const files = pull.draft ? [] : await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });

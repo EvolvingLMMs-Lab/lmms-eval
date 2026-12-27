@@ -26,7 +26,7 @@ def realworldqa_process_results(doc, results):
     acc_score = 0
     format_score = 0
     question = realworldqa_doc_to_text(doc, None)
-    ground_truth = doc["answer"].lower().strip()
+    ground_truth = doc["answer"].strip()
     extra_info = {"question": question}
     for pred in results:
         score_dict = compute_score(data_source="realworldqa", solution_str=pred.strip(), ground_truth=ground_truth, extra_info=extra_info)

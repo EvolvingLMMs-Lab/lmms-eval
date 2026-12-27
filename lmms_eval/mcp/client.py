@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from datetime import timedelta
 from typing import List, Union
 
@@ -12,6 +13,10 @@ class MCPClient:
         """
         Initialize the MCPClient with the path to the MCP server.
         """
+        # Python reads an argument that starts with "-" as an option, so "-c<code>"
+        # would run code instead of naming a server script.
+        if str(server_path).startswith("-"):
+            raise ValueError(f"MCP server path must be a script path, not a Python option: {server_path!r}")
         self.server_path = server_path
         self.timeout = timeout
 
@@ -19,7 +24,7 @@ class MCPClient:
         """
         Connect to the MCP server and retrieve the list of available functions.
         """
-        server_params = StdioServerParameters(command="python", args=[self.server_path])
+        server_params = StdioServerParameters(command=sys.executable, args=[self.server_path])
         async with stdio_client(server=server_params) as (read_stream, write_stream):
             async with ClientSession(read_stream, write_stream, read_timeout_seconds=self.timeout) as session:
                 await session.initialize()
@@ -38,7 +43,7 @@ class MCPClient:
         :param tool_args: Arguments for the tool.
         :return: Result of the tool execution.
         """
-        server_params = StdioServerParameters(command="python", args=[self.server_path])
+        server_params = StdioServerParameters(command=sys.executable, args=[self.server_path])
         async with stdio_client(server=server_params) as (read_stream, write_stream):
             async with ClientSession(read_stream, write_stream, read_timeout_seconds=self.timeout) as session:
                 await session.initialize()

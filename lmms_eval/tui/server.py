@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from lmms_eval import utils as lmms_utils
+from lmms_eval.entrypoints.host_check import is_loopback, parse_hostname
 from lmms_eval.tasks import TaskManager
 from lmms_eval.tasks._task_utils.media_resolver import resolve_media_reference
 from lmms_eval.tui.discovery import get_discovery_cache
@@ -73,6 +74,7 @@ def _allowed_tui_origins() -> tuple[str, ...]:
 
 
 _ALLOWED_TUI_ORIGINS = _allowed_tui_origins()
+_ALLOWED_TUI_HOSTS = frozenset(urlsplit(origin).hostname for origin in _ALLOWED_TUI_ORIGINS)
 
 
 app.add_middleware(
@@ -86,6 +88,11 @@ app.add_middleware(
 
 @app.middleware("http")
 async def reject_disallowed_origin(request: Request, call_next):
+    # A page that points its own host name at this machine (DNS rebinding) is same-origin, so its GET
+    # requests carry no Origin header. The Host header still names the page's host.
+    host = parse_hostname(request.headers.get("host", ""))
+    if host is None or not (is_loopback(host) or host in _ALLOWED_TUI_HOSTS):
+        return JSONResponse(status_code=403, content={"detail": "Host not allowed"})
     origin = request.headers.get("origin")
     is_preflight = request.method == "OPTIONS" and "access-control-request-method" in request.headers
     if origin is not None and origin not in _ALLOWED_TUI_ORIGINS and not is_preflight:
@@ -723,7 +730,7 @@ async def list_log_runs(logs_path: str = Query("./logs/")) -> list[LogRunSummary
         try:
             with resolved_file.open("r", encoding="utf-8") as f:
                 result_data = json.load(f)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             continue
 
         if not isinstance(result_data, dict):
@@ -790,7 +797,7 @@ async def get_log_run_results(
             result_data = json.load(f)
     except OSError as exc:
         raise HTTPException(status_code=404, detail="Run results not found") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=500, detail="Run results JSON is invalid") from exc
 
     if not isinstance(result_data, dict):
@@ -829,9 +836,12 @@ async def get_log_run_samples(
     total = 0
 
     try:
-        with samples_path.open("r", encoding="utf-8") as f:
+        with samples_path.open("rb") as f:
             for raw_line in f:
-                line = raw_line.strip()
+                try:
+                    line = raw_line.decode("utf-8").strip()
+                except UnicodeDecodeError:
+                    continue
                 if not line:
                     continue
                 try:
