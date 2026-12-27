@@ -162,3 +162,10 @@ def test_async_openai_chat_still_rejects_blank_final_turn():
 
     with pytest.raises(ValueError, match=EMPTY_CHAT_RESPONSE):
         _turn_text(_chat_turn(finish_reason="stop", content=None))
+
+
+def test_async_final_turn_honors_until():
+    from lmms_eval.models.chat.async_openai import _turn_text
+
+    turn = _chat_turn(finish_reason="stop", content="<think>STOP</think>answerSTOPtail")
+    assert _turn_text(turn, "STOP") == "<think>STOP</think>answer"

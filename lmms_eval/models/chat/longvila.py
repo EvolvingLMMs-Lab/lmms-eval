@@ -7,6 +7,7 @@ from transformers import AutoModel
 
 from lmms_eval.api.instance import Instance
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.imports import optional_import
 from lmms_eval.models.simple.vllm import VLLM as VLLMSimple
 from lmms_eval.protocol import ChatMessages
@@ -189,7 +190,7 @@ class LongVila(VLLMSimple):
             total_elapsed_time += end_time - start_time
 
             assert len(response_text) == len(batch_requests)
-            res.extend(response_text)
+            res.extend(truncate_at_stop(text, (request.arguments[2] or {}).get("until")) for request, text in zip(batch_requests, response_text))
             pbar.update(len(batch_requests))
 
         pbar.close()

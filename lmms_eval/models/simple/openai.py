@@ -17,6 +17,7 @@ from lmms_eval.api.chat_response import require_chat_message_content
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_model_base
 from lmms_eval.models.model_utils.concurrency_control import (
     AdaptiveConcurrencyConfig,
@@ -366,6 +367,7 @@ class OpenAICompatible(lmms):
                             reasoning_tokens=reasoning_tokens,
                         )
                     latency = time.time() - started_at
+                    response_text = truncate_at_stop(response_text, ordered_requests[local_index][1].get("until"))
                     return response_text, local_index, True, rate_limited, latency, token_counts
                 except Exception as exc:
                     error_msg = str(exc)

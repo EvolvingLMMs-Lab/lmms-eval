@@ -48,6 +48,7 @@ import rfc8785
 from loguru import logger as eval_logger
 
 from lmms_eval.api.instance import GenerationResult, Instance
+from lmms_eval.api.stopping import DefaultUntil
 from lmms_eval.caching.fs_detect import FsType, detect_fs_type, find_local_scratch
 
 CACHE_RELEVANT_KEYS = frozenset(
@@ -243,6 +244,8 @@ def canonicalize_gen_kwargs(gen_kwargs: Optional[dict]) -> str:
     for k in sorted(gen_kwargs.keys()):
         if k in CACHE_RELEVANT_KEYS:
             v = gen_kwargs[k]
+            if isinstance(v, DefaultUntil):
+                v = {"fewshot_delimiter": v}
             if isinstance(v, float) and v == int(v):
                 v = int(v)
             filtered[k] = v

@@ -10,6 +10,7 @@ from transformers import AutoProcessor
 
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.imports import optional_import
 from lmms_eval.models.chat.vllm import VLLM as VLLMChat
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
@@ -209,7 +210,7 @@ class VLLMGenerate(VLLMChat):
             total_elapsed_time += end_time - start_time
 
             assert len(response_text) == len(batch_requests)
-            res.extend([GenerationResult(text=resp_text, token_counts=sample_token_counts) for resp_text in response_text])
+            res.extend(GenerationResult(text=truncate_at_stop(text, (request.arguments[2] or {}).get("until")), token_counts=sample_token_counts) for request, text in zip(batch_requests, response_text))
             pbar.update(len(batch_requests))
 
         if not self.disable_log_stats:

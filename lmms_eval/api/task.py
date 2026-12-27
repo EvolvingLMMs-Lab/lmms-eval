@@ -44,6 +44,7 @@ from lmms_eval.api.registry import (
     get_metric_aggregation,
     is_higher_better,
 )
+from lmms_eval.api.stopping import DefaultUntil
 from lmms_eval.caching.cache import load_from_cache, save_to_cache
 from lmms_eval.caching.fs_detect import FsType, detect_fs_type, find_local_scratch
 from lmms_eval.filters import build_filter_ensemble
@@ -190,12 +191,12 @@ class TaskConfig(dict):
                 self.generation_kwargs["temperature"] = float(self.generation_kwargs["temperature"])
 
             if "until" not in self.generation_kwargs:
-                self.generation_kwargs["until"] = [self.fewshot_delimiter]
+                self.generation_kwargs["until"] = DefaultUntil([self.fewshot_delimiter])
         else:
             if "generate_until" in self.output_type:
                 # ensure that we greedily generate in absence of explicit arguments otherwise
                 self.generation_kwargs = {
-                    "until": None if self.fewshot_delimiter is None else [self.fewshot_delimiter],
+                    "until": None if self.fewshot_delimiter is None else DefaultUntil([self.fewshot_delimiter]),
                     "do_sample": False,
                 }
 

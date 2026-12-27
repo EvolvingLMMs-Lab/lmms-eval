@@ -106,8 +106,8 @@ class _CaptureClient:
         return [types.SimpleNamespace(outputs=[types.SimpleNamespace(text=f"generate-{idx}")]) for idx, _ in enumerate(inputs)]
 
 
-def _request(name: str):
-    return types.SimpleNamespace(name=name)
+def _request(name: str, until=None):
+    return types.SimpleNamespace(name=name, arguments=(name, None, {"until": until}, 0, "demo", "test"))
 
 
 def _configure_model(model, client: _CaptureClient) -> None:
@@ -143,6 +143,17 @@ class TestVLLMSamplingParams(unittest.TestCase):
         self.assertEqual(len(client.calls), 1)
         sent_params = client.calls[0]["sampling_params"]
         self.assertEqual([params.kwargs for params in sent_params], [params_by_request["short"], params_by_request["long"]])
+
+    def test_backends_apply_each_requests_stops(self):
+        for backend, module, prefix in ((VLLMChat, _vllm_chat, "chat"), (VLLMGenerate, _vllm_generate, "generate")):
+            with self.subTest(backend=backend):
+                client = _CaptureClient()
+                model = backend.__new__(backend)
+                _configure_model(model, client)
+                model.make_one_request = lambda request: (request.name, {})
+                with patch.object(module, "SamplingParams", _FakeSamplingParams):
+                    results = model.generate_until([_request("first", "-"), _request("second", "absent")])
+                self.assertEqual([result.text for result in results], [prefix, f"{prefix}-1"])
 
     def test_generate_backend_keeps_per_request_sampling_params(self):
         client = _CaptureClient()

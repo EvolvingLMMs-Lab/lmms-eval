@@ -11,6 +11,7 @@ from tqdm import tqdm
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.api.instance import GenerationResult, TokenCounts
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.models.model_utils.concurrency_control import (
     decide_next_concurrency,
     extract_text_prefix_from_chat_messages,
@@ -231,6 +232,8 @@ class OpenAICompatible(OpenAICompatibleSimple):
                                 }
                             }
                         )
+                    else:
+                        response_text = truncate_at_stop(response_text, reordered_requests[local_index].args[2].get("until"))
                     return (
                         response_text,
                         local_index,

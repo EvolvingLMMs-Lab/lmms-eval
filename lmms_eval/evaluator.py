@@ -9,7 +9,7 @@ import random
 import re
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Callable, List, Optional, Union
@@ -632,6 +632,10 @@ def simple_evaluate(
 
     if gen_kwargs:
         gen_kwargs = simple_parse_args_string(gen_kwargs)
+        until = gen_kwargs.get("until")
+        if isinstance(until, str) and (until.startswith(("[", '"')) or until == "null"):
+            with suppress(json.JSONDecodeError):
+                gen_kwargs["until"] = json.loads(until)
         eval_logger.warning("generation_kwargs specified through cli, these settings will be used over set parameters in yaml tasks.")
         if gen_kwargs == "":
             gen_kwargs = None

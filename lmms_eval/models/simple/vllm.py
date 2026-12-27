@@ -14,6 +14,7 @@ from PIL import Image
 from lmms_eval.api.instance import Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.load_video import read_video
 from lmms_eval.models.model_utils.media_encoder import encode_image_to_base64
@@ -566,7 +567,7 @@ class VLLM(lmms):
                 self._write_watchdog_heartbeat("chat_done", batch_idx=batch_idx, batch_requests=batch_requests)
 
                 assert len(response_text) == len(batch_requests)
-                res.extend(response_text)
+                res.extend(truncate_at_stop(text, (request.arguments[1] or {}).get("until")) for request, text in zip(batch_requests, response_text))
                 pbar.update(len(batch_requests))
                 self._write_watchdog_heartbeat("batch_done", batch_idx=batch_idx, batch_requests=batch_requests)
             except Exception:
