@@ -143,6 +143,7 @@ External packages should expose a `ModelManifest` through the `lmms_eval.models`
 | Diagnose queue/job states | [references/api-server.md](references/api-server.md) | Job lifecycle, polling, cancellation, queue inspection |
 | Run with YAML config / smoke tests / full evaluations | [references/workflows.md](references/workflows.md) | `--config` usage, smoke test scripts, full run recipes, cache strategy |
 | Debug pipeline failures | [references/workflows.md](references/workflows.md) | Step-by-step debug workflow, failure classification, diagnostic commands |
+| Check a change or review a pull request | [design_checklist.md](../../docs/guides/design_checklist.md) | Benchmark admission, scoring, shared-code and compatibility rules |
 | Find which file to edit | [references/workflows.md](references/workflows.md) | Edit-routing table by intent (model, task, evaluator, output) |
 
 ## Multi-Track Requests
