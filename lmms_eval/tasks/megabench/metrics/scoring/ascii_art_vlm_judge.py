@@ -74,12 +74,12 @@ class AsciiArtVLMJudger(OpenAIVLMJudger):
                     headers=headers,
                     json=query_payload,
                 )
+                response_ = response.json()
             except (requests.exceptions.JSONDecodeError, requests.exceptions.ConnectionError) as e:
                 print(f"Error in requests: {e}")
                 print("Retry...")
                 continue
 
-            response_ = response.json()
             if "error" in response_:
                 error_info = response_["error"]
                 print(f"Got error with type: {error_info['type']}. Message: {error_info['message']}")
@@ -88,16 +88,16 @@ class AsciiArtVLMJudger(OpenAIVLMJudger):
                 response_data = response_
                 break
 
-        total_tokens = response_data.get("usage", {}).get("total_tokens", "N/A")
+        usage = response_data.get("usage")
+        total_tokens = usage.get("total_tokens", "N/A") if isinstance(usage, dict) else "N/A"
 
-        if response_data and "choices" in response_data:
-            choices = response_data["choices"]
-            if choices and "message" in choices[0]:
-                message_content = require_chat_message_text({"choices": choices})
-                print(f"gpt-4o judge results: {message_content}; tokens:{total_tokens}")
+        message_content = ""
+        choices = response_data.get("choices") if response_data else None
+        if choices and isinstance(choices[0], dict) and "message" in choices[0]:
+            message_content = require_chat_message_text({"choices": choices})
+            print(f"gpt-4o judge results: {message_content}; tokens:{total_tokens}")
         else:
             print("gpt-4o judge query failed...")
-            message_content = ""
 
         return message_content
 
