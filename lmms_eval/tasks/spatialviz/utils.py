@@ -79,11 +79,10 @@ def spatialviz_process_results(doc: Dict[str, Any], results: List[str]) -> Dict[
     think_match = re.search(think_pattern, response, re.DOTALL)
     answer_match = re.search(answer_pattern, response, re.DOTALL)
 
-    op: List[str] = []
     if think_match and answer_match:
         final_answer = answer_match.group(1).strip()
-        pred_answer = final_answer.split(".")[0]
-        op = re.findall(r"[A-D]", pred_answer)
+    elif re.fullmatch(r"[A-D]\.?", response.strip()):
+        final_answer = response.strip()
     else:
         eval_logger.debug("No match for think/answer tags in response")
         final_answer_patterns = [
@@ -100,21 +99,16 @@ def spatialviz_process_results(doc: Dict[str, Any], results: List[str]) -> Dict[
             "答案",
             "correct path",
         ]
-        if len(response) == 1:
-            op = re.findall(r"[A-D]", response)
-        else:
-            for pattern in final_answer_patterns:
-                if pattern in response:
-                    response = response.split(pattern)[-1].strip()
-                    op = re.findall(r"[A-D]", response.split(".")[0])
-                    break
+        final_answer = ""
+        for pattern in final_answer_patterns:
+            if pattern in response:
+                response = response.split(pattern)[-1].strip()
+                final_answer = response
+                break
 
-    op = list(set(op))
-
-    if len(op) == 1 and grounded_output == op[0].upper():
-        is_correct = True
-    else:
-        is_correct = False
+    # Match standalone options, not the initials of "Answer" or "Cannot".
+    options = set(re.findall(r"\b[A-D]\b", final_answer.split(".", 1)[0]))
+    is_correct = options == {grounded_output}
 
     query = spatialviz_doc_to_text(doc)
     spatialviz_submission = {
