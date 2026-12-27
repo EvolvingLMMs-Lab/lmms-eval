@@ -5,6 +5,7 @@ chat-completions server that stands in for the judge.
 """
 
 import json
+import random
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,19 +28,29 @@ DOC = {
 JUDGEMENT = "Both answers describe the dog, but the second one is more careful about what the image shows."
 
 
+UNAUTHORIZED = (401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error"}})
+RATE_LIMITED = (429, {"error": {"message": "Rate limit reached", "type": "requests"}})
+UNAVAILABLE = (503, {"error": {"message": "The server is overloaded", "type": "server_error"}})
+
+
+def _completion(content):
+    return {"id": "judge", "object": "chat.completion", "model": "judge", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}]}
+
+
 class _JudgeServer:
-    """Local endpoint that answers every request with a fixed HTTP status and JSON body."""
+    """Local endpoint that answers with a fixed HTTP status and JSON body, after any ``first`` (status, body) pairs."""
 
     def __init__(self):
-        self.status, self.body, self.requests = 200, {}, 0
+        self.status, self.body, self.requests, self.first = 200, {}, 0, []
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 self.rfile.read(int(self.headers["Content-Length"]))
                 owner.requests += 1
-                payload = json.dumps(owner.body).encode()
-                self.send_response(owner.status)
+                status, body = owner.first.pop(0) if owner.first else (owner.status, owner.body)
+                payload = json.dumps(body).encode()
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -53,7 +64,7 @@ class _JudgeServer:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def reply(self, content):
-        self.status, self.body = 200, {"id": "judge", "object": "chat.completion", "model": "judge", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}]}
+        self.status, self.body = 200, _completion(content)
 
     def close(self):
         self.server.shutdown()
@@ -64,6 +75,7 @@ class _JudgeServer:
 def judge(monkeypatch):
     server = _JudgeServer()
     monkeypatch.setattr(utils, "API_URL", server.url)
+    monkeypatch.setattr(utils.time, "sleep", lambda _: None)
     yield server
     server.close()
 
@@ -80,26 +92,49 @@ def test_the_judge_choice_is_scored(judge):
     assert judge.requests == 1
 
 
+@pytest.mark.parametrize("failure", [RATE_LIMITED, UNAVAILABLE, (200, _completion(""))], ids=["rate-limited", "unavailable", "blank-reply"])
+def test_a_judge_that_recovers_is_scored(judge, failure):
+    judge.first = [failure, failure]
+    judge.reply("Answer 1")
+
+    assert _score() == 1.0
+    assert judge.requests == 3
+
+
 @pytest.mark.parametrize(
-    ("status", "body"),
+    ("failure", "requests", "cause"),
     [
-        (401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error"}}),
-        (429, {"error": {"message": "Rate limit reached", "type": "requests"}}),
-        (200, {"id": "judge", "object": "chat.completion", "model": "judge", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": ""}}]}),
+        (UNAUTHORIZED, 1, "401 Client Error"),
+        (RATE_LIMITED, 3, "429 Client Error"),
+        (UNAVAILABLE, 3, "503 Server Error"),
+        ((200, _completion("")), 3, "empty"),
     ],
-    ids=["unauthorized", "rate-limited", "blank-reply"],
+    ids=["unauthorized", "rate-limited", "unavailable", "blank-reply"],
 )
-def test_a_failed_judge_call_falls_back_to_a_random_choice(judge, status, body):
-    judge.status, judge.body = status, body
+def test_a_judge_that_keeps_failing_stops_the_run(judge, failure, requests, cause):
+    judge.status, judge.body = failure
 
-    assert _score() in (0.0, 1.0)
-    assert judge.requests == 1
+    with pytest.raises(RuntimeError, match=rf"judge call failed after {requests} attempt\(s\): .*{cause}"):
+        _score()
+    assert judge.requests == requests
 
 
-def test_an_unreachable_judge_falls_back_to_a_random_choice(monkeypatch):
+def test_an_unreachable_judge_stops_the_run(monkeypatch):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     monkeypatch.setattr(utils, "API_URL", f"http://127.0.0.1:{port}/v1/chat/completions")
+    monkeypatch.setattr(utils.time, "sleep", lambda _: None)
 
-    assert _score() in (0.0, 1.0)
+    with pytest.raises(RuntimeError, match="judge call failed after 3 attempt") as error:
+        _score()
+    assert isinstance(error.value.__cause__, utils.requests.ConnectionError)
+
+
+@pytest.mark.parametrize(("pick", "score"), [(1, 1.0), (2, 0.0)])
+def test_a_reply_that_names_neither_answer_keeps_the_random_pick(judge, monkeypatch, pick, score):
+    monkeypatch.setattr(random, "choice", lambda options: pick)
+    judge.reply("Both are equally good.")
+
+    assert _score() == score
+    assert judge.requests == 1
