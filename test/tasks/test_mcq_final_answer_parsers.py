@@ -78,6 +78,8 @@ PARSERS = [
     ("_task_utils.mmmu_mcq_utils", "parse_videommmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("FALCONBench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
     ("longvideobench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCDE"),
+    ("egotaskqa.utils", "_extract_answer", lambda f, response, letters: f(response, {x: INDEX2ANS[x] for x in letters}), "ABCDE"),
+    ("openxvqa.utils", "_extract_answer", lambda f, response, letters: dict(enumerate(letters)).get(f(response, _texts(letters)), ""), "ABCDEFG"),
     ("egoschema.utils", "parse_multi_choice_response", "choices+index2ans", "ABCDE"),
     ("lemonade.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
     ("mmar.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
@@ -248,6 +250,15 @@ def test_parser_reads_a_bare_letter_as_before(module, function, style, letters, 
     monkeypatch.setattr(loaded, "extract_final_mcq_answer", lambda *args, **kwargs: "")
     assert with_step == [_call(parser, style, letter, letters) for letter in letters]
     assert [_letter(result) for result in with_step] == list(letters)
+
+
+@pytest.mark.parametrize("module", ["egotaskqa.utils", "openxvqa.utils"])
+def test_a_capital_inside_a_word_is_not_an_option(module):
+    _, parser = _load(module, "_extract_answer")
+    offered = {letter: INDEX2ANS[letter] for letter in "ABCDE"} if module.startswith("egotaskqa") else _texts("ABCDE")
+    no_answer = "" if module.startswith("egotaskqa") else -1
+    for response in ("Based on the image, none of these fit.", "Certainly! Each row has the same shape.", "Dogs and cats."):
+        assert parser(response, offered) == no_answer, response
 
 
 # --- Scorers that compare the parsed letter themselves ---
