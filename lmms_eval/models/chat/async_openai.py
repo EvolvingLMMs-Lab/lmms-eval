@@ -300,9 +300,11 @@ class AsyncOpenAIChat(lmms):
                         tool_messages[-1]["content"].extend(tool_message)
                     all_response += "</tool_response>"
 
+            messages.extend(tool_messages)
+
             response = await self.client.chat.completions.create(
                 model=self.model_version,
-                messages=messages + tool_messages,
+                messages=messages,
                 max_tokens=gen_kwargs["max_new_tokens"],
                 temperature=gen_kwargs["temperature"],
                 tools=functions,
