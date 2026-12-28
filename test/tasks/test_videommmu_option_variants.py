@@ -102,6 +102,10 @@ def test_shuffle_is_the_same_in_every_process():
         ("6. 4, 4", "6"),
         ("The answer is 6. 4, 4", "6"),
         ("4, 4", ""),
+        # The numbers of the steps of an explanation are not answers.
+        ("**1. Read the values:**\n4 and 5 atoms.\n\n**2. Compare them:**\nThe ratio is", ""),
+        ("1. Read the values.\n2. Compare them.\n\nThe answer is 7.", "7"),
+        ("7. 4, 5\n\nExplanation:\n1. Read the values.\n2. Compare them.", "7"),
         # No option number is stated.
         ("11", ""),
         ("0", ""),

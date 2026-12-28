@@ -65,6 +65,10 @@ def extract_number_answer(response, options):
     text = response
     for number, option in enumerate(options, 1):
         text = re.sub(rf"(?<![\w.,]){number}([.):]) *{re.escape(option)}(?!\w)", rf"{number}\1", text)
+    # Several numbered lines that repeat no option are the steps of an explanation.
+    steps = re.compile(r"^([ \t*_#>]*)\d+(?=[.)][ \t]*\S)", re.MULTILINE)
+    if len(steps.findall(text)) > 1:
+        text = steps.sub(r"\1#", text)
     text = re.sub(r"(?<![^\W\d_])[A-Za-z](?![^\W\d_])", "#", text)
     text = re.sub(r"(?<![\w.,$-])[1-9]\d?(?![\w%]|[.,]\d)", to_letter, text)
     answer = extract_final_mcq_answer(text, list(letters)) or extract_mcq_answer(text, list(letters))
