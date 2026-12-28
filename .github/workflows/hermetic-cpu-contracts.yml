@@ -62,6 +62,7 @@ jobs:
           test/eval/test_regex_filter_empty_groups.py
           test/tasks/test_mcq_final_answer_parsers.py
           test/tasks/test_yaml_function_refs.py
+          test/tasks/test_yes_no_scorers.py
           test/entrypoints/test_job_scheduler_subprocess.py
           test/tui/test_server.py
           test/performance
