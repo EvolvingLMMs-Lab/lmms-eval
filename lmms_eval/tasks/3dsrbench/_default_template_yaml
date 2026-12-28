@@ -35,4 +35,4 @@ model_specific_generation_kwargs:
     repetition_penalty: null
 
 metadata:
-  version: 0.0
+  version: 0.1
