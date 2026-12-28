@@ -199,3 +199,25 @@ def test_fewshot_context_uses_the_samples_in_the_config(monkeypatch, tmp_path, t
     context = task.fewshot_context(TEST_DOCS[0], 2)
 
     assert context == "Question: What is 5+4? 5 + 4 = 9. The answer is 9.\n\nQuestion: What is 9-1? 9 - 1 = 8. The answer is 8.\n\nQuestion: What is 2+2?"
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_fewshot_examples_use_the_text_and_target_of_fewshot_config(monkeypatch, tmp_path, task_class):
+    """mmlu_pro shows worked solutions, so its demonstrations are not rendered like the question."""
+
+    def worked_example(doc):
+        return f"Question: {doc['question']}\nAnswer: Let me add. The answer is {doc['answer']}.\n\n"
+
+    config = _text_only_config()
+    del config["description"]
+    config["fewshot_config"] = {"sampler": "first_n", "doc_to_text": worked_example, "doc_to_target": ""}
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    context = task.fewshot_context(TEST_DOCS[0], 2)
+
+    assert context == "Question: 1+1=?\nAnswer: Let me add. The answer is 2.\n\nQuestion: 2+2=?\nAnswer: Let me add. The answer is 4.\n\nQuestion: What is 2+2?"
+
+    config["fewshot_config"] = {"sampler": "first_n", "doc_to_target": lambda doc: f"It is {doc['answer']}."}
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    assert task.fewshot_context(TEST_DOCS[0], 1) == "Question: 1+1=? It is 2.\n\nQuestion: What is 2+2?"
