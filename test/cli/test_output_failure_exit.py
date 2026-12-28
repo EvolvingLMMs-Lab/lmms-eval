@@ -1,6 +1,7 @@
 """Exercise exit status with the actual CLI and tracker, without loading model weights."""
 
 import sys
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -39,6 +40,33 @@ def test_failed_output_still_prints_table(monkeypatch, tmp_path, capsys, blocked
     assert exc.value.code == 1
     assert (tmp_path / "tiny" / other).is_file()
     assert "score table" in capsys.readouterr().out
+
+
+def test_samples_survive_transient_directory_error(monkeypatch, tmp_path):
+    mkdir = Path.mkdir
+    model_dir = tmp_path / "tiny"
+
+    def fail_once(path, *args, **kwargs):
+        if path == model_dir:
+            monkeypatch.setattr(Path, "mkdir", mkdir)
+            raise OSError("temporary directory error")
+        return mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", fail_once)
+    with pytest.raises(SystemExit) as exc:
+        run_cli(monkeypatch, tmp_path)
+    assert exc.value.code == 1
+    assert not (model_dir / "fixed_results.json").exists()
+    assert (model_dir / "fixed_samples_task.jsonl").is_file()
+
+
+def test_default_still_warns_without_failing(monkeypatch, tmp_path, capsys):
+    blocked = tmp_path / "blocked"
+    blocked.touch()
+    run_cli(monkeypatch, blocked / "out", strict=False)
+    output = capsys.readouterr().out
+    assert "Could not save results aggregated" in output
+    assert "score table" in output
 
 
 def test_writable_output_succeeds(monkeypatch, tmp_path):

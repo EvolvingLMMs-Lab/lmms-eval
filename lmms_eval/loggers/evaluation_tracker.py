@@ -138,6 +138,7 @@ class EvaluationTracker:
         self.general_config_tracker = GeneralConfigTracker()
 
         self.output_path = output_path
+        self.local_save_failed = False
         self.push_results_to_hub = push_results_to_hub
         self.push_samples_to_hub = push_samples_to_hub
         self.public_repo = public_repo
@@ -184,6 +185,7 @@ class EvaluationTracker:
 
         if self.output_path:
             try:
+                self.date_id = datetime_str.replace(":", "-")
                 eval_logger.info("Saving results aggregated")
 
                 # calculate cumulative hash for each task - only if samples are provided
@@ -207,11 +209,16 @@ class EvaluationTracker:
                 path = path.joinpath(self.general_config_tracker.model_name_sanitized)
                 path.mkdir(parents=True, exist_ok=True)
 
-                self.date_id = datetime_str.replace(":", "-")
                 file_results_aggregated = path.joinpath(f"{self.date_id}_results.json")
-                file_results_aggregated.open("w", encoding="utf-8").write(dumped)
+                file_results_aggregated.write_text(dumped, encoding="utf-8")
+            except Exception as e:
+                self.local_save_failed = True
+                eval_logger.warning("Could not save results aggregated")
+                eval_logger.info(repr(e))
+                return
 
-                if self.api and self.push_results_to_hub:
+            if self.api and self.push_results_to_hub:
+                try:
                     repo_id = self.results_repo if self.public_repo else self.results_repo_private
                     self.api.create_repo(
                         repo_id=repo_id,
@@ -230,10 +237,8 @@ class EvaluationTracker:
                         commit_message=f"Adding aggregated results for {self.general_config_tracker.model_name}",
                     )
                     eval_logger.info(f"Successfully pushed aggregated results to the Hugging Face Hub. You can find them at: {repo_id}")
-
-            except Exception as e:
-                eval_logger.warning("Could not save results aggregated")
-                eval_logger.info(repr(e))
+                except Exception as e:
+                    eval_logger.warning("Could not upload aggregated results to the Hub: {}", e)
         else:
             eval_logger.info("Output path not provided, skipping saving results aggregated")
 
@@ -298,8 +303,14 @@ class EvaluationTracker:
                         f.write(sample_dump)
 
                 eval_logger.info(f"Saving samples to {file_results_samples}")
+            except Exception as e:
+                self.local_save_failed = True
+                eval_logger.warning("Could not save sample results")
+                eval_logger.info(repr(e))
+                return
 
-                if self.api and self.push_samples_to_hub:
+            if self.api and self.push_samples_to_hub:
+                try:
                     repo_id = self.details_repo if self.public_repo else self.details_repo_private
                     self.api.create_repo(
                         repo_id=repo_id,
@@ -327,10 +338,8 @@ class EvaluationTracker:
                         commit_message=f"Adding samples results for {task_name} to {self.general_config_tracker.model_name}",
                     )
                     eval_logger.info(f"Successfully pushed sample results for task: {task_name} to the Hugging Face Hub. You can find them at: {repo_id}")
-
-            except Exception as e:
-                eval_logger.warning("Could not save sample results")
-                eval_logger.info(repr(e))
+                except Exception as e:
+                    eval_logger.warning("Could not upload sample results to the Hub: {}", e)
         else:
             eval_logger.info("Output path not provided, skipping saving sample results")
 
