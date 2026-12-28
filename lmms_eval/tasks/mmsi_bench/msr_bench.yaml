@@ -78,4 +78,4 @@ metric_list:
     higher_is_better: true
 
 metadata:
-  - version: 0.0
+  version: 0.0

@@ -8,5 +8,5 @@ metric_list:
     aggregation: !function utils.cmmmu_test_aggregate_results_for_submission
     higher_is_better: false
 metadata:
-  - version: 0.0
+  version: 0.0
 include: _default_template_cmmmu_yaml

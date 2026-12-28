@@ -24,4 +24,4 @@ lmms_eval_specific_kwargs:
     prompt: "The following question is asked by the camera wearer at the end of the video.  Provide a detailed answer even if unsure.  Try to answer in around 20-30 words.  Now answer the following question based on the video content: {question}{answer}"
 
 metadata:
-  - version: 0.0
+  version: 0.0

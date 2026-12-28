@@ -18,7 +18,7 @@ metric_list:
     aggregation: !function utils.covost2_bleu_en
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0
 lmms_eval_specific_kwargs:
   default:
     pre_prompt: "Translate the speech into English and only output the translation:"

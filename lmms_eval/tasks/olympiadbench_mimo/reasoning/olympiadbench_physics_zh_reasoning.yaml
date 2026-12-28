@@ -22,4 +22,4 @@ metric_list:
 generation_kwargs:
   max_new_tokens: 49152
 metadata:
-  - version: 0.0
+  version: 0.0

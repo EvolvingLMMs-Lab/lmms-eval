@@ -202,7 +202,7 @@ lmms_eval_specific_kwargs:
     post_prompt: ""
 
 metadata:
-  - version: 0.1
-    description: "KRIS-Bench (image editing & knowledge plausibility) with OpenAI-compatible VLM judge"
+  version: 0.1
+  description: "KRIS-Bench (image editing & knowledge plausibility) with OpenAI-compatible VLM judge"
 
 

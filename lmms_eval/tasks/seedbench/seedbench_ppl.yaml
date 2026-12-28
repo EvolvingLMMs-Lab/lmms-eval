@@ -12,4 +12,4 @@ doc_to_target: !function utils.seed_doc_to_mc_target
 metric_list:
   - metric: acc
 metadata:
-  - version: 0.0
+  version: 0.0

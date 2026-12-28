@@ -25,4 +25,4 @@ lmms_eval_specific_kwargs:
     prompt: "Give a detailed description of the events occurring in the region marked by the red rectangle within frames [{start_frame}, {end_frame}] in this {total_frames} frame video."
 
 metadata:
-  - version: 0.0
+  version: 0.0
