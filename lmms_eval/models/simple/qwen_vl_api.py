@@ -5,7 +5,7 @@ from typing import List, Tuple
 
 from tqdm import tqdm
 
-from lmms_eval.api.instance import Instance
+from lmms_eval.api.instance import REQUEST_FAILED_PREFIX, Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 
@@ -90,6 +90,7 @@ class Qwen_VL_API(lmms):
                     gen_kwargs["num_beams"] = 1
 
                 response_data = None
+                retry_exhausted = False
                 for attempt in range(5):
                     try:
                         response_data = dashscope.MultiModalConversation.call(model=self.model_version, messages=messages, api_key=API_KEY, max_length=gen_kwargs["max_new_tokens"], temperature=gen_kwargs["temperature"])
@@ -98,10 +99,13 @@ class Qwen_VL_API(lmms):
                         eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
                         if attempt < 5 - 1:  # If we have retries left, sleep and then continue to next attempt
                             time.sleep(NUM_SECONDS_TO_SLEEP)
-                        else:  # If this was the last attempt, log and return empty
+                        else:
                             eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}")
+                            retry_exhausted = True
 
-                if response_data is None:
+                if retry_exhausted:
+                    res.append(f"{REQUEST_FAILED_PREFIX} after 5 retries]")
+                elif response_data is None:
                     res.append("")
                 else:
                     try:
