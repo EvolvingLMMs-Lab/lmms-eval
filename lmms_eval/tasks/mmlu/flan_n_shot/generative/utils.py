@@ -42,7 +42,7 @@ class MultiChoiceRegexFilter(RegexFilter):
             if match:
                 match = match[self.group_select]
                 if isinstance(match, tuple):
-                    match = [m for m in match if m][0]
+                    match = next((m for m in match if m), "")
                 match = match.strip()
                 if match and match in convert_dict:
                     match = convert_dict[match]
