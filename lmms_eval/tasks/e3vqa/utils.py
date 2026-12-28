@@ -1,4 +1,4 @@
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant.\n"
@@ -96,10 +96,8 @@ def e3vqa_doc_to_target(doc):
 def _score_sample(doc, results):
     prediction = results[0] if results else ""
 
-    pred_answer = extract_mcq_answer(
-        prediction,
-        choices=["A", "B", "C", "D"],
-    )
+    choices = ["A", "B", "C", "D"]
+    pred_answer = extract_final_mcq_answer(prediction, choices) or extract_mcq_answer(prediction, choices)
 
     gold_answer = e3vqa_doc_to_target(doc)
 

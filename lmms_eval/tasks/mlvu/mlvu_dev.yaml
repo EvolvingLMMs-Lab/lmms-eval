@@ -29,3 +29,5 @@ lmms_eval_specific_kwargs:
   plm:
     pre_prompt: ""
     post_prompt: "\nOnly give the best option."
+metadata:
+  version: 0.1

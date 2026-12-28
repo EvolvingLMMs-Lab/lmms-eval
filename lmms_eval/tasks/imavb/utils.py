@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.utils import resolve_cache_dir
 
 OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"]
@@ -66,7 +66,7 @@ def imavb_extract_answer(response: str, doc: Dict[str, Any]) -> str:
     The shared conservative letter extractor runs first. When it abstains, a
     response that quotes exactly one option text maps to that option.
     """
-    letter = extract_mcq_answer(response, choices=OPTION_LETTERS)
+    letter = extract_final_mcq_answer(response, OPTION_LETTERS) or extract_mcq_answer(response, OPTION_LETTERS)
     return letter or _match_option_text(response, doc)
 
 

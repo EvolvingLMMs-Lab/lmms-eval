@@ -33,4 +33,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: "Question: "
     post_prompt: "Answer with the option letter only."
 metadata:
-  version: 0.1
+  version: 0.2

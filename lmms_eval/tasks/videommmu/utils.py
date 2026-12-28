@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.tasks._task_utils.mmmu_mcq_utils import (
     get_multi_choice_info as shared_get_multi_choice_info,
 )
@@ -392,9 +393,7 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     Uses the shared MCQ extractor for robust extraction across all output formats.
     Falls back to the legacy parser if the shared extractor is unavailable.
     """
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    result = extract_mcq_answer(response, choices=all_choices)
+    result = extract_final_mcq_answer(response, all_choices) or extract_mcq_answer(response, all_choices)
     if result:
         return result
     return "No Answer Found."
