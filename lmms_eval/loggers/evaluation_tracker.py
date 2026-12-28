@@ -138,6 +138,7 @@ class EvaluationTracker:
         self.general_config_tracker = GeneralConfigTracker()
 
         self.output_path = output_path
+        self.save_failed = False
         self.push_results_to_hub = push_results_to_hub
         self.push_samples_to_hub = push_samples_to_hub
         self.public_repo = public_repo
@@ -183,6 +184,7 @@ class EvaluationTracker:
         self.general_config_tracker.log_end_time()
 
         if self.output_path:
+            saved_disk = False
             try:
                 eval_logger.info("Saving results aggregated")
 
@@ -209,7 +211,8 @@ class EvaluationTracker:
 
                 self.date_id = datetime_str.replace(":", "-")
                 file_results_aggregated = path.joinpath(f"{self.date_id}_results.json")
-                file_results_aggregated.open("w", encoding="utf-8").write(dumped)
+                file_results_aggregated.write_text(dumped, encoding="utf-8")
+                saved_disk = True
 
                 if self.api and self.push_results_to_hub:
                     repo_id = self.results_repo if self.public_repo else self.results_repo_private
@@ -234,6 +237,8 @@ class EvaluationTracker:
             except Exception as e:
                 eval_logger.warning("Could not save results aggregated")
                 eval_logger.info(repr(e))
+                if not saved_disk:
+                    self.save_failed = True
         else:
             eval_logger.info("Output path not provided, skipping saving results aggregated")
 
@@ -250,6 +255,7 @@ class EvaluationTracker:
             samples (dict): The samples results to save.
         """
         if self.output_path:
+            saved_disk = False
             try:
                 path = Path(self.output_path if self.output_path else Path.cwd())
                 path = path.joinpath(self.general_config_tracker.model_name_sanitized)
@@ -297,6 +303,7 @@ class EvaluationTracker:
                     with open(file_results_samples, "a", encoding="utf-8") as f:
                         f.write(sample_dump)
 
+                saved_disk = True
                 eval_logger.info(f"Saving samples to {file_results_samples}")
 
                 if self.api and self.push_samples_to_hub:
@@ -331,6 +338,8 @@ class EvaluationTracker:
             except Exception as e:
                 eval_logger.warning("Could not save sample results")
                 eval_logger.info(repr(e))
+                if not saved_disk:
+                    self.save_failed = True
         else:
             eval_logger.info("Output path not provided, skipping saving sample results")
 
