@@ -22,6 +22,8 @@ from pathlib import Path
 
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 REPO_ID = "DanBenAmi/HERBench"
 CACHE_DIR_NAME = "herbench"
 CHOICE_LETTERS = ("A", "B", "C", "D", "E")
@@ -274,11 +276,16 @@ def extract_herbench_answer(response: str, letters) -> str:
 
     Port of the official HERBench answer extraction
     (evaluation/model_wrappers/base_vlm.py::extract_answer_choice), with the
-    shared lmms-eval MCQ extractor as a fallback for exotic answer formats.
+    shared lmms-eval MCQ extractors before it (a stated final answer) and after
+    it (exotic answer formats).
     """
     s = str(response).strip()
     if not s:
         return ""
+    final_answer = extract_final_mcq_answer(s, list(letters))
+    if final_answer:
+        return final_answer
+
     answer_prefixes = [
         "The best answer is",
         "The correct answer is",

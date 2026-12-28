@@ -8,6 +8,6 @@ task: hd_epic_recipe_rough_step_localization
 process_docs: !function utils.filter_recipe_rough_step_localization
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: recipe_rough_step_localization
   description: "\"Which of these time segments belongs to recipe X step Y?\" (pick the correct coarse window)"

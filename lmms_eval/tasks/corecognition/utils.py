@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 eval_logger = logging.getLogger("lmms-eval")
@@ -116,6 +117,10 @@ def _template_match(pred: str, question_type: str) -> str:
         stated = extract_yes_no_answer(pred)
         if stated:
             return stated.upper()
+    else:
+        final_answer = extract_final_mcq_answer(pred, OPTIONS_MCQ)
+        if final_answer:
+            return final_answer
     pred = _rm_model_special(pred)
     valid_options = OPTIONS_YORN if question_type == "YORN" else OPTIONS_MCQ
 

@@ -8,6 +8,6 @@ task: hd_epic_fine_grained_how_recognition
 process_docs: !function utils.filter_fine_grained_how_recognition
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: fine_grained_how_recognition
   description: "\"What is the best description for HOW the person carried out the action <X>?\""

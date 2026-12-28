@@ -8,6 +8,6 @@ task: hd_epic_recipe_multi_recipe_recognition
 process_docs: !function utils.filter_recipe_multi_recipe_recognition
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: recipe_multi_recipe_recognition
   description: "\"Which of these recipes were carried out in this video?\" (single-video, may contain multiple recipes)"
