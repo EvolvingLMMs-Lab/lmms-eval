@@ -1,6 +1,6 @@
 from .base import ServerInterface
 from .factory import ProviderFactory
-from .protocol import Request, Response, ServerConfig
+from .protocol import JudgeCallError, Request, Response, ServerConfig
 from .utils import JudgePromptBuilder, ResponseParser
 
 
@@ -21,6 +21,7 @@ def get_server(server_name: str, config: ServerConfig = None) -> ServerInterface
 __all__ = [
     "ServerInterface",
     "ServerConfig",
+    "JudgeCallError",
     "Request",
     "Response",
     "ProviderFactory",

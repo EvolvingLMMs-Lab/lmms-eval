@@ -6,6 +6,7 @@ import requests
 from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 NUM_SECONDS_TO_SLEEP = 1
@@ -78,13 +79,15 @@ def get_eval(question, answer, pred, max_tokens: int, retries: int = 1):
         "temperature": 0,
         "max_tokens": max_tokens,
     }
+    last_error = None
     for attempt in range(retries):
         try:
             response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
             response.raise_for_status()  # Raises HTTPError for bad responses
             try:
                 response_data = response.json()  # Attempt to parse JSON
-            except requests.exceptions.JSONDecodeError:
+            except requests.exceptions.JSONDecodeError as e:
+                last_error = e
                 eval_logger.error(f"JSON decode error on attempt {attempt + 1}. Response text: {response.text}")
                 continue  # Skip to next retry
             content = require_chat_message_text(response_data).strip()
@@ -92,21 +95,21 @@ def get_eval(question, answer, pred, max_tokens: int, retries: int = 1):
                 return content, response_data["model"]
         # Handle HTTP errors separately
         except requests.exceptions.HTTPError as e:
+            last_error = e
             eval_logger.error(f"HTTP error on attempt {attempt + 1}: {e}")
         # Handle other requests-related errors
         except requests.exceptions.RequestException as e:
+            last_error = e
             eval_logger.error(f"Request exception on attempt {attempt + 1}: {e}")
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Unexpected error on attempt {attempt + 1}: {e}")
 
         # Handle other unexpected errors
         if attempt < retries - 1:
             time.sleep(NUM_SECONDS_TO_SLEEP)
-        else:  # If this was the last attempt, log and return empty
-            eval_logger.error(f"All {retries} attempts failed.")
-            return "", ""
 
-    return "", ""
+    raise JudgeCallError(f"video-tt judge failed after {retries} attempts: {last_error}") from last_error
 
 
 def parse_score(review):
@@ -143,6 +146,8 @@ def gpt_score_process(doc, result):
         # Assume get_eval returns a review and the model name, and parse_score parses this review
         review, model_name = get_eval(question, answer, pred, 100)
         scores = parse_score(review)
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
         answer = doc["answer"]

@@ -7,6 +7,7 @@ import yaml
 from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 
@@ -83,11 +84,9 @@ def get_eval(content: str, max_tokens: int, retries: int = 5):
 
         except Exception as e:
             eval_logger.info(f"Attempt {attempt + 1} failed with error: {e}")
-            if attempt < retries:  # If we have retries left, sleep and then continue to next attempt
-                time.sleep(NUM_SECONDS_TO_SLEEP)
-            else:  # If this was the last attempt, log and return empty
-                eval_logger.error(f"All {retries} attempts failed. Last error message: {e}")
-                return "", ""
+            if attempt == retries - 1:
+                raise JudgeCallError(f"mia_bench judge failed after {attempt + 1} attempts: {e}") from e
+            time.sleep(NUM_SECONDS_TO_SLEEP)
     return "", ""
 
 
@@ -311,6 +310,8 @@ def mia_bench_process_results(doc, results):
             if not eval_score or not isinstance(eval_score, str):
                 eval_logger.warning(f"Invalid eval_score returned: {eval_score}")
                 eval_score = ""
+        except JudgeCallError:
+            raise
         except Exception as e:
             eval_logger.error(f"Error getting evaluation from LLM: {e}")
             eval_score = ""
@@ -333,6 +334,8 @@ def mia_bench_process_results(doc, results):
 
         return {"gpt_eval_score": score_dict}
 
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Unexpected error in mia_bench_process_results: {e}")
         # Emergency fallback

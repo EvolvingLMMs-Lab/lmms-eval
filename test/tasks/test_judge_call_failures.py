@@ -5,14 +5,17 @@ replaced, so ``evaluate_binary`` and the prompt builders are the real ones.
 """
 
 import importlib
+import sys
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
+import requests
 from PIL import Image
 
 from lmms_eval.api.task import ConfigurableTask
 from lmms_eval.llm_judge.base import ServerInterface
-from lmms_eval.llm_judge.protocol import Response, ServerConfig
+from lmms_eval.llm_judge.protocol import JudgeCallError, Response, ServerConfig
 
 IMAGE = Image.new("RGB", (8, 8), "red")
 CONFIG = ServerConfig(model_name="fake")
@@ -119,3 +122,79 @@ def test_framework_retry_reports_the_judge_error(monkeypatch):
     with pytest.raises(ConnectionError, match="judge unreachable"):
         ConfigurableTask.process_results(task, {}, ["reply"])
     assert len(calls) == 5
+
+
+# Tasks that post to the judge themselves: task module, its process function, a doc.
+VIDEO_DOC = {"video_name": "v", "question": "q", "answer": "a", "question_id": "1", "type": "0"}
+OWN_CLIENTS = {
+    "activitynetqa": ("activitynetqa.utils", "activitynetqa_process_results", VIDEO_DOC),
+    "air_bench": ("air_bench.utils", "air_bench_process_results_chat", {"path": "p", "question": "q", "answer_gt": "a", "task_name": "speech_QA", "meta_info": "m"}),
+    "alpaca_audio": ("alpaca_audio.utils", "alpaca_audio_process_results", {"answer": "a", "speech_instruction": "q"}),
+    "clotho_aqa": ("clotho_aqa.utils", "clotho_aqa_v2_process_results", {"answer": "a", "question": "q"}),
+    "cvrr": ("cvrr.utils", "cvrr_process_results", {"VideoID": "v", "Q": "q", "A": "a", "DimensionName": "d"}),
+    "funqa": ("funqa.utils", "funqa_process_results", {"answer": "a", "task": "H2", "prompt": "p"}),
+    "mia_bench": ("mia_bench.utils", "mia_bench_process_results", {"components": ["c"], "component_weight": [1], "instruction": "q", "type": "t", "num_of_component": 1}),
+    "moviechat": ("moviechat.utils", "moviechat_process_results_generic", VIDEO_DOC),
+    "openhermes": ("openhermes.utils", "openhermes_process_results", {"answer": "a", "speech_instruction": "q"}),
+    "video-tt": ("video-tt.gpt_utils", "gpt_score_process", {"video_id": "v", "capability": "c", "question": "q", "answer": "a"}),
+    "video_detail_description": ("video_detail_description.utils", "video_detail_description_process_results_generic", VIDEO_DOC),
+    "videochatgpt": ("videochatgpt.utils", "videochatgpt_process_results_generic", VIDEO_DOC),
+    "videochatgpt_temporal": ("videochatgpt.utils", "videochatgpt_process_results_temporal", VIDEO_DOC),
+    "wavcaps": ("wavcaps.utils", "wavcaps_process_results", {"answer": "a", "instruction": "q"}),
+    "wild_vision_bench": ("wild_vision_bench.utils", "wild_vision_process_results", {"instruction": "q", "claude-3-sonnet-20240229": "a", "image": IMAGE}),
+    "worldqa": ("worldqa.utils", "worldqa_process_results", {"question": "q", "answer": "a", "question_idx": 1, "object_description": "o"}),
+}
+
+
+@pytest.fixture
+def run_own_client(monkeypatch):
+    def _run(task, post):
+        name, function, doc = OWN_CLIENTS[task]
+        if task == "funqa":
+            # Optional metric package that the module imports at the top; the judge does not use it.
+            monkeypatch.setitem(sys.modules, "bleurt_pytorch", MagicMock())
+        module = importlib.import_module(f"lmms_eval.tasks.{name}")
+        monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+        monkeypatch.setattr(module.requests, "post", post)
+        return getattr(module, function)(dict(doc), ["The answer is three."])
+
+    return _run
+
+
+def _http_response(status, body):
+    response = requests.Response()
+    response.status_code = status
+    response._content = body.encode()
+    return response
+
+
+@pytest.mark.parametrize("failure", ["connection", "http-500", "not-json"])
+@pytest.mark.parametrize("task", OWN_CLIENTS)
+def test_own_judge_client_stops_the_run_after_its_retries(run_own_client, task, failure):
+    def post(*args, **kwargs):
+        if failure == "connection":
+            raise requests.exceptions.ConnectionError("judge unreachable")
+        return _http_response(500, "overloaded") if failure == "http-500" else _http_response(200, "<html>")
+
+    with pytest.raises(JudgeCallError, match="judge failed after"):
+        run_own_client(task, post)
+
+
+@pytest.mark.parametrize("task", OWN_CLIENTS)
+def test_own_judge_client_recovers_from_a_short_outage(run_own_client, task):
+    calls = []
+
+    def post(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1 and task != "video-tt":  # video-tt makes one attempt; the framework repeats it
+            raise requests.exceptions.ConnectionError("judge unreachable")
+        return _http_response(200, '{"model": "judge", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "I cannot tell."}}]}')
+
+    assert run_own_client(task, post)
+
+
+@pytest.mark.parametrize("task", ["moviechat", "video_detail_description"])
+def test_reply_that_the_judge_refuses_scores_zero(run_own_client, task):
+    message = "Sorry! We've encountered an issue with repetitive patterns in your prompt. Please try again with a different prompt."
+    result = run_own_client(task, lambda *args, **kwargs: _http_response(400, '{"error": {"message": "%s"}}' % message))
+    assert result["gpt_eval_score"]["score"] == 0
