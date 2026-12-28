@@ -4,11 +4,11 @@
 
 - Omit `--cache_requests` to disable both reads and writes.
 - Use `--cache_requests refresh` to rebuild contexts without reading old cache files.
-- Request cache files use bounded, hashed names that distinguish task classes, output types, and evaluation split sizes. Files written before the split size was included are ignored and remain on disk.
+- Request cache files use bounded, hashed names that distinguish task classes, output types, and evaluation split names and sizes. Files written before the split name was included are ignored and remain on disk.
 - Even with `--limit`, the cache covers all documents assigned to the rank after `--offset`. The task rebuilds contexts if the cached document IDs differ from that assignment.
 - Cache publication replaces the old file only after the new data is fully serialized and written. A failed write preserves the previous file.
 
-Request caching does not yet fingerprint every input to context construction. Use `refresh` when the dataset, prompt, few-shot seed, or context-building settings change. Request caches use pickle and must come from a trusted directory.
+Request caching does not yet fingerprint every input to context construction. Use `refresh` when data changes within the same split or when the prompt, few-shot seed, or context-building settings change. Request caches use pickle and must come from a trusted directory.
 
 ## Response Cache
 
