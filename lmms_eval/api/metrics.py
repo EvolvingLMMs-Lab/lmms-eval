@@ -615,6 +615,15 @@ def pooled_sample_stderr(stderrs: List[float], sizes: List[int]):
     return np.sqrt(pooled_sample_var / sum(sizes))
 
 
+def unweighted_mean_stderr(stderrs: List[float]):
+    # Stderr of an unweighted (macro) mean of independent subtask scores:
+    # Var((m_1 + ... + m_k) / k) = (se_1^2 + ... + se_k^2) / k^2.
+    # pooled_sample_stderr only fits a size-weighted mean; for a macro mean it
+    # lets the largest subtask dominate and understates the error.
+    assert len(stderrs) > 0
+    return np.sqrt(sum(stderr**2 for stderr in stderrs)) / len(stderrs)
+
+
 def combined_sample_stderr(stderrs: List[float], sizes: List[int], metrics=None):
     assert metrics is not None, "Need to pass a list of each subtask's metric for this stderr aggregation"
     assert len(stderrs) == len(sizes) and len(sizes) == len(metrics)
