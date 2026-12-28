@@ -93,16 +93,6 @@ def build_query(sample: dict) -> dict:
     return res_dict
 
 
-def replace_images_tokens(input_string):
-    "Function to replace <image_n> tokens with a single <image> token. Use only for interleaved format."
-    for i in range(1, 5):
-        question_text = f"<image_{i}>"
-        query_text = "<image>"
-        if question_text in input_string:
-            input_string = input_string.replace(question_text, query_text)
-    return input_string
-
-
 def emma_doc_to_text(doc):
     res_dict = build_query(doc)
     return res_dict["query"]
@@ -120,40 +110,15 @@ def emma_doc_to_visual(doc, lmms_eval_specific_kwargs=None):
 
 
 def emma_doc_to_messages(doc, lmms_eval_specific_kwargs=None):
-    # If you use doc to messages, the interleaved format is always used
-    config["metadata"]["interleaved_format"] = True
-
-    # Get the text query and visual data
-    res_dict = build_query(doc)
-    query = res_dict["query"]
-
-    # Get all images based on image tokens in the query
-    image_tokens = re.findall(r"<image_\d+>", query)
-    image_tokens = sorted(list(set([image_token.strip("<>").replace(" ", "_") for image_token in image_tokens])))
-    visuals = [doc[image_token].convert("RGB") for image_token in image_tokens]
-
-    # Replace EMMA's <image_n> tokens with generic <image> tokens for splitting
-    processed_query = replace_images_tokens(query)
-
-    # Initialize message structure
-    messages = [{"role": "user", "content": []}]
-
-    # Split text by <image> tokens
-    interleaved_content = processed_query.split("<image>")
-
-    # Build interleaved content
-    for i, (image, text) in enumerate(zip(visuals, interleaved_content)):
-        # Add text part if not empty
-        if text.strip() != "":
-            messages[0]["content"].append({"type": "text", "text": text.strip()})
-        # Add image part
-        messages[0]["content"].append({"type": "image", "url": image})
-
-    # There will be one more text part after the last image
-    if len(interleaved_content) > len(visuals) and interleaved_content[-1].strip():
-        messages[0]["content"].append({"type": "text", "text": interleaved_content[-1].strip()})
-
-    return messages
+    query = emma_doc_to_text(doc)
+    content = []
+    # The captured image keys alternate with text, including repeated references.
+    for index, part in enumerate(re.split(r"<(image_\d+)>", query)):
+        if index % 2:
+            content.append({"type": "image", "url": doc[part].convert("RGB")})
+        elif part.strip():
+            content.append({"type": "text", "text": part.strip()})
+    return [{"role": "user", "content": content}]
 
 
 def emma_process_results(doc, results):
