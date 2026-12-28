@@ -8,6 +8,6 @@ task: hd_epic_ingredient_ingredient_retrieval
 process_docs: !function utils.filter_ingredient_ingredient_retrieval
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: ingredient_ingredient_retrieval
   description: "\"Between TIME and TIME, which of these ingredients were added to the dish?\""

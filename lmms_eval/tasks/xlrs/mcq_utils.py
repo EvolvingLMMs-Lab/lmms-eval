@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 Image.MAX_IMAGE_PIXELS = 10_0000_0000
 
 TASK_PAIRs = [
@@ -90,7 +92,9 @@ def xlrs_process_results(doc, results):
         a dictionary with key: metric name (in this case xlrs_micro_score), value: metric value
     """
     pred = results[0]
-    pred_ans = extract_characters_regex(pred)
+    # Only this category can have several correct options.
+    single_answer = doc["category"] != "Land use classification/Overall Land use classification"
+    pred_ans = (single_answer and extract_final_mcq_answer(pred, list("ABCDE"))) or extract_characters_regex(pred)
     category, sub_category = doc["category"].split("/")[:2]
     task_category = doc["l2-category"]
     data_dict = {

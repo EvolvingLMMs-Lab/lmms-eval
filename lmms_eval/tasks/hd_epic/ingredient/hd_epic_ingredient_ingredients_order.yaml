@@ -8,6 +8,6 @@ task: hd_epic_ingredient_ingredients_order
 process_docs: !function utils.filter_ingredient_ingredients_order
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: ingredient_ingredients_order
   description: "\"What is the order of ingredients added to the dish in this video?\" (choices are ordered lists)"

@@ -65,6 +65,20 @@ _metavqa = _option_filter(lambda letters: {"question": "Which object is nearest?
 _crpe = _option_filter(lambda letters: {"text": "What is on the road?\n" + "\n".join(f"{x}. {INDEX2ANS[x]}" for x in letters)})
 
 
+def _perceptiontest(scorer, response, letters):
+    row = {"video_name": "v", "question": "q", "question_id": 0, "area": "a", "reasoning": "r", "tag": "t"}
+    return _scored(lambda gold: scorer({**row, "answer_id": letters.index(gold)}, [response])["accuracy"]["correct"] == 1, letters)
+
+
+def _listening(scorer, response, letters):
+    return _scored(lambda gold: scorer({"answer": f"({gold}) {INDEX2ANS[gold]}"}, [response])["accuracy"] == 1, letters)
+
+
+def _xlrs(scorer, response, letters, category="Counting/Overall counting"):
+    row = {"index": 0, "category": category, "l2-category": "c", "answer": "A"}
+    return "".join(sorted(scorer(row, [response])["xlrs_micro_score"]["pred_answer"]))
+
+
 # (module under lmms_eval.tasks, function, call style, offered letters)
 #   "choices+index2ans": f(response, all_choices, index2ans)
 #   "choices":           f(response, all_choices)
@@ -98,6 +112,25 @@ PARSERS = [
     ("sitebench.utils", "parse_multi_choice_response", "choices", "ABCDEF"),
     ("super_gpqa.utils", "parse_multi_choice_response", "choices", "ABCDEF"),
     ("medqa.utils", "_parse_multi_choice_response", "choices", "ABCDE"),
+    ("av_odyssey.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("tomato.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("worldsense.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("unig2u.visualpuzzles.utils", "parse_response", "choices+index2ans", "ABCD"),
+    ("herbench.utils", "extract_herbench_answer", "letters", "ABCDE"),
+    ("osi_bench.utils", "extract_option_from_prediction", "response", "ABCD"),
+    ("minerva.utils", "_extract_choice_letter", "response", "ABCDE"),
+    ("videonet.mcq_utils", "_extract_prediction_mcq", "response", "ABCD"),
+    ("mle_bench.utils", "_extract_answer_letter", "response", "ABCD"),
+    ("vrbench.utils", "extract_mcq_answer", "response", "ABCDE"),
+    ("corecognition.utils", "_template_match", lambda f, response, letters: f(response, "MCQ"), "ABCDEF"),
+    ("neptune.utils", "_parse_choice_from_response", lambda f, response, letters: f(response, {x: INDEX2ANS[x] for x in letters}), "ABCDE"),
+    ("mmlongbench.utils", "_score_prediction", lambda f, response, letters: _scored(lambda gold: f({"answer": letters.index(gold)}, response) == 1.0, letters), "ABCDEFGHIJ"),
+    ("timeblind.utils", "extract_answer", lambda f, response, letters: {1: "A", 0: "B"}.get(f(response, "multiple_choice"), ""), "AB"),
+    ("hd_epic.utils", "hd_epic_process_results", lambda f, response, letters: _scored(lambda gold: f({"choices": _texts(letters), "correct_idx": letters.index(gold)}, [response])["accuracy"] == 1.0, letters), "ABCDE"),
+    ("perceptiontest.val.utils", "perceptiontest_val_process_results_mc", _perceptiontest, "ABC"),
+    ("cn_college_listen_mcq.utils", "cn_college_mcq_process_results", _listening, "ABCD"),
+    ("dream_tts_mcq.utils", "dream_tts_mcq_process_results", _listening, "ABCD"),
+    ("xlrs.mcq_utils", "xlrs_process_results", _xlrs, "ABCDE"),
     ("egoplan.utils", "extract_characters_regex", "response", "ABCD"),
     ("egoplan2.utils", "extract_characters_regex", "response", "ABCD"),
     ("longtimescope.utils", "extract_characters_regex", "response", "ABCDEF"),
@@ -378,3 +411,24 @@ def test_crpe_relation_reads_a_label_followed_by_its_option_text(letter, respons
 
 def test_crpe_relation_does_not_read_a_label_that_disagrees_with_the_option_text():
     assert _crpe_sentences("A - " + CRPE_OPTIONS["B"]) != "A"
+
+
+def test_xlrs_keeps_every_letter_where_several_options_can_be_correct():
+    _, scorer = _load("xlrs.mcq_utils", "xlrs_process_results")
+    category = "Land use classification/Overall Land use classification"
+    assert _xlrs(scorer, "A C", "ABCDE", category) == "AC"
+    assert _xlrs(scorer, "(B) (D)", "ABCDE", category) == "BD"
+
+
+@pytest.mark.parametrize("module, function", [("videonet.mcq_utils", "_extract_prediction_mcq"), ("videonet.binary_utils", "_extract_binary_prediction")])
+def test_videonet_scores_an_empty_reply_instead_of_stopping(module, function):
+    _, parser = _load(module, function)
+    assert parser("") == ""
+
+
+@pytest.mark.parametrize("function", ["VisualPuzzles_process_result", "VisualPuzzles_process_result_simple"])
+@pytest.mark.parametrize("response, score", [("(B)", 1.0), ("The answer is **C**.", 0.0), ("", 0.0), ("I cannot tell.", 0.0)])
+def test_unig2u_visualpuzzles_scores_an_unreadable_reply_as_wrong(function, response, score):
+    _, scorer = _load("unig2u.visualpuzzles.utils", function)
+    result = scorer({"options": None, "answer": "B", "category": "spatial"}, [response])
+    assert (result["accuracy"] if "accuracy" in result else result["average"]["score"]) == score

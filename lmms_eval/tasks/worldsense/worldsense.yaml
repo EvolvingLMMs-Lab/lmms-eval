@@ -22,3 +22,5 @@ metric_list:
   - metric: worldsense_score
     aggregation: !function utils.worldsense_aggregate_results
     higher_is_better: true
+metadata:
+  version: 0.1

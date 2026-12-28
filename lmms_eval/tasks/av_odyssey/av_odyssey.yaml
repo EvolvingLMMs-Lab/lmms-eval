@@ -22,3 +22,5 @@ metric_list:
   - metric: av_odyssey_score
     aggregation: !function utils.av_odyssey_aggregate_results
     higher_is_better: true
+metadata:
+  version: 0.1

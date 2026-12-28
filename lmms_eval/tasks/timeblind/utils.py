@@ -7,6 +7,7 @@ from typing import Dict
 import yaml
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 from lmms_eval.utils import resolve_cache_dir
 
@@ -58,6 +59,9 @@ def extract_answer(output_string: str, task_type: str = "yes_no") -> int:
         return -1
 
     else:  # multiple_choice
+        final_answer = extract_final_mcq_answer(output_string, ["A", "B"])
+        if final_answer:
+            return 1 if final_answer == "A" else 0
         patterns = [
             r"(?i)(?:final(?: answer)?|answer|prediction)\s*[:：]\s*([AB])\b",
             r"(?i)(?:option|choice)\s*[:：]?\s*([AB])\b",

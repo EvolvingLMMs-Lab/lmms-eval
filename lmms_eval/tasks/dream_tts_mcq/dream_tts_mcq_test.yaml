@@ -25,5 +25,5 @@ metric_list:
     aggregation: !function utils.dream_tts_mcq_aggregate_results
     higher_is_better: false
 metadata:
-  version: 0.0
+  version: 0.1
   description: "DREAM TTS Multiple Choice Questions Test"

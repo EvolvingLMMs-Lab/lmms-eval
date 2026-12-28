@@ -8,6 +8,6 @@ task: hd_epic_nutrition_video_nutrition_estimation
 process_docs: !function utils.filter_nutrition_video_nutrition_estimation
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: nutrition_video_nutrition_estimation
   description: "\"What is the ingredient with highest carbs/fat/etc. in this recipe?\""

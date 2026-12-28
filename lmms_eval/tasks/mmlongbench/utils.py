@@ -7,6 +7,7 @@ from typing import Any
 
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 IMAGE_ROOT_ENV_VAR = "MMLONGBENCH_IMAGE_ROOT"
@@ -157,6 +158,10 @@ def _extract_binary_label(prediction: str) -> str:
 
 
 def _extract_choice_index(prediction: str) -> int:
+    final_answer = extract_final_mcq_answer(prediction, list("ABCDEFGHIJ"))
+    if final_answer:
+        return ord(final_answer) - ord("A")
+
     normalized = prediction.strip().upper()
 
     explicit_match = re.search(r"ANSWER\s*[:\-]?\s*\(?([A-J])\)?", normalized)

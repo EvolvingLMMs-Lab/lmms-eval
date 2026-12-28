@@ -6,6 +6,7 @@ import sys
 from loguru import logger as eval_logger
 
 from lmms_eval.tasks._task_utils.default_template_yaml import load_default_template_yaml
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 config = load_default_template_yaml(__file__)
 
@@ -108,8 +109,9 @@ def perceptiontest_val_process_results_mc_ppl(doc, result):
 def perceptiontest_val_process_results_mc(doc, result):
     pred = result[0].strip()  # raw text prediction
 
-    # Use regex to match A, B, C, or D
-    match = re.search(r"\b([A-D])\b", pred)
+    # Read the stated final answer, else use regex to match A, B, C, or D
+    final_answer = extract_final_mcq_answer(pred, list("ABCD"))
+    match = re.search(r"\b([A-D])\b", final_answer or pred)
 
     if match:
         pred = match.group(1)  # Extract the matched letter

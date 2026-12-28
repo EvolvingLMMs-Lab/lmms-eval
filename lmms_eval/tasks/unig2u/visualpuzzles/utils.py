@@ -4,6 +4,8 @@ from collections import defaultdict
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 MULTI_CHOICE_DIRECT_PROMPT = "Answer the question with the option's letter from the given choices directly."
 COT_PROMPT = "Solve the multiple-choice question and then answer with the option letter from the given choices. The last line of your response should be of the following format: 'Answer: $LETTER' (without quotes) where LETTER is one of options. Think step by step before answering."
 PROMPTS = {"MULTI_CHOICE_DIRECT_PROMPT": MULTI_CHOICE_DIRECT_PROMPT, "COT_PROMPT": COT_PROMPT}
@@ -42,8 +44,12 @@ def VisualPuzzles_doc_to_text(doc, lmms_eval_specific_kwargs):
 def parse_response(response, all_choices, index2ans):
     """
     Return the last letter appearing after 'ANSWER:' in the input text.
-    If there's no match, return None.
+    If there's no match, return an empty string.
     """
+    final_answer = extract_final_mcq_answer(response, all_choices)
+    if final_answer:
+        return final_answer
+
     pattern = r"Answer:\s*\(([A-Za-z])\)"  # Answer: (A)
     matches = re.findall(pattern, response)
     if matches:
@@ -116,7 +122,7 @@ def parse_response(response, all_choices, index2ans):
                 last_index = idx
         if last_found:
             return last_found
-    return None
+    return ""
 
 
 def VisualPuzzles_process_result(doc, results):

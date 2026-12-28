@@ -6,6 +6,7 @@ from typing import Any, Mapping, Sequence
 from datasets import Dataset
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.media_resolver import resolve_media_reference
 from lmms_eval.verifiers import VerificationPipeline, VerifyResult
 from lmms_eval.verifiers.extractors import StripReasoningExtractor
@@ -277,7 +278,7 @@ def _process_punctuation(text: str) -> str:
 def extract_mcq_answer(response_text: str) -> str | None:
     """Extract the chosen option letter from a model response.
 
-    Faithful port of the regex cascade in
+    A stated final answer is read first. The rest is a faithful port of the regex cascade in
     ``VRBench/evaluation/calculate_scores.py``.  Each stage returns the *last*
     match it finds, which keeps the final answer of a long chain-of-thought
     response instead of an option discussed on the way there.
@@ -290,6 +291,10 @@ def extract_mcq_answer(response_text: str) -> str | None:
     """
     if not response_text:
         return None
+
+    final_answer = extract_final_mcq_answer(response_text, list("ABCDE"))
+    if final_answer:
+        return final_answer
 
     # 1. \boxed{A}
     boxed_match = re.search(r"\\boxed\{([A-E])\}", response_text, re.IGNORECASE)

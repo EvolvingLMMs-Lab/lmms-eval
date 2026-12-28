@@ -8,6 +8,6 @@ task: hd_epic_fine_grained_action_localization
 process_docs: !function utils.filter_fine_grained_action_localization
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: fine_grained_action_localization
   description: "\"When did the action <X> happen in the video?\" (pick from 5 time-range choices)"

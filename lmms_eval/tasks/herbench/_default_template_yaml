@@ -58,4 +58,4 @@ lmms_eval_specific_kwargs:
     # instruction is appended automatically (see utils.herbench_doc_to_text).
     # Set post_prompt here (or per model) to override it.
 metadata:
-  version: 1.0
+  version: 1.1
