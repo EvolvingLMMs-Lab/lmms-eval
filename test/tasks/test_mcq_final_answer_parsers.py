@@ -149,6 +149,9 @@ PARSERS = [
     ("conbench.utils", "conbench_process_results", lambda f, response, letters: _scored(lambda gold: f({"question_field": "Choices", "answer": gold, "image_id": 0}, [response])["ConScore_D"]["score"] == 1, letters), "ABCD"),
     ("metavqa.utils", "MultiChoiceRegexFilter", _metavqa, "ABCD"),
     ("crpe_relation.utils", "MultiChoiceRegexFilter", _crpe, "ABCD"),
+    ("3dsrbench.utils", "extract_answer", "response", "ABCD"),
+    ("vsisuper.recall.vsr_utils", "_normalize_option", "response", "ABCD"),
+    ("cover.utils", "_extract_answer", "response", "ABCDEF"),
 ]
 PARSER_IDS = [f"{module}:{function}" for module, function, _, _ in PARSERS]
 
