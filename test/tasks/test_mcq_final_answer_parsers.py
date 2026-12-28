@@ -77,6 +77,7 @@ PARSERS = [
     ("_task_utils.mmmu_mcq_utils", "parse_jmmmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("_task_utils.mmmu_mcq_utils", "parse_videommmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("FALCONBench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("VisualPuzzles.utils", "parse_response", "choices+index2ans", "ABCD"),
     ("longvideobench.utils", "parse_multi_choice_response", "choices+index2ans", "ABCDE"),
     ("egotaskqa.utils", "_extract_answer", lambda f, response, letters: f(response, {x: INDEX2ANS[x] for x in letters}), "ABCDE"),
     ("openxvqa.utils", "_extract_answer", lambda f, response, letters: dict(enumerate(letters)).get(f(response, _texts(letters)), ""), "ABCDEFG"),
