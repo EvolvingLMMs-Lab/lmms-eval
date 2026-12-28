@@ -203,7 +203,7 @@ Each line is a JSON object representing one evaluated sample. Below is the full 
 | `input` | `str` | The prompt / context string that was fed to the model (extracted from the first element of the request arguments). |
 | `target` | `str` | The ground-truth answer produced by `doc_to_target()`. |
 | `resps` | `list` (optional) | Raw generations before filtering or reasoning tag stripping. For a single request, this is the list of generations for that request (including repeats). Omitted when it duplicates the filtered output. |
-| `filtered_resps` | `str` or `list` | Output used for scoring. For a single request with a text answer, this is the answer string itself. With multiple requests per sample, it is a list of per-request results. |
+| `filtered_resps` | `str` or `list` | Logged result after filtering and reasoning tag stripping. A single text answer is a string; multiple requests give a list of results in request order. |
 | `doc_hash` | `str` | A SHA-256 hash of the full document JSON, useful for deduplication and cross-run alignment. |
 | `<metric>` | `float\|int` | Per-sample metric scores returned by `process_results()`. The exact keys depend on the task (e.g., `exact_match`, `acc`, `f1`, task-specific metrics). |
 
@@ -221,7 +221,7 @@ Each line is a JSON object representing one evaluated sample. Below is the full 
 }
 ```
 
-For this record, `row["filtered_resps"]` gives the full answer `"cat"`; `row["filtered_resps"][0]` would give only `"c"`.
+For this record, `row["filtered_resps"]` gives the full answer `"cat"`; `row["filtered_resps"][0]` would give only `"c"`. The scorer received `["cat"]`.
 
 ### How `resps` vs `filtered_resps` Work
 
@@ -234,18 +234,17 @@ Model.generate_until()
 raw output (e.g., "<think>...reasoning...</think>\ncat")  ->  resps
     |
     v
-Filter pipeline (regex, first-line, etc.)  ->  filtered_resps (initial)
+Filter pipeline (regex, first-line, etc.)
     |
     v
 Reasoning tag stripping (if --reasoning_tags enabled)
-    |-> filtered_resps = clean text (used for scoring)
     |
     v
-process_results(doc, filtered_resps)  ->  metric scores
+process_results(doc, list_of_per_request_results)  ->  metric scores
 ```
 
 - **`resps`** is useful for debugging and analyzing model reasoning behavior.
-- **`filtered_resps`** is the canonical scored output - use this when computing or verifying metrics.
+- **`filtered_resps`** is not a drop-in argument to `process_results()`. The JSONL writer removes the outer request list for a single request and writes values such as numbers and booleans as strings. For example, `[(10.0, True), (2.0, False)]` is logged as `[["10.0", "True"], ["2.0", "False"]]`. To rescore, reconstruct the list of per-request results with the types the task expects.
 - When reasoning tag stripping is disabled or no tags are present, `resps` is omitted from the JSONL if it would be identical to `filtered_resps`.
 
 ### Reasoning Tag Stripping (`--reasoning_tags`)
