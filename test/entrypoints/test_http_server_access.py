@@ -95,6 +95,14 @@ def test_local_client_with_token_can_submit(serve, host):
     assert len(serve.scheduler.jobs) == 1
 
 
+def test_zero_limit_is_rejected_before_queueing(serve):
+    response = request("POST", "/evaluate", AUTH, {**JOB, "limit": 0})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "limit"]
+    assert serve.scheduler.jobs == []
+
+
 def test_non_loopback_bind_accepts_any_host_but_still_needs_the_token(serve):
     serve(host="0.0.0.0")
     remote = {"Host": "eval-server:8000"}

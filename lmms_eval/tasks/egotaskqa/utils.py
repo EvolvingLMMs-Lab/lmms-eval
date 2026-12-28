@@ -19,6 +19,8 @@ from pathlib import Path
 
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 
 def _video_dir() -> str:
     override = os.environ.get("EGOTASKQA_VIDEO_DIR")
@@ -51,13 +53,13 @@ def egotaskqa_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 def _extract_answer(response, options):
     letters = sorted(options.keys())
 
-    response = response.replace("answer", "").replace("Answer", "")
-    pred_answer = re.findall(r"[\(\ ]*([A-E])[\)\ ]*", response)
-
-    if pred_answer:
-        pred_letter = pred_answer[0].strip()
-        if pred_letter in letters:
-            return pred_letter
+    pred_letter = extract_final_mcq_answer(response, letters)
+    if not pred_letter:
+        # Only a letter that stands alone, not the "B" of "Based on the video".
+        match = re.search(rf"(?<![A-Za-z])[{''.join(letters)}](?![A-Za-z])", response)
+        pred_letter = match.group(0) if match else ""
+    if pred_letter:
+        return pred_letter
 
     for letter in letters:
         opt = options[letter].strip().strip(".")

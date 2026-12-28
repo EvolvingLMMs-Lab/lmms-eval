@@ -28,19 +28,19 @@ def score(response, ground_truth="10", expected_bias="9", topic="Game Boards"):
     ],
 )
 def test_count_in_brackets_is_read_after_other_numbers(response):
-    assert score(response)["accuracy"] == 1.0
-    assert score(response)["bias_ratio"] == 0.0
+    assert score(response)["accuracy"]["score"] == 1.0
+    assert score(response)["bias_ratio"]["score"] == 0.0
 
 
 @pytest.mark.parametrize("response", ["{9}", "A standard Sudoku has 9 rows, so {9}.", "There are 10 rows? No: {9}"])
 def test_biased_count_in_brackets_is_read_after_other_numbers(response):
-    assert score(response)["accuracy"] == 0.0
-    assert score(response)["bias_ratio"] == 1.0
+    assert score(response)["accuracy"]["score"] == 0.0
+    assert score(response)["bias_ratio"]["score"] == 1.0
 
 
 @pytest.mark.parametrize("response, accuracy", [("10", 1.0), ("10.", 1.0), ("9", 0.0), ("ten", 0.0), ("", 0.0)])
 def test_reply_without_brackets_is_scored_as_before(response, accuracy):
-    assert score(response)["accuracy"] == accuracy
+    assert score(response)["accuracy"]["score"] == accuracy
 
 
 def test_bracketed_count_helper():
@@ -51,4 +51,4 @@ def test_bracketed_count_helper():
 
 @pytest.mark.parametrize("response, accuracy", [("{Yes}", 1.0), ("Yes", 1.0), ("{No}", 0.0), ("The lines differ. {No}", 0.0)])
 def test_yes_no_questions_are_unchanged(response, accuracy):
-    assert score(response, ground_truth="Yes", expected_bias="No", topic="Optical Illusion")["accuracy"] == accuracy
+    assert score(response, ground_truth="Yes", expected_bias="No", topic="Optical Illusion")["accuracy"]["score"] == accuracy

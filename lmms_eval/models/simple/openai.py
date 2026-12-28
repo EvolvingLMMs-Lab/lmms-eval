@@ -475,7 +475,7 @@ class OpenAICompatible(lmms):
                         }
                     )
 
-            if "o1" in self.model_version or "o3" in self.model_version:
+            if "o1" in self.model_version or "o3" in self.model_version or "o4" in self.model_version or "gpt-5" in self.model_version or "gpt-6" in self.model_version:
                 payload.pop("temperature")
                 payload["reasoning_effort"] = "medium"
                 payload["response_format"] = {"type": "text"}

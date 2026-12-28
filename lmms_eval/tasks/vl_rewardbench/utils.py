@@ -2,6 +2,7 @@ import json
 import os
 import random
 import re
+import time
 from collections import defaultdict
 
 import requests
@@ -85,14 +86,25 @@ def parse_pred_ans(pred_ans):
     return flag_choice  # which one is better
 
 
-def parse_by_llm(response, model="gpt-4o-mini", max_tokens=32):
-    # get the judgement from response using gpt-4o
+def parse_by_llm(response, model="gpt-4o-mini", max_tokens=32, retries=3):
+    """Ask the judge which answer the judgement prefers.
+
+    Connection errors, 429, 5xx and blank or malformed replies are retried. A call
+    that still fails raises, because a sample without a judge reply has no score.
+    """
     data = {"max_tokens": max_tokens, "model": model, "temperature": 0.0, "top_p": 1.0, "presence_penalty": 1, "messages": [{"role": "user", "content": LLM_PARSE_ANSWER_PROMPT.format(judgement=response)}]}
-    response = requests.post(API_URL, headers=headers, data=json.dumps(data).encode("utf-8"))
-    result = response.content.decode("utf-8")
-    dict_result = json.loads(result)
-    llm_output = require_chat_message_text(dict_result).strip()
-    return llm_output
+    for attempt in range(1, retries + 1):
+        try:
+            reply = requests.post(API_URL, headers=headers, data=json.dumps(data).encode("utf-8"))
+            reply.raise_for_status()
+            return require_chat_message_text(reply.json()).strip()
+        except (requests.RequestException, ValueError) as e:
+            eval_logger.warning(f"VL-RewardBench judge call failed (attempt {attempt}/{retries}): {e}")
+            # Other 4xx errors, such as a wrong key, fail the same way every time.
+            permanent = isinstance(e, requests.HTTPError) and e.response.status_code < 500 and e.response.status_code != 429
+            if permanent or attempt == retries:
+                raise RuntimeError(f"VL-RewardBench judge call failed after {attempt} attempt(s): {e}") from e
+            time.sleep(5)
 
 
 def vlrewardbench_process_results(doc, results):

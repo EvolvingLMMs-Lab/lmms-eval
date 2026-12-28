@@ -1460,8 +1460,9 @@ class ConfigurableTask(Task):
         """
         return doc
 
-    def doc_to_text(self, doc):
-        doc_to_text = self.config.doc_to_text
+    def doc_to_text(self, doc, doc_to_text=None):
+        if doc_to_text is None:
+            doc_to_text = self.config.doc_to_text
 
         if type(doc_to_text) is int:
             return doc_to_text
@@ -1497,8 +1498,9 @@ class ConfigurableTask(Task):
             print(type(doc_to_text))
             raise TypeError
 
-    def doc_to_target(self, doc: dict) -> Union[int, str, list]:
-        doc_to_target = self.config.doc_to_target
+    def doc_to_target(self, doc: dict, doc_to_target=None) -> Union[int, str, list]:
+        if doc_to_target is None:
+            doc_to_target = self.config.doc_to_target
 
         if type(doc_to_target) is int:
             return doc_to_target

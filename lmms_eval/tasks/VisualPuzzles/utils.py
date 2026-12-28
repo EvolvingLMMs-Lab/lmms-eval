@@ -1,6 +1,8 @@
 import random
 import re
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 MULTI_CHOICE_DIRECT_PROMPT = "Answer the question with the option's letter from the given choices directly."
 COT_PROMPT = "Solve the multiple-choice question and then answer with the option letter from the given choices. The last line of your response should be of the following format: 'Answer: $LETTER' (without quotes) where LETTER is one of options. Think step by step before answering."
 PROMPTS = {"MULTI_CHOICE_DIRECT_PROMPT": MULTI_CHOICE_DIRECT_PROMPT, "COT_PROMPT": COT_PROMPT}
@@ -23,9 +25,13 @@ def VisualPuzzles_doc_to_text(doc, lmms_eval_specific_kwargs):
 
 def parse_response(response, all_choices, index2ans):
     """
-    Return the last letter appearing after 'ANSWER:' in the input text.
-    If there's no match, return None.
+    Return the option letter that the response states as its final answer.
+    A response without one goes through the patterns of the original parser, which picks a random option when none matches.
     """
+    final_answer = extract_final_mcq_answer(response, all_choices)
+    if final_answer:
+        return final_answer
+
     pattern = r"Answer:\s*\(([A-Za-z])\)"  # Answer: (A)
     matches = re.findall(pattern, response)
     if matches:
