@@ -257,7 +257,6 @@ python -m lmms_eval --tasks list_with_num
   - MMMU Pro COT (mmmu_pro_cot)
     - MMMU Pro Original COT (mmmu_pro_original_cot)
     - MMMU Pro Vision COT (mmmu_pro_vision_cot)
-    - MMMU Pro Composite COT (mmmu_pro_composite_cot)
 - [MMT Multiple Image](https://mmt-bench.github.io/) (mmt_mi)
   - MMT Multiple Image Validation (mmt_mi_val)
   - MMT Multiple Image Test (mmt_mi_test)
