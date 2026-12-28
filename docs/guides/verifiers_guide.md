@@ -93,8 +93,8 @@ The LLM-judge verifiers (`openai`, `gemini`) never raise out of `verify`. When t
 def my_process_results(doc, results):
     verdict = _pipeline(doc["question"], results[0], doc["answer"])
     if verdict.metadata.get("judge_failed"):
-        # judge infra failed — track separately so it doesn't count against acc
-        return {"acc": 0.0, "judge_failed": 1.0}
+        # judge infra failed — leave the sample out of acc and report the failure rate
+        return {"judge_failed": 1.0}
     return {"acc": 1.0 if verdict.is_correct else 0.0, "judge_failed": 0.0}
 ```
 
