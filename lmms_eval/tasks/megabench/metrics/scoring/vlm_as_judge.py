@@ -2,6 +2,7 @@ import abc
 import base64
 import os
 import re
+import time
 from io import BytesIO
 from mimetypes import guess_type
 
@@ -144,45 +145,42 @@ class OpenAIVLMJudger(abc.ABC):
             "temperature": 0.0,
         }
 
-        response_data = None
-        while response_data is None:
+        return self._query_judge(headers, query_payload, score_repetition=True)
+
+    def _query_judge(self, headers: dict, query_payload: dict, *, score_repetition: bool = False) -> str:
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
             try:
-                response = requests.post(
-                    self.url,
-                    headers=headers,
-                    json=query_payload,
-                )
-                response_ = response.json()
-            except (requests.exceptions.JSONDecodeError, requests.exceptions.ConnectionError) as e:
-                print(f"Error in requests: {e}")
-                print("Retry...")
-                continue
+                response = requests.post(self.url, headers=headers, json=query_payload)
+                try:
+                    data = response.json()
+                except requests.exceptions.JSONDecodeError as exc:
+                    raise ValueError(f"non-JSON response (HTTP {response.status_code})") from exc
 
-            if "error" in response_:
-                error_info = response_["error"]
-                print(f"Got error with type: {error_info['type']}. Message: {error_info['message']}")
-                if error_info["message"] == "Sorry! We've encountered an issue with repetitive patterns in your prompt. Please try again with a different prompt.":
-                    print(query_payload)
-                    # If the model's response has too many repetitive tokens, then we give it a score of 0.
-                    print("gpt-4o judge query failed...")
-                    return f"**Score explanation**: {error_info['message']}\n\n**Score**: 0"
-                print("Retry...")
-            else:
-                response_data = response_
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                if "error" in data:
+                    error = data["error"]
+                    message = error.get("message", error) if isinstance(error, dict) else error
+                    if score_repetition and message == "Sorry! We've encountered an issue with repetitive patterns in your prompt. Please try again with a different prompt.":
+                        return f"**Score explanation**: {message}\n\n**Score**: 0"
+                    raise ValueError(f"judge API error: {message}")
+
+                choices = data.get("choices")
+                if not isinstance(choices, list) or not choices:
+                    raise ValueError("empty or missing choices")
+                if not isinstance(choices[0], dict) or not choices[0].get("message"):
+                    raise ValueError("missing message in first choice")
+                message_content = require_chat_message_text(data)
                 break
+            except (requests.exceptions.ConnectionError, ValueError) as exc:
+                if attempt == max_attempts:
+                    raise RuntimeError(f"VLM judge failed after {max_attempts} attempts: {exc}") from exc
+                time.sleep(1)
 
-        usage = response_data.get("usage")
+        usage = data.get("usage")
         total_tokens = usage.get("total_tokens", "N/A") if isinstance(usage, dict) else "N/A"
-
-        # Extracting the 'content' field from the response
-        message_content = ""
-        choices = response_data.get("choices") if response_data else None
-        if choices and isinstance(choices[0], dict) and "message" in choices[0]:
-            message_content = require_chat_message_text({"choices": choices})
-            print(f"gpt-4o judge results: {message_content}; tokens:{total_tokens}")
-        else:
-            print("gpt-4o judge query failed...")
-
+        print(f"gpt-4o judge results: {message_content}; tokens:{total_tokens}")
         return message_content
 
 

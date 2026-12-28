@@ -84,70 +84,65 @@ def _make_vlm_judger():
     )
 
 
-def test_ascii_art_vlm_judge_retries_on_non_json_response():
-    judger = _make_ascii_judger()
-    img = Image.new("RGB", (8, 8), color="white")
-    bad_resp = _make_response(json_error=requests.exceptions.JSONDecodeError("Expecting value", "<html>502 Bad Gateway</html>", 0))
-    ok_resp = _make_response(payload={"choices": [{"message": {"content": "yes"}}], "usage": {"total_tokens": 42}})
-
-    with patch.object(ascii_art_vlm_judge.requests, "post", side_effect=[bad_resp, ok_resp]) as mock_post:
-        result = judger.query([img, img])
-
-    assert result == "yes"
-    assert mock_post.call_count == 2
-
-
 def test_ascii_art_vlm_judge_handles_null_usage():
     judger = _make_ascii_judger()
     img = Image.new("RGB", (8, 8), color="white")
     ok_resp = _make_response(payload={"choices": [{"message": {"content": "yes"}}], "usage": None})
 
-    with patch.object(ascii_art_vlm_judge.requests, "post", return_value=ok_resp):
+    with patch.object(requests, "post", return_value=ok_resp):
         result = judger.query([img, img])
 
     assert result == "yes"
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"choices": [], "usage": None},
-        {"choices": [{}], "usage": {"total_tokens": 10}},
-    ],
-)
-def test_ascii_art_vlm_judge_handles_empty_choices_or_missing_message(payload):
-    judger = _make_ascii_judger()
-    img = Image.new("RGB", (8, 8), color="white")
-    resp = _make_response(payload=payload)
-
-    with patch.object(ascii_art_vlm_judge.requests, "post", return_value=resp):
-        result = judger.query([img, img])
-
-    assert result == ""
 
 
 def test_openai_vlm_judge_handles_null_usage():
     judger = _make_vlm_judger()
     ok_resp = _make_response(payload={"choices": [{"message": {"content": "**Score**: 8"}}], "usage": None})
 
-    with patch.object(vlm_as_judge.requests, "post", return_value=ok_resp):
+    with patch.object(requests, "post", return_value=ok_resp):
         result = judger.query({}, "answer", [], "question")
 
     assert result == "**Score**: 8"
 
 
+@pytest.fixture(params=["ascii", "openai"])
+def query(request):
+    if request.param == "ascii":
+        img = Image.new("RGB", (8, 8), color="white")
+        return lambda: _make_ascii_judger().query([img, img])
+    return lambda: _make_vlm_judger().query({}, "answer", [], "question")
+
+
 @pytest.mark.parametrize(
-    "payload",
+    "payload, cause",
     [
-        {"choices": [], "usage": None},
-        {"choices": [{}], "usage": {"total_tokens": 10}},
+        ({"choices": []}, "choices"),
+        ({"choices": [{}]}, "message"),
+        ({"choices": [{"message": {"content": None}}]}, "empty or filtered"),
+        (None, "non-JSON"),
     ],
 )
-def test_openai_vlm_judge_handles_empty_choices_or_missing_message(payload):
-    judger = _make_vlm_judger()
-    resp = _make_response(payload=payload)
+def test_judge_raises_after_retries(query, payload, cause):
+    error = requests.exceptions.JSONDecodeError("Expecting value", "<html>502</html>", 0) if payload is None else None
+    bad = _make_response(payload, error)
+    with patch.object(requests, "post", side_effect=[bad] * 3) as post, patch("time.sleep") as sleep:
+        with pytest.raises(RuntimeError, match=cause):
+            query()
+    assert post.call_count == 3
+    assert sleep.call_count == 2
+    assert all(call.args[0] > 0 for call in sleep.call_args_list)
 
-    with patch.object(vlm_as_judge.requests, "post", return_value=resp):
-        result = judger.query({}, "answer", [], "question")
 
-    assert result == ""
+def test_judge_recovers_after_invalid_responses(query):
+    bad = _make_response(json_error=requests.exceptions.JSONDecodeError("Expecting value", "<html>502</html>", 0))
+    empty = _make_response({"choices": []})
+    ok = _make_response({"choices": [{"message": {"content": "yes"}}], "usage": {"total_tokens": 42}})
+    with patch.object(requests, "post", side_effect=[bad, empty, ok]), patch("time.sleep"):
+        assert query() == "yes"
+
+
+def test_openai_judge_preserves_repetitive_prompt_score():
+    message = "Sorry! We've encountered an issue with repetitive patterns in your prompt. Please try again with a different prompt."
+    with patch.object(requests, "post", return_value=_make_response({"error": {"type": "invalid_request_error", "message": message}})) as post:
+        assert _make_vlm_judger().query({}, "answer", [], "question") == f"**Score explanation**: {message}\n\n**Score**: 0"
+    post.assert_called_once()

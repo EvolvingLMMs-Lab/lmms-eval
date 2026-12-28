@@ -2,11 +2,8 @@
 
 from numbers import Number
 
-import requests
 from metrics.scoring.common.conversions import ascii_text_to_image
 from metrics.scoring.vlm_as_judge import OpenAIVLMJudger
-
-from lmms_eval.api.chat_response import require_chat_message_text
 
 
 class AsciiArtVLMJudger(OpenAIVLMJudger):
@@ -66,40 +63,7 @@ class AsciiArtVLMJudger(OpenAIVLMJudger):
             "temperature": 0.0,
         }
 
-        response_data = None
-        while response_data is None:
-            try:
-                response = requests.post(
-                    self.url,
-                    headers=headers,
-                    json=query_payload,
-                )
-                response_ = response.json()
-            except (requests.exceptions.JSONDecodeError, requests.exceptions.ConnectionError) as e:
-                print(f"Error in requests: {e}")
-                print("Retry...")
-                continue
-
-            if "error" in response_:
-                error_info = response_["error"]
-                print(f"Got error with type: {error_info['type']}. Message: {error_info['message']}")
-                print("Retry...")
-            else:
-                response_data = response_
-                break
-
-        usage = response_data.get("usage")
-        total_tokens = usage.get("total_tokens", "N/A") if isinstance(usage, dict) else "N/A"
-
-        message_content = ""
-        choices = response_data.get("choices") if response_data else None
-        if choices and isinstance(choices[0], dict) and "message" in choices[0]:
-            message_content = require_chat_message_text({"choices": choices})
-            print(f"gpt-4o judge results: {message_content}; tokens:{total_tokens}")
-        else:
-            print("gpt-4o judge query failed...")
-
-        return message_content
+        return self._query_judge(headers, query_payload)
 
 
 class AsciiArtVLMJudgeScore:
