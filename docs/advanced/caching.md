@@ -39,7 +39,7 @@ eval_cache/
       rank_0.audit.jsonl
 ```
 
-The root `cache.db` is the shared read cache. Each evaluation run writes to its own UUID-scoped directory and rank 0 merges completed runs back into the root database under an exclusive lock. That gives you cache reuse without asking concurrent jobs to write into the same SQLite file.
+The root `cache.db` is the shared read cache. Each evaluation run writes to its own UUID-scoped directory and rank 0 merges finalized inference shards into the root database under an exclusive lock. That gives you cache reuse without asking concurrent jobs to write into the same SQLite file.
 
 ### Shared filesystems and snapshots
 
@@ -224,7 +224,7 @@ The same validity policy applies to audit recovery, local/shared cache reads, an
 
 ### Merge distributed shards
 
-Layered directory mode merges distributed shards automatically on successful completion. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
+Layered directory mode merges distributed shards when inference ends, before scoring. A run that reaches its token budget publishes the cacheable replies it has collected. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
 
 To merge older standalone shard DBs manually:
 

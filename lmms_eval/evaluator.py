@@ -793,7 +793,16 @@ def simple_evaluate(
             global_rank=global_rank,
         )
 
-    eval_succeeded = False
+    def publish_response_cache() -> None:
+        nonlocal response_cache
+        cache, response_cache = response_cache, None
+        if cache is not None:
+            cache.finalize(
+                success=True,
+                dist_backend=distributed_executor_backend,
+                accelerator=getattr(lm, "accelerator", None),
+            )
+
     try:
         results = evaluate(
             lm=lm,
@@ -815,15 +824,11 @@ def simple_evaluate(
             response_cache=response_cache,
             process_docs_parallel=process_docs_parallel,
             performance_recorder=performance_recorder,
+            on_inference_complete=publish_response_cache if response_cache is not None else None,
         )
-        eval_succeeded = True
     finally:
         if response_cache is not None:
-            response_cache.finalize(
-                success=eval_succeeded,
-                dist_backend=distributed_executor_backend,
-                accelerator=getattr(lm, "accelerator", None),
-            )
+            response_cache.finalize(success=False)
     if global_rank == 0:
         from lmms_eval.models.model_utils.gen_metrics import summarize_logged_metrics
 
@@ -1194,6 +1199,7 @@ def evaluate(
     output_dir: Optional[str] = None,
     model_output_dir: Optional[str] = None,
     sample_files: Optional[dict] = None,
+    on_inference_complete: Optional[Callable[[], None]] = None,
 ):
     """Instantiate and evaluate a model on a list of tasks.
 
@@ -1221,6 +1227,8 @@ def evaluate(
         The backend to use for distributed execution, `accelerate` or `torchrun`. Defaults to "accelerate" for the `accelerate` library.
     :param process_docs_parallel: int
         Number of worker threads used for per-document ``process_results`` calls. Set to 1 for serial postprocessing.
+    :param on_inference_complete: Callable, optional
+        Called before scoring, after inference and request-failure checks, including on a token-budget stop.
     :return
         Dictionary of results
     """
@@ -1493,6 +1501,8 @@ def evaluate(
     with _performance_phase(performance_recorder, "reset"):
         lm.clean()
     _raise_on_failed_requests(eval_tasks)
+    if on_inference_complete is not None:
+        on_inference_complete()
     RANK = global_rank
     WORLD_SIZE = world_size
     if eval_server_launcher is not None and RANK == 0:

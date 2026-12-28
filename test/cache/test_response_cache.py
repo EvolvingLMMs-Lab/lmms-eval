@@ -774,6 +774,20 @@ class TestCreateAndFinalize(_CacheTestBase):
         self.assertEqual(count, 4)
         merged_db.close()
 
+    def test_finalize_does_not_publish_after_a_failed_barrier(self) -> None:
+        cache_root = os.path.join(self.tmpdir, "missing_rank")
+        cache = ResponseCache.create(cache_root, model="model_A", world_size=2)
+        cache.execute(_mock_model(["answer"]), "generate_until", [_gen_request("prompt")])
+        accelerator = MagicMock()
+        accelerator.wait_for_everyone.side_effect = RuntimeError("rank did not finish")
+
+        with self.assertRaisesRegex(RuntimeError, "rank did not finish"):
+            cache.finalize(success=True, accelerator=accelerator)
+
+        self.assertIsNone(cache.db)
+        self.assertFalse(os.path.exists(os.path.join(cache._run_dir, ".ready")))
+        self.assertFalse(os.path.exists(os.path.join(cache_root, "cache.db")))
+
     def test_finalize_skips_merge_on_failure(self):
         cache_root = os.path.join(self.tmpdir, "fail_test")
         run_dir = os.path.join(cache_root, "runs", "job-fail")

@@ -1106,7 +1106,7 @@ class ResponseCache:
     ) -> None:
         """Log stats, close DB, barrier, and merge all rank shards into the target database.
 
-        Call this once after evaluation completes. Handles:
+        Call this once when cache writes end. Handles:
         - Stats logging
         - Closing the DB
         - Copying scratch writes to shared run directory
@@ -1141,16 +1141,13 @@ class ResponseCache:
     @staticmethod
     def _distributed_barrier(dist_backend: str, accelerator: Any) -> None:
         """Execute a distributed barrier."""
-        try:
-            if dist_backend == "accelerate" and accelerator is not None:
-                accelerator.wait_for_everyone()
-            elif dist_backend == "torchrun":
-                import torch.distributed as dist
+        if dist_backend == "accelerate" and accelerator is not None:
+            accelerator.wait_for_everyone()
+        elif dist_backend == "torchrun":
+            import torch.distributed as dist
 
-                if dist.is_initialized():
-                    dist.barrier()
-        except Exception as e:
-            eval_logger.warning(f"ResponseCache: barrier failed: {e}")
+            if dist.is_initialized():
+                dist.barrier()
 
     def _merge_run_to_root(self) -> None:
         """Rank-0 only: merge all rank DBs from the current run into the target database."""
