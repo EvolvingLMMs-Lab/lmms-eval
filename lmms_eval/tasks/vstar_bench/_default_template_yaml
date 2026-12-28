@@ -18,4 +18,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "\nAnswer with the option's letter from the given choices directly."
 metadata:
-  - version: 0.0
+  version: 0.0

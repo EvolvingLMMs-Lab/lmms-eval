@@ -37,4 +37,4 @@ lmms_eval_specific_kwargs:
       If the request refers to multiple objects, track all matching objects.
       Use one consistent object_id for each physical object across time.
 metadata:
-  - version: 0.0
+  version: 0.0

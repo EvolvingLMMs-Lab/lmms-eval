@@ -34,4 +34,4 @@ lmms_eval_specific_kwargs:
     post_prompt: "请在 '最终答案: ' 之后简洁地写出你给出的答案。"
 
 metadata:
-  - version: 0.0
+  version: 0.0

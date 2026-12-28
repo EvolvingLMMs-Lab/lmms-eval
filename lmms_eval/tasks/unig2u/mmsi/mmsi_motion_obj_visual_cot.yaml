@@ -30,5 +30,5 @@ metric_list:
     higher_is_better: true
 
 metadata:
-  - version: 0.0
-  - description: "MMSI-Bench Motion (Object) task with visual CoT two-stage inference"
+  version: 0.0
+  description: "MMSI-Bench Motion (Object) task with visual CoT two-stage inference"

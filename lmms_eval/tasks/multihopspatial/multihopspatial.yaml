@@ -22,4 +22,4 @@ metric_list:
     aggregation: !function utils.multihopspatial_aggregate_avg_iou
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

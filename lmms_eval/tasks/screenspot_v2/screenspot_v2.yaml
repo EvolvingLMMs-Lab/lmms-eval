@@ -23,4 +23,4 @@ metric_list:
     aggregation: !function utils.screenspot_v2_icon_acc
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

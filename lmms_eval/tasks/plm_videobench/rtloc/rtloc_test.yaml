@@ -24,4 +24,4 @@ lmms_eval_specific_kwargs:
     prompt: "Given the region marked by the red rectangle in the video, please provide the start and end frame of when '{caption}' happens. Use the format [start, end] where start and end are frame numbers between {min_frame_idx} and {max_frame_idx} in this {num_frames} frame video."
 
 metadata:
-  - version: 0.0
+  version: 0.0

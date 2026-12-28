@@ -20,7 +20,7 @@ metric_list:
     ignore_punctuation: true
 process_results: !function utils.sqa_process_results
 metadata:
-  - version: 0.0
+  version: 0.0
 
 lmms_eval_specific_kwargs:
   default:
