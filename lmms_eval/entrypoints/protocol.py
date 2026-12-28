@@ -8,7 +8,7 @@ validation across the HTTP server and client.
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class JobStatus(str, Enum):
@@ -30,12 +30,19 @@ class EvaluateRequest(BaseModel):
     num_fewshot: Optional[int] = Field(default=None, description="Number of few-shot examples")
     batch_size: Optional[Union[int, str]] = Field(default=None, description="Batch size")
     device: Optional[str] = Field(default=None, description="Device to run on")
-    limit: Optional[Union[int, float]] = Field(default=None, description="Limit number of examples")
+    limit: Optional[Union[int, float]] = Field(default=None, description="Sample count or fraction. Zero is invalid. Omit or use -1 for all examples.")
     gen_kwargs: Optional[str] = Field(default=None, description="Generation kwargs")
     log_samples: bool = Field(default=True, description="Whether to log samples")
     predict_only: bool = Field(default=False, description="Only generate predictions")
     num_gpus: int = Field(default=1, description="Number of GPUs to use")
     output_dir: Optional[str] = Field(default=None, description="Output directory for results")
+
+    @field_validator("limit")
+    @classmethod
+    def reject_zero_limit(cls, value: Optional[Union[int, float]]) -> Optional[Union[int, float]]:
+        if value == 0:
+            raise ValueError("limit cannot be zero. Use a positive count or fraction, or -1 for all examples.")
+        return value
 
 
 class JobInfo(BaseModel):
