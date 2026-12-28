@@ -19,9 +19,7 @@ _UNTAGGED_REF = re.compile(r"""^(?:doc_to_\w+|process_\w+):\s*["']?utils\.\w+"""
 
 # YAMLs that already fail to load on main, outside the PRs that added this test. Fix the YAML or the
 # module, then delete the entry (the strict xfail turns an unexpected pass into a failure).
-KNOWN_BROKEN = {
-    "longvideobench/random_choice/longvideobench_random_choice.yaml": "doc_to_visual / doc_to_text names are missing, and the variant shuffles `option_0` while the parent reads `option0`",
-}
+KNOWN_BROKEN = {}
 
 
 @lru_cache(maxsize=None)
