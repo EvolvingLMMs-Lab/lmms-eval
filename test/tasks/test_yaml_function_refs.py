@@ -14,6 +14,8 @@ import pytest
 
 TASKS_DIR = Path(__file__).resolve().parents[2] / "lmms_eval" / "tasks"
 _FUNCTION_REF = re.compile(r"!function\s+([\w.]+)\.(\w+)")
+# Without the tag, `doc_to_target: utils.name` is plain text, and every sample logs that text as its target.
+_UNTAGGED_REF = re.compile(r"""^(?:doc_to_\w+|process_\w+):\s*["']?utils\.\w+""", re.MULTILINE)
 
 # YAMLs that already fail to load on main, outside the PRs that added this test. Fix the YAML or the
 # module, then delete the entry (the strict xfail turns an unexpected pass into a failure).
@@ -94,3 +96,9 @@ def test_resolver_flags_missing_name(tmp_path):
     bad.write_text("doc_to_text: !function utils.missing\n")
     assert _unresolved(ok) == []
     assert len(_unresolved(bad)) == 1
+
+
+def test_function_refs_carry_the_function_tag():
+    files = [p for p in TASKS_DIR.rglob("*yaml") if p.is_file()]
+    untagged = [p.relative_to(TASKS_DIR).as_posix() for p in files if _UNTAGGED_REF.search(p.read_text(encoding="utf-8"))]
+    assert files and not untagged
