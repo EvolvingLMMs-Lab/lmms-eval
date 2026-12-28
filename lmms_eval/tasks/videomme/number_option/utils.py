@@ -5,8 +5,12 @@ import re
 
 import datasets
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+from lmms_eval.tasks.videomme.utils import videomme_aggregate_results, videomme_process_results  # noqa: F401
+
 LETTER_TO_NUMBER = {"A": "1", "B": "2", "C": "3", "D": "4"}
-NUMBER_TO_LETTER = {"1": "A", "2": "B", "3": "C", "4": "D"}
+NUMBER_TO_PLACEHOLDER = {"1": "Q", "2": "V", "3": "X", "4": "Z"}
+PLACEHOLDER_TO_NUMBER = {letter: number for number, letter in NUMBER_TO_PLACEHOLDER.items()}
 
 
 def videomme_process_docs_number_option(dataset: datasets.Dataset) -> datasets.Dataset:
@@ -57,64 +61,20 @@ def videomme_doc_to_text_number(doc, lmms_eval_specific_kwargs=None):
 
 
 def extract_number_answer(response):
-    """Extract number answer from response."""
-    response = response.strip()
+    """Return the option number that a response states as its answer, or an empty string.
 
-    # Try to match patterns like "1", "2.", "(1)", etc.
-    patterns = [
-        r"^([1-4])[\.\)\s]",  # 1. or 1) at start
-        r"\b([1-4])\b",  # single digit 1-4
-    ]
-
-    for pattern in patterns:
-        match = re.search(pattern, response)
-        if match:
-            return match.group(1)
-
-    # If no pattern matched, return first character if it's a number
-    if response and response[0] in "1234":
-        return response[0]
-
-    return response
+    The shared extractors read letters. Each option number is written as a letter that is not an option
+    label of the base task, so a reply that answers with "B" does not count as option 2.
+    """
+    text = re.sub(r"(?<![\w.,])[1-4](?![\w%]|[.,]\d)", lambda match: NUMBER_TO_PLACEHOLDER[match.group()], response)
+    choices = list(PLACEHOLDER_TO_NUMBER)
+    answer = extract_final_mcq_answer(text, choices) or extract_mcq_answer(text, choices)
+    return PLACEHOLDER_TO_NUMBER.get(answer, "")
 
 
 def videomme_process_results_number(doc, results):
-    """Process results for number option format."""
-    from lmms_eval.tasks.videomme.utils import (
-        CATEGORIES,
-        SUB_CATEGORIES,
-        TASK_CATEGORIES,
-    )
-
-    pred = results[0] if results else ""
-    pred_ans = extract_number_answer(pred)
-    gt_ans = doc["answer"]  # Already converted to number
-
-    # Convert number answer back to letter for category matching
-    _pred_letter = NUMBER_TO_LETTER.get(pred_ans, pred_ans)
-    _gt_letter = NUMBER_TO_LETTER.get(gt_ans, gt_ans)
-
-    # Extract category info (same as base)
-    category = doc.get("domain", doc.get("category", "Unknown"))
-    if category not in CATEGORIES:
-        category = CATEGORIES[-1]
-
-    sub_category = doc.get("sub_category", "Unknown")
-    if sub_category not in SUB_CATEGORIES:
-        sub_category = SUB_CATEGORIES[-1]
-
-    task_category = doc.get("task_type", doc.get("task_category", "Unknown"))
-    if task_category not in TASK_CATEGORIES:
-        task_category = TASK_CATEGORIES[-1]
-
-    data_dict = {
-        "question_id": doc["question_id"],
-        "duration": doc["duration"],
-        "category": category,
-        "sub_category": sub_category,
-        "task_category": task_category,
-        "pred_answer": pred_ans,
-        "answer": gt_ans,
-    }
-
+    """Process results for number option format. The answer was already converted to a number."""
+    data_dict = videomme_process_results(doc, results)["videomme_perception_score"]
+    pred_ans = extract_number_answer(results[0])
+    data_dict.update(pred_answer=pred_ans, score=1.0 if pred_ans == doc["answer"] else 0.0)
     return {"videomme_perception_score": data_dict}

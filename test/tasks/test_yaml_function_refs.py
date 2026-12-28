@@ -21,7 +21,6 @@ _UNTAGGED_REF = re.compile(r"""^(?:doc_to_\w+|process_\w+):\s*["']?utils\.\w+"""
 # module, then delete the entry (the strict xfail turns an unexpected pass into a failure).
 KNOWN_BROKEN = {
     "longvideobench/random_choice/longvideobench_random_choice.yaml": "doc_to_visual / doc_to_text names are missing, and the variant shuffles `option_0` while the parent reads `option0`",
-    "videomme/number_option/videomme_number_option.yaml": "videomme_aggregate_results is not imported",
     **{
         f"videommmu/{variant}/{subtask}.yaml": "videommmu_doc_to_visual is not imported, and the variant answer format differs from the parent prompt"
         for variant in ("random_choice", "number_option", "gt_none_option")
