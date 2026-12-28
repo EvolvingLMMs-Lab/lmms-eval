@@ -1242,28 +1242,20 @@ Please only output a single "Yes" or "No". Do not output anything else."""
         if reference_answer:
             formatted_prompt = meta_prompt_qa.format(prompt=prompt_text, reference=reference_answer, response=prediction)
 
-            # Create the judge outside the try block: a missing API key must stop the run on the first sample, not score every sample 0.
+            # A missing API key must stop the run on the first sample, not score every sample 0.
             judge_server = _get_qa_server()
 
-            try:
-                from lmms_eval.llm_judge.protocol import Request, ServerConfig
+            from lmms_eval.llm_judge.protocol import Request, ServerConfig
 
-                custom_config = ServerConfig(model_name=JUDGE_MODEL_VERSION, temperature=0.5, max_tokens=10)
+            custom_config = ServerConfig(model_name=JUDGE_MODEL_VERSION, temperature=0.5, max_tokens=10)
 
-                request = Request(messages=[{"role": "system", "content": "You are a helpful assistant who tries to help answer the user's question."}, {"role": "user", "content": formatted_prompt}], config=custom_config)
+            request = Request(messages=[{"role": "system", "content": "You are a helpful assistant who tries to help answer the user's question."}, {"role": "user", "content": formatted_prompt}], config=custom_config)
 
-                response = judge_server.evaluate(request)
-
-                if response.success:
-                    judge_response = response.content.strip().lower()
-                    gpt_score = 1.0 if judge_response == "yes" else 0.0
-                else:
-                    eval_logger.error(f"Judge evaluation failed: {response.content}")
-                    gpt_score = 0.0
-
-            except Exception as e:
-                eval_logger.error(f"Error getting judge response: {e}")
-                gpt_score = 0.0
+            # A judge call that still fails after its retries raises here: it is not a wrong answer.
+            response = judge_server.evaluate(request)
+            if not response.success:
+                raise RuntimeError(f"Judge call failed: {response.error_message or response.content}")
+            gpt_score = 1.0 if response.content.strip().lower() == "yes" else 0.0
 
         pedant_scores.append(pedant_score)
         gpt_scores.append(gpt_score)

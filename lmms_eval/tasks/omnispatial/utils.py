@@ -84,28 +84,20 @@ def omnispatial_process_results(doc: Dict, results: List[str]) -> Dict[str, Dict
         pred_letter = response.strip().upper()[:1]
         flag = pred_letter == grounded_output
     elif eval_type == "llm":
-        try:
-            from lmms_eval.llm_judge.protocol import Request, ServerConfig
+        from lmms_eval.llm_judge.protocol import Request, ServerConfig
 
-            custom_config = ServerConfig(model_name=JUDGE_MODEL_VERSION)
-            msgs = [
-                {"role": "system", "content": LLM_JUDGE_SYSTEM_PROMPT},
-                {"role": "user", "content": [{"type": "text", "text": f"Question: {query}\nPred: {response}\nGT: {grounded_output}"}]},
-            ]
-            request = Request(messages=msgs, config=custom_config)
+        custom_config = ServerConfig(model_name=JUDGE_MODEL_VERSION)
+        msgs = [
+            {"role": "system", "content": LLM_JUDGE_SYSTEM_PROMPT},
+            {"role": "user", "content": [{"type": "text", "text": f"Question: {query}\nPred: {response}\nGT: {grounded_output}"}]},
+        ]
+        request = Request(messages=msgs, config=custom_config)
 
-            response = server.evaluate(request)
-
-            if response.success:
-                judge_response = response.content.strip().lower()
-                flag = "true" in judge_response
-            else:
-                eval_logger.error("Judge evaluation failed: %s", response.content)
-                flag = False
-
-        except Exception as e:
-            eval_logger.error("Error getting judge response: %s", e)
-            flag = False
+        # A judge call that still fails after its retries raises here: it is not a wrong answer.
+        judge_reply = server.evaluate(request)
+        if not judge_reply.success:
+            raise RuntimeError(f"Judge call failed: {judge_reply.error_message or judge_reply.content}")
+        flag = "true" in judge_reply.content.strip().lower()
     else:
         assert False, f"Unknown eval_type: {eval_type}"
     category = "omnispatial_" + doc["sub_task_type"].lower()

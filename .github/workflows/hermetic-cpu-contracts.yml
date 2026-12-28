@@ -63,6 +63,8 @@ jobs:
           test/tasks/test_mcq_final_answer_parsers.py
           test/tasks/test_yaml_function_refs.py
           test/tasks/test_yes_no_scorers.py
+          test/tasks/test_judge_call_failures.py
+          test/tasks/test_internal_eval_judge.py
           test/entrypoints/test_job_scheduler_subprocess.py
           test/tui/test_server.py
           test/performance

@@ -154,11 +154,10 @@ def test_free_form_model_prompt_has_no_options(mmecot, doc):
     assert mmecot.mmecot_doc_to_text(doc, {"postfix_type": "direct"}) == DOC["question"] + DIRECT
 
 
-def test_failed_judge_call_scores_zero(mmecot, judge):
+def test_failed_judge_call_stops_the_run(mmecot, judge):
     judge(RuntimeError("judge unreachable"))
-    result = mmecot.mmecot_process_results(DOC, [PREDICTION])
-    assert result["llm_as_judge_eval"] == 0
-    assert result["submission"] == {"index": 7, "prediction": [PREDICTION]}
+    with pytest.raises(RuntimeError, match="judge unreachable"):
+        mmecot.mmecot_process_results(DOC, [PREDICTION])
 
 
 def test_submission_record_is_unchanged(mmecot, judge):
