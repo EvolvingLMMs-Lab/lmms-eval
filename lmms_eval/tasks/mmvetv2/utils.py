@@ -214,6 +214,7 @@ def get_chat_response(
     # Update server config with specific parameters for this request
     custom_config = ServerConfig(model_name=model, temperature=temperature, max_tokens=max_tokens)
 
+    last_error = None
     while patience > 0:
         patience -= 1
         try:
@@ -222,18 +223,22 @@ def get_chat_response(
 
             # Use the unified judge API
             response = server.evaluate(request)
+            last_error = None
 
             content = response.content.strip() if response.content else ""
             if content:
                 return content, response.model_used
 
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Error: {e}")
             if "Rate limit" in str(e):
                 eval_logger.info("Sleeping due to rate limit...")
                 time.sleep(sleep_time)
             eval_logger.info(f"Retrying...Patience left: {patience}")
 
+    if last_error is not None:
+        raise RuntimeError(f"MM-Vet v2 judge call failed: {last_error}") from last_error
     return "", ""
 
 

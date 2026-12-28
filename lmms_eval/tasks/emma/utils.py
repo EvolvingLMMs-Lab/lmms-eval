@@ -166,29 +166,20 @@ def emma_process_results(doc, results):
         if config["metadata"]["use_lmms_judge"]:
             # Use LMM judge to evaluate the prediction
             submit_prompt = create_test_prompt(score_demo_prompt, doc, pred)
-            try:
-                # Create a Request object for the unified judge API
-                from lmms_eval.llm_judge.protocol import Request
+            # Create a Request object for the unified judge API
+            from lmms_eval.llm_judge.protocol import Request
 
-                request = Request(messages=[{"role": "user", "content": submit_prompt}], config=server_config)
+            request = Request(messages=[{"role": "user", "content": submit_prompt}], config=server_config)
 
-                # Send the request to the LMM judge server
-                judge_response_obj = server.evaluate(request)
-                judge_response = judge_response_obj.content
-                judge_result = judge_response.strip().lower()
+            # A judge call that still fails after its retries raises here: a string match is a different metric.
+            judge_response_obj = server.evaluate(request)
+            judge_response = judge_response_obj.content
+            judge_result = judge_response.strip().lower()
 
-                # Parse the judge result to determine correctness
-                is_correct = "correct" in judge_result and "incorrect" not in judge_result
+            # Parse the judge result to determine correctness
+            is_correct = "correct" in judge_result and "incorrect" not in judge_result
 
-                emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_response": judge_response, "is_correct": is_correct}
-
-            except Exception as e:
-                eval_logger.error(f"Error using LMM judge: {e}")
-                # Fallback to fast_extract_answer if judge fails
-                pred_extracted = fast_extract_answer(pred)
-                is_correct = is_equal(pred_extracted, gt)
-
-                emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_error": str(e), "is_correct": is_correct}
+            emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_response": judge_response, "is_correct": is_correct}
 
         else:
             # for no lmms judge, use fast_extract_answer only

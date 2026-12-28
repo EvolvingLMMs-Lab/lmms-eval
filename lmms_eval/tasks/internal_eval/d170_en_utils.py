@@ -62,22 +62,20 @@ For non-grounding questions:
 - Score 1 if the prediction matches the answer semantically, it can be in different format
 - Score 0 for incorrect, partially correct, or answers with extra incorrect information
 
-Return only "1" or "0" with no additional text or formatting."""
+Return only "1" or "0" with no additional text or formatting.
 
-    try:
-        # Use the llm_judge API for binary evaluation
-        result = server.evaluate_binary(question=question, answer=str(answer), prediction=pred, output_format="0/1", custom_prompt=custom_prompt)
+Question: {question}
 
-        # Parse the result
-        if result["success"]:
-            # evaluate_binary already parsed the 0/1 reply into an int
-            score = result["result"]
-        else:
-            eval_logger.error(f"Judge evaluation failed: {result.get('raw_response', 'Unknown error')}")
-            score = 0
-    except Exception as e:
-        eval_logger.error(f"Error getting judge response: {e}")
-        score = 0
+Ground truth: {answer}
+
+Model response: {prediction}"""
+
+    # A judge call that still fails after its retries raises here: it is not a wrong answer.
+    result = server.evaluate_binary(question=question, answer=str(answer), prediction=pred, output_format="0/1", custom_prompt=custom_prompt)
+    if not result["success"]:
+        raise RuntimeError(f"Judge call failed: {result['raw_response']}")
+    # evaluate_binary already parsed the 0/1 reply into an int
+    score = result["result"]
 
     return {"llm_as_judge_eval": score}
 
