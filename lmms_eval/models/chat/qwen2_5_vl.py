@@ -11,7 +11,7 @@ from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
 from lmms_eval.models.model_utils.load_video import _probe_video_metadata
 from lmms_eval.models.simple.qwen2_5_vl import Qwen2_5_VL as Qwen2_5_VLSimple
-from lmms_eval.models.simple.qwen2_5_vl import _sampled_fps
+from lmms_eval.models.simple.qwen2_5_vl import _videos_kwargs_with_fps
 from lmms_eval.protocol import ChatMessages
 
 process_vision_info, _has_qwen_vl = optional_import("qwen_vl_utils", "process_vision_info")
@@ -102,13 +102,7 @@ class Qwen2_5_VL(Qwen2_5_VLSimple):
                 # (old: fps in videos_kwargs, new: metadata.sampled_fps) see the
                 # correct temporal value. qwen-vl-utils stops returning fps when
                 # return_video_metadata=True, so we reconstruct it.
-                fps_list = [_sampled_fps(md) for md in video_metadatas]
-                videos_kwargs = {**video_kwargs_qwen}
-                # fps may be single value or list; processor handles both
-                if len(fps_list) == 1:
-                    videos_kwargs["fps"] = fps_list[0]
-                elif fps_list:
-                    videos_kwargs["fps"] = fps_list
+                videos_kwargs = _videos_kwargs_with_fps(video_kwargs_qwen, video_metadatas)
 
             padding_side = "left" if self.batch_size > 1 else "right"
             processor_kwargs = dict(

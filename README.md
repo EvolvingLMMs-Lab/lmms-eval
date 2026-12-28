@@ -462,6 +462,10 @@ launch_server(args)
 
 Server runs at `http://host:port` with auto-generated API docs at `/docs`
 
+Every endpoint except `/health` and the API docs needs a token, sent as `Authorization: Bearer <token>`. Set `LMMS_EVAL_SERVER_TOKEN` to the same value for the server and its clients; `EvalClient` and `AsyncEvalClient` read it, or take `token=...`. If it is unset, the server generates a token at each launch and prints it.
+
+A server bound to `localhost` accepts only loopback host names. Add others with `--allowed_hosts` (`ServerArgs.allowed_hosts`), for example behind a reverse proxy. Anyone who holds the token can run code as the user running the server, so treat it like a password, and use TLS or a private network for remote access.
+
 ### Client Usage
 
 **Sync Client:**

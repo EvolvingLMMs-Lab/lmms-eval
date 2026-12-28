@@ -179,3 +179,111 @@ def test_default_sampler_without_fewshot_config_matches_explicit_default(monkeyp
         task.build_all_requests(limit=1)
         contexts.append(task.instances[0].args[0])
     assert contexts[0] == contexts[1]
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_fewshot_context_uses_the_samples_in_the_config(monkeypatch, tmp_path, task_class):
+    """gsm8k_cot has only a test split and writes its demonstrations in ``fewshot_config``."""
+    config = _text_only_config()
+    del config["training_split"], config["fewshot_split"], config["description"]
+    config["doc_to_target"] = lambda doc: doc.get("answer", doc.get("target"))
+    config["fewshot_config"] = {
+        "sampler": "first_n",
+        "samples": [
+            {"question": "What is 5+4?", "target": "5 + 4 = 9. The answer is 9."},
+            {"question": "What is 9-1?", "target": "9 - 1 = 8. The answer is 8."},
+        ],
+    }
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    context = task.fewshot_context(TEST_DOCS[0], 2)
+
+    assert context == "Question: What is 5+4? 5 + 4 = 9. The answer is 9.\n\nQuestion: What is 9-1? 9 - 1 = 8. The answer is 8.\n\nQuestion: What is 2+2?"
+
+
+@pytest.mark.parametrize("rank", [0, 1])
+def test_auto_fewshot_reuses_prepared_context(monkeypatch, tmp_path, rank: int) -> None:
+    monkeypatch.setattr("lmms_eval.caching.cache.PATH", str(tmp_path / "requests"))
+    prompts = []
+    for refresh in (False, False, True):
+        task = _build_task(monkeypatch, tmp_path, dict(_text_only_config(), fewshot_config=None))
+        task.set_fewshot_seed(1234)
+        task.build_all_requests(limit=1, rank=rank, world_size=2, cache_requests=True, rewrite_requests_cache=refresh, system_instruction="RED")
+        (request,) = task.instances
+        assert bool(request.metadata.get("__padding_only__")) == bool(rank)
+        context, messages = request.args[:2]
+        assert context.startswith(f"RED\n\n{DESCRIPTION}")
+        state = task.sampler.rnd.getstate()
+        assert _user_text(messages(TEST_DOCS[0])) == context
+        assert _user_text(messages(TEST_DOCS[0])) == context
+        assert task.sampler.rnd.getstate() == state
+        prompts.append(context)
+    assert prompts[0] == prompts[1] == prompts[2]
+
+
+@pytest.mark.parametrize("shots", [0, 2])
+def test_visual_question_uses_full_document(monkeypatch, tmp_path, shots: int) -> None:
+    def question(doc: dict) -> str:
+        marker = "<image>" if doc.get("question_images") else ""
+        return f"left {marker} right"
+
+    task = _build_task(monkeypatch, tmp_path, dict(_text_only_config(), num_fewshot=shots, doc_to_text=question, doc_to_visual=lambda doc: doc["question_images"]))
+    task.build_all_requests(system_instruction="RED" if shots else None)
+    messages = task.instances[0].args[1]
+    assert messages({**TEST_DOCS[0], "question_images": ["photo.png"]}) == [{"role": "user", "content": [{"type": "text", "text": "left"}, {"type": "image", "url": "photo.png"}, {"type": "text", "text": "right"}]}]
+
+
+@pytest.mark.parametrize(
+    "split,column,feature",
+    [
+        ("test", "payload", datasets.Sequence(datasets.Image())),
+        ("train", "payload", datasets.Audio()),
+        ("test", "payload", {"nested": datasets.Image()}),
+        ("test", "video_path", datasets.Value("string")),
+    ],
+)
+def test_media_columns_keep_live_callback(monkeypatch, tmp_path, split: str, column: str, feature: object) -> None:
+    task = _build_task(monkeypatch, tmp_path, _text_only_config())
+    data = task.dataset[split]
+    task.dataset[split] = data.add_column(column, [None] * len(data)).cast_column(column, feature)
+    task.build_all_requests(system_instruction="RED")
+    assert task.instances[0].args[1] == task.doc_to_messages
+
+
+def test_batch_uses_each_prepared_context(monkeypatch, tmp_path) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from lmms_eval.models.chat.huggingface import Huggingface
+
+    task = _build_task(monkeypatch, tmp_path, _text_only_config())
+    task.dataset["test"] = task.dataset_no_image["test"] = datasets.Dataset.from_list(TRAIN_DOCS)
+    task.build_all_requests(system_instruction="RED")
+    processor = Mock(side_effect=StopIteration)
+    model = SimpleNamespace(batch_size=2, rank=0, processor=processor, system_prompt=None, task_dict={task.task_name: task.dataset})
+    batch = task.instances[:2]
+    with pytest.raises(StopIteration):
+        Huggingface.generate_until(model, batch)
+    assert [call.args[0][0]["content"][0]["text"] for call in processor.apply_chat_template.call_args_list] == [request.args[0] for request in batch]
+
+
+@pytest.mark.parametrize("task_class", [ConfigurableTask, ConfigurableMessagesTask])
+def test_fewshot_examples_use_the_text_and_target_of_fewshot_config(monkeypatch, tmp_path, task_class):
+    """mmlu_pro shows worked solutions, so its demonstrations are not rendered like the question."""
+
+    def worked_example(doc):
+        return f"Question: {doc['question']}\nAnswer: Let me add. The answer is {doc['answer']}.\n\n"
+
+    config = _text_only_config()
+    del config["description"]
+    config["fewshot_config"] = {"sampler": "first_n", "doc_to_text": worked_example, "doc_to_target": ""}
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    context = task.fewshot_context(TEST_DOCS[0], 2)
+
+    assert context == "Question: 1+1=?\nAnswer: Let me add. The answer is 2.\n\nQuestion: 2+2=?\nAnswer: Let me add. The answer is 4.\n\nQuestion: What is 2+2?"
+
+    config["fewshot_config"] = {"sampler": "first_n", "doc_to_target": lambda doc: f"It is {doc['answer']}."}
+    task = _build_task(monkeypatch, tmp_path, config, task_class=task_class)
+
+    assert task.fewshot_context(TEST_DOCS[0], 1) == "Question: 1+1=? It is 2.\n\nQuestion: What is 2+2?"

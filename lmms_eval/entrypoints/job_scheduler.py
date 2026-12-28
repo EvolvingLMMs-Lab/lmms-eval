@@ -403,6 +403,7 @@ class JobScheduler:
                 ",".join(config["tasks"]),
                 "--output_path",
                 output_path,
+                "--fail_on_error",
             ]
         )
 

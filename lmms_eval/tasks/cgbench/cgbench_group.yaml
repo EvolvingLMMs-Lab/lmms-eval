@@ -3,4 +3,4 @@ task:
   - cgbench
   - cgbench_subtitles
 metadata:
-  - version: 1.0
+  version: 1.0

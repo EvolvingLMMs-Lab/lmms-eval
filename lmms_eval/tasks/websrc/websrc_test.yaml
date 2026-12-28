@@ -16,4 +16,4 @@ metric_list:
     aggregation: !function utils.websrc_test_aggregate_results_for_submission
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

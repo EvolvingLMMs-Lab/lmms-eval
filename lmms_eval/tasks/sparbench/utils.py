@@ -179,7 +179,8 @@ def compute_vci_metric(pred, answer):
 
     mra_list = []
     for gt, answer in zip(gt_list, answer_list):
-        mra = mean_relative_accuracy(gt, answer, start=0.5, end=0.95, interval=0.05)
+        # MRA takes (prediction, ground truth): the error is relative to the ground truth.
+        mra = mean_relative_accuracy(answer, gt, start=0.5, end=0.95, interval=0.05)
         mra_list.append(mra)
 
     return np.mean(mra_list)
@@ -330,10 +331,13 @@ def _compute_all_subscores(results) -> dict:
     low_list = []
     middle_list = []
     high_list = []
+    # Keys are "<task>_<metric>". Remove the metric name rather than the last "_" part,
+    # because "vci_metric" contains an underscore too.
+    metric_names = [*METRICS_FOR_MCA, *METRICS_FOR_NA, "vci_metric"]
     for task_key in list(output.keys()):
         if task_key == "overall":
             continue
-        task_name = "_".join(task_key.split("_")[:-1])
+        task_name = next(task_key.removesuffix(f"_{metric}") for metric in metric_names if task_key.endswith(f"_{metric}"))
         if task_name in Low:
             low_list.append(output[task_key])
         elif task_name in Middle:

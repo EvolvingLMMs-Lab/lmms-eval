@@ -206,11 +206,12 @@ def livebench_aggregate_results(results):
             subtask = "Further Insights"
         score[result["subtask"]].append(result["rating"] / 10)
     res = [(subtask, len(score[subtask]), np.mean(score[subtask]) * 100) for subtask in SUBTASKS]
-    res.append(("Total", count, sum_score / count * 100))
+    total = sum_score / count * 100 if count > 0 else None  # every judgment failed (rating -1)
+    res.append(("Total", count, total))
     res = pd.DataFrame(res, columns=["Subtask", "Count", "Score"])
     print("=" * 50)
     print(res)
     print("=" * 50)
     if count == 0:
         eval_logger.warning("No valid scores to aggregate")
-    return sum_score / count * 100 if count > 0 else None
+    return total

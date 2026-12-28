@@ -36,5 +36,5 @@ lmms_eval_specific_kwargs:
     post_prompt: "请解答图像中给定的问题，并且在 '最终答案: ' 之后简洁地写出你的答案。"
 
 metadata:
-  - version: 0.0
+  version: 0.0
 

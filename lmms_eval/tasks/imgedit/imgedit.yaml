@@ -53,5 +53,5 @@ lmms_eval_specific_kwargs:
     post_prompt: ""
 
 metadata:
-  - version: 0.6
-    description: "ImgEdit Benchmark - Unified Image Editing Evaluation (GPT-4o/Qwen2.5-VL)"
+  version: 0.6
+  description: "ImgEdit Benchmark - Unified Image Editing Evaluation (GPT-4o/Qwen2.5-VL)"

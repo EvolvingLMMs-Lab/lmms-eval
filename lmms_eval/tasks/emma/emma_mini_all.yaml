@@ -9,7 +9,7 @@ test_split: test
 output_type: generate_until
 doc_to_visual: !function utils.emma_doc_to_visual
 doc_to_text: !function utils.emma_doc_to_text
-doc_to_target: utils.emma_doc_to_target
+doc_to_target: "answer"
 generation_kwargs:
   max_new_tokens: 4096
   temperature: 0.7

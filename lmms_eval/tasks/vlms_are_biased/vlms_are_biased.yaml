@@ -18,10 +18,10 @@ generation_kwargs:
 
 metric_list:
   - metric: accuracy
-    aggregation: mean
+    aggregation: !function utils.vlms_are_biased_accuracy
     higher_is_better: true
   - metric: bias_ratio
-    aggregation: mean
+    aggregation: !function utils.vlms_are_biased_bias_ratio
     higher_is_better: false
   - metric: accuracy_by_topic
     aggregation: !function utils.vlms_are_biased_aggregate_by_topic

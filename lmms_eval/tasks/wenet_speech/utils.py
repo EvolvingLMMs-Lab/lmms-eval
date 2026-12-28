@@ -1,18 +1,6 @@
-import os
 import re
 
 from loguru import logger as eval_logger
-
-from lmms_eval.llm_judge import ServerConfig, get_server
-
-API_TYPE = os.getenv("API_TYPE", "openai")
-# Use JUDGE_MODEL_VERSION instead of MODEL_VERSION
-JUDGE_MODEL_VERSION = os.getenv("JUDGE_MODEL_VERSION", "gpt-4o-mini")
-
-server_config = ServerConfig(
-    model_name=JUDGE_MODEL_VERSION,
-)
-server = get_server(server_name=API_TYPE, config=server_config)
 
 
 def get_column_value(doc, candidates):
@@ -97,7 +85,8 @@ def wenet_speech_doc_to_audio(doc):
     if audio_file:
         try:
             decoded_audio = audio_file.get_all_samples()
-            audio_array = decoded_audio.data
+            # torchcodec decodes to (channels, samples); downmix to the 1-D array the models expect.
+            audio_array = decoded_audio.data.mean(dim=0)
 
             audio_array = audio_array.cpu().numpy()
             sampling_rate = 16000

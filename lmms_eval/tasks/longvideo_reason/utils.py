@@ -174,7 +174,7 @@ def extract_longvideo_reason_answer(response: str, choices: Sequence[str]) -> st
 
 
 def longvideo_reason_process_results(doc: Document, results: Sequence[str]) -> dict[str, MetricRecord]:
-    """Parse a prediction and emit the overall, per-perspective and format records."""
+    """Emit each applicable metric with its own sample score."""
     problem_type = str(doc["problem_type"])
     if problem_type not in PROBLEM_TYPES:
         raise ValueError(f"Unknown LongVideo-Reason problem_type: {problem_type!r}")
@@ -201,13 +201,16 @@ def longvideo_reason_process_results(doc: Document, results: Sequence[str]) -> d
         "strict_score": strict_score,
         "format_score": float(bool(_FORMAT_PATTERN.match(prediction))),
     }
-    return {
+    # Standard errors and paired tests read each metric's score directly.
+    metrics = {
         "longvideo_reason_overall_accuracy": record,
-        "longvideo_reason_strict_accuracy": record,
-        "longvideo_reason_wellformed_accuracy": record,
-        "longvideo_reason_format_accuracy": record,
+        "longvideo_reason_strict_accuracy": {**record, "score": record["strict_score"]},
+        "longvideo_reason_format_accuracy": {**record, "score": record["format_score"]},
         f"longvideo_reason_{problem_type}_accuracy": record,
     }
+    if record["wellformed"]:
+        metrics["longvideo_reason_wellformed_accuracy"] = record
+    return metrics
 
 
 def _aggregate(results: Sequence[MetricRecord], key: str = "score", problem_type: str | None = None, wellformed_only: bool = False) -> float:

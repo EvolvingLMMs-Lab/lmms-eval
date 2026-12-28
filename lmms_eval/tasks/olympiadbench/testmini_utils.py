@@ -18,7 +18,7 @@ server = get_server(server_name=API_TYPE, config=server_config)
 
 def olympiadbench_doc_to_visual(doc):
     visual_list = []
-    for i in range(1, 6):
+    for i in range(1, 10):
         if f"image_{i}" in doc and doc[f"image_{i}"] is not None:
             visual_list.append(doc[f"image_{i}"].convert("RGB"))
     return visual_list
@@ -26,6 +26,9 @@ def olympiadbench_doc_to_visual(doc):
 
 def olympiadbench_doc_to_text(doc):
     question = doc["question"]
+    # Physics problems keep their shared setup or constants in "context"; the official code puts it before the question.
+    if doc.get("context") and doc["subject"] == "Physics":
+        question = doc["context"] + "\n" + question
     subject = doc["subfield"]
     mul_ans = doc["is_multiple_answer"]
     if mul_ans is None:

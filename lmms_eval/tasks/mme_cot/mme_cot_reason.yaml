@@ -30,4 +30,4 @@ lmms_eval_specific_kwargs:
     postfix_type: "cot"
 
 metadata:
-  - version: 0.0
+  version: 0.0

@@ -24,4 +24,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: "Question: "
     post_prompt: "\nAnswer with a short phrase only."
 metadata:
-  - version: 0.0
+  version: 0.0

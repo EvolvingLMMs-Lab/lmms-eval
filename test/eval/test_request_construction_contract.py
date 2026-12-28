@@ -257,6 +257,42 @@ def test_request_cache_preserves_global_limit_and_offset(tmp_path, monkeypatch, 
         assert [request.doc_id for request in task.instances] == list(range(1 + rank, 5, 3))
 
 
+def test_request_cache_reuses_full_rank_after_limited_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+    options = dict(cache_requests=True, offset=1, rank=1, world_size=2)
+    _cached_task().build_all_requests(**options, limit=2)
+    load = Mock(wraps=request_cache.load_from_cache)
+    monkeypatch.setattr("lmms_eval.api.task.load_from_cache", load)
+    warm = _cached_task()
+    warm.build_all_requests(**options)
+    load.assert_called_once()
+    warm.fewshot_context.assert_not_called()
+    assert [request.doc_id for request in warm.instances] == [2, 4]
+
+
+@pytest.mark.parametrize("ids", [[2], [2, 4, 6], [2, 3]])
+def test_request_cache_rejects_incomplete_or_wrong_rank_before_limit(tmp_path, monkeypatch, ids):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+    options = dict(cache_requests=True, offset=1, rank=1, world_size=2)
+    _cached_task().build_all_requests(**options)
+    key = next(tmp_path.iterdir()).name.removesuffix(request_cache.FILE_SUFFIX)
+    request_cache.save_to_cache(key, [{"doc_id": i, "context": "stale"} for i in ids])
+    task = _cached_task()
+    task.build_all_requests(**options, limit=2)
+    assert [request.args[0] for request in task.instances] == ["question2"]
+    assert [entry["doc_id"] for entry in request_cache.load_from_cache(key)] == [2, 4]
+
+
+def test_request_cache_detects_changed_split_with_same_rank_ids(tmp_path, monkeypatch):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+    _cached_task().build_all_requests(cache_requests=True, rank=0, world_size=2)
+    changed = _cached_task()
+    # Both splits assign IDs 0, 2, 4 to this rank, but every question has shifted.
+    changed.dataset["test"].pop(0)
+    changed.build_all_requests(cache_requests=True, rank=0, world_size=2)
+    assert [request.args[0] for request in changed.instances] == ["question1", "question3", "question5"]
+
+
 def test_request_cache_separates_simple_and_chat_tasks(tmp_path, monkeypatch):
     monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
     simple = _cached_task()

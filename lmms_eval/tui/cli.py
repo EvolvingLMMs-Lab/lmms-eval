@@ -8,6 +8,8 @@ import time
 import webbrowser
 from pathlib import Path
 
+from lmms_eval.entrypoints.host_check import is_loopback
+
 
 def wait_for_server(url: str, timeout: float = 30.0) -> bool:
     import urllib.error
@@ -52,6 +54,7 @@ def build_web_ui() -> bool:
 
 def main() -> int:
     port = int(os.environ.get("LMMS_SERVER_PORT", "8000"))
+    host = os.environ.get("LMMS_SERVER_HOST") or "localhost"
     server_url = f"http://localhost:{port}"
 
     if not check_web_built():
@@ -60,6 +63,8 @@ def main() -> int:
 
     print(f"Starting LMMs-Eval Web UI on {server_url}")
     print(f"Server running at {server_url}")
+    if not is_loopback(host):
+        print(f"WARNING: listening on {host} without authentication. Anyone who can reach port {port} can run code as this user.", file=sys.stderr)
     print("Opening browser...")
     webbrowser.open(server_url)
     print("Press Ctrl+C to stop\n")
@@ -71,7 +76,7 @@ def main() -> int:
             "uvicorn",
             "lmms_eval.tui.server:app",
             "--host",
-            "0.0.0.0",
+            host,
             "--port",
             str(port),
         ],

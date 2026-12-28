@@ -261,13 +261,13 @@ def hipho_doc_to_visual(doc: dict[str, Any]) -> list[Any]:
 
 
 def hipho_doc_to_text(doc: dict[str, Any], lmms_eval_specific_kwargs: dict[str, Any] | None = None) -> str:
+    # `marking` is the official grading scheme. It states intermediate and final answers, so it must not be sent.
     kwargs = lmms_eval_specific_kwargs or {}
     pre_prompt = kwargs.get("pre_prompt", "")
     post_prompt = kwargs.get("post_prompt", "")
 
     context = str(doc.get("context", "")).strip()
     question = str(doc.get("question", "")).strip()
-    marking = doc.get("marking")
     information = doc.get("information")
 
     sections = [
@@ -281,8 +281,6 @@ def hipho_doc_to_text(doc: dict[str, Any], lmms_eval_specific_kwargs: dict[str, 
         sections.append(f"Context:\n{context}")
     if question:
         sections.append(f"Question: {question}")
-    if marking not in (None, "", "None", "null"):
-        sections.append(f"Marking guideline: {marking}")
     if information not in (None, "", "None", "null"):
         sections.append(f"Additional information: {information}")
 

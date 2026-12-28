@@ -24,4 +24,4 @@ lmms_eval_specific_kwargs:
     post_prompt: ""
 
 metadata:
-  - version: 0.0
+  version: 0.0

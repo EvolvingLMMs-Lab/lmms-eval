@@ -21,5 +21,5 @@ metric_list:
     aggregation : !function utils.nocaps_test_aggregation_result
     higher_is_better : true
 metadata:
-  - version: 0.0
+  version: 0.0
 include: _default_template_nocaps_yaml

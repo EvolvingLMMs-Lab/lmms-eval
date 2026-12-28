@@ -1,6 +1,10 @@
 task: "mmiasd_option"
 test_split: test
 dataset_name: mmiasd_option
+dataset_kwargs:
+  sep: "\t"
+  data_files:
+    test: https://huggingface.co/datasets/MM-UPD/MM-UPD/resolve/e4fa42387e422a01786b0991998c75a9cc355010/data/mmiasd_20240303_option.tsv
 lmms_eval_specific_kwargs:
   default:
     pre_prompt: ""

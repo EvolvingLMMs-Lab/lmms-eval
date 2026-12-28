@@ -3,8 +3,10 @@ from typing import List, Optional, Tuple, Union
 
 import numpy as np
 import torch
+import transformers
 from accelerate import Accelerator, DistributedType
 from loguru import logger as eval_logger
+from packaging.version import Version
 from PIL import Image
 from tqdm import tqdm
 from transformers import (
@@ -94,6 +96,22 @@ def _sampled_fps(md) -> float:
     return float(fps) if fps else 2.0
 
 
+def _videos_kwargs_with_fps(video_kwargs: dict, video_metadatas) -> dict:
+    """`videos_kwargs` for the processor, with the sampled fps of the videos.
+
+    Transformers 4.x computes `second_per_grid_ts` from `videos_kwargs["fps"]`,
+    one number or one per video. Transformers 5 computes it from each video's
+    `video_metadata` and accepts only a single number for `fps`, so the list
+    for several videos is only passed to 4.x.
+    """
+    fps_list = [_sampled_fps(md) for md in video_metadatas]
+    if len(fps_list) == 1:
+        return {**video_kwargs, "fps": fps_list[0]}
+    if fps_list and Version(transformers.__version__).major < 5:
+        return {**video_kwargs, "fps": fps_list}
+    return dict(video_kwargs)
+
+
 def _limit_video_inputs(video_inputs, max_num_frames: int, video_metadatas=None):
     """Uniformly cap every video in a batch while preserving both endpoints.
 
@@ -134,8 +152,7 @@ def _process_vision_inputs(batched_messages, max_num_frames: int):
         return image_inputs, None, {}
     video_inputs, video_metadatas = (list(x) for x in zip(*video_inputs))
     video_inputs = _limit_video_inputs(video_inputs, max_num_frames, video_metadatas)
-    fps_list = [_sampled_fps(md) for md in video_metadatas]
-    videos_kwargs = {**video_kwargs, "fps": fps_list[0] if len(fps_list) == 1 else fps_list}
+    videos_kwargs = _videos_kwargs_with_fps(video_kwargs, video_metadatas)
     return image_inputs, video_inputs, {"video_metadata": video_metadatas, "videos_kwargs": videos_kwargs}
 
 

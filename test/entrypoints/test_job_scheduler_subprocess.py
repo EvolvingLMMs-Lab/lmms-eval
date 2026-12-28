@@ -234,6 +234,7 @@ def test_build_eval_cmd_num_gpus_1_skips_accelerate():
     assert "accelerate" not in cmd[0:3]
     assert "--multi_gpu" not in cmd
     assert cmd[:3] == [sys.executable, "-m", "lmms_eval"]
+    assert "--fail_on_error" in cmd
     assert "--model" in cmd and cmd[cmd.index("--model") + 1] == "llava"
     assert cmd[cmd.index("--tasks") + 1] == "mme"
     assert cmd[cmd.index("--output_path") + 1] == "/tmp/out"
@@ -253,6 +254,7 @@ def test_build_eval_cmd_num_gpus_n_uses_accelerate_multi_gpu():
     assert "--num_machines" in cmd
     assert cmd[cmd.index("--num_machines") + 1] == "1"
     assert cmd[cmd.index("-m", cmd.index("accelerate.commands.launch")) + 1] == "lmms_eval"
+    assert "--fail_on_error" in cmd[cmd.index("lmms_eval") + 1 :]
 
 
 def test_build_eval_cmd_threads_optional_args():

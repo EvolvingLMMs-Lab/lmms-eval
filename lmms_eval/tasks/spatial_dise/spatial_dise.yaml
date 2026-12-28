@@ -28,6 +28,6 @@ lmms_eval_specific_kwargs:
     post_prompt: "\nPlease select the correct answer and respond with only one option letter."
 
 metadata:
-  - version: 0.0
-  - dataset: TACPS-liv/Spatial-DISE
-  - paper: https://openreview.net/pdf?id=bMINsPQpME
+  version: 0.0
+  dataset: TACPS-liv/Spatial-DISE
+  paper: https://openreview.net/pdf?id=bMINsPQpME

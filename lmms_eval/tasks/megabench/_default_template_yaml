@@ -28,4 +28,4 @@ lmms_eval_specific_kwargs:
     max_video_subsample_frame: 64
   
 metadata:
-  - version: 0.0
+  version: 0.0

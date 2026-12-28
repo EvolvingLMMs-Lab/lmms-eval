@@ -4,7 +4,8 @@
 
 - Omit `--cache_requests` to disable both reads and writes.
 - Use `--cache_requests refresh` to rebuild contexts without reading old cache files.
-- Request cache files use bounded, hashed names that distinguish task classes and output types. Older Instance-based cache files are ignored and remain on disk.
+- Request cache files use bounded, hashed names that distinguish task classes, output types, and evaluation split sizes. Files written before the split size was included are ignored and remain on disk.
+- Even with `--limit`, the cache covers all documents assigned to the rank after `--offset`. The task rebuilds contexts if the cached document IDs differ from that assignment.
 - Cache publication replaces the old file only after the new data is fully serialized and written. A failed write preserves the previous file.
 
 Request caching does not yet fingerprint every input to context construction. Use `refresh` when the dataset, prompt, few-shot seed, or context-building settings change. Request caches use pickle and must come from a trusted directory.
@@ -170,7 +171,9 @@ Layered directory mode (recommended for shared or long-running jobs):
       .merged
 ```
 
-Legacy file mode keeps the older behavior where a direct `.db` target may receive per-rank shard files next to the target DB.
+Other explicit filenames such as `--use_cache eval_cache/model-a.db` use that exact database and `model-a.audit.jsonl`. Each filename gets a separate `runs-<hash>/` directory for rank shards, recovery and the merge lock, including on local scratch for remote storage.
+
+Earlier versions could ignore the filename and write to the sibling `cache.db`. That database stays in place. A new named file starts cold and warns if the sibling exists. To reuse the old entries, pass `--use_cache eval_cache/cache.db` explicitly after checking which model produced them. The usual version and fingerprint checks still apply.
 
 ### Cache invalidation
 
@@ -223,7 +226,7 @@ The same validity policy applies to audit recovery, local/shared cache reads, an
 
 Layered directory mode merges distributed shards automatically on successful completion. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
 
-If you are using legacy file mode, you can still merge shard DBs manually:
+To merge older standalone shard DBs manually:
 
 ```python
 from lmms_eval.caching.response_cache import ResponseCache

@@ -101,6 +101,33 @@ class TestOpenAICompatibleGenerationParameters(unittest.TestCase):
 
         self.assertEqual(completions.payloads[0]["max_tokens"], 8192)
 
+    def test_simple_reasoning_models_use_reasoning_model_parameters(self):
+        for model_version in ("o4-mini", "gpt-5", "gpt-6.1-terra"):
+            with self.subTest(model_version=model_version):
+                completions = _CaptureCompletions()
+                model = SimpleOpenAICompatible.__new__(SimpleOpenAICompatible)
+                _configure_openai_model(model, completions, model_version=model_version)
+
+                model.generate_until(
+                    [
+                        _request(
+                            "Reason carefully",
+                            {"max_new_tokens": 512, "temperature": 0.7},
+                            lambda _doc: None,
+                            0,
+                            "demo",
+                            "test",
+                        )
+                    ]
+                )
+
+                payload = completions.payloads[0]
+                self.assertNotIn("temperature", payload)
+                self.assertNotIn("max_tokens", payload)
+                self.assertEqual(payload["max_completion_tokens"], 512)
+                self.assertEqual(payload["reasoning_effort"], "medium")
+                self.assertEqual(payload["response_format"], {"type": "text"})
+
     def test_chat_backend_preserves_requested_max_new_tokens(self):
         completions = _CaptureCompletions()
         model = ChatOpenAICompatible.__new__(ChatOpenAICompatible)
@@ -151,6 +178,17 @@ class TestOpenAICompatibleGenerationParameters(unittest.TestCase):
 
         self.assertNotIn("max_tokens", completions.payloads[0])
         self.assertEqual(completions.payloads[0]["max_completion_tokens"], 32768)
+
+    def test_chat_gpt6_uses_reasoning_model_parameters(self):
+        completions = _CaptureCompletions()
+        model = ChatOpenAICompatible.__new__(ChatOpenAICompatible)
+        _configure_openai_model(model, completions, model_version="gpt-6.1-terra")
+
+        model.generate_until([_chat_request({"max_new_tokens": 512, "temperature": 0.7})])
+
+        self.assertNotIn("temperature", completions.payloads[0])
+        self.assertNotIn("max_tokens", completions.payloads[0])
+        self.assertEqual(completions.payloads[0]["max_completion_tokens"], 512)
 
     def test_chat_backend_preserves_per_request_sampling_parameters(self):
         completions = _CaptureCompletions()

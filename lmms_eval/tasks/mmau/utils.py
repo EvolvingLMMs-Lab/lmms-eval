@@ -1,6 +1,7 @@
 import json
 import random
 from collections import defaultdict
+from typing import Optional
 
 import numpy as np
 from loguru import logger as eval_logger
@@ -28,10 +29,25 @@ def doc_to_choice(doc):
     return choices
 
 
+def _normalize_option(text: str) -> str:
+    return " ".join(text.lower().split()).rstrip(".")
+
+
+def match_option_text(response: str, choices: list[str]) -> Optional[str]:
+    """Return the option whose text is the whole response, or None. Case, spacing and final periods are ignored."""
+    response = _normalize_option(response)
+    return next((choice for choice in choices if _normalize_option(choice) == response), None)
+
+
 def mmau_process_results(doc, result):
-    letter = ["A", "B", "C", "D"]
-    response = parse_multi_choice_response(result[0], letter)
-    response = letter_to_ans(response, json.loads(doc["choices"]))
+    choices = json.loads(doc["choices"])
+    # Rows have two to five options, so a fixed A-D could pick a letter the row does not have.
+    letters = [chr(ord("A") + i) for i in range(len(choices))]
+    response = None
+    if not extract_final_mcq_answer(result[0], letters):
+        response = match_option_text(result[0], choices)
+    if response is None:
+        response = letter_to_ans(parse_multi_choice_response(result[0], letters), choices)
     doc["model_prediction"] = response
     response = response.strip().lower()
     gt_ans = doc["answer"].strip().lower()

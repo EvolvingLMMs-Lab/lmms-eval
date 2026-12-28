@@ -36,4 +36,4 @@ lmms_eval_specific_kwargs:
     video_cache_dir: jumpscore
 
 metadata:
-  - version: 0.0
+  version: 0.0

@@ -51,6 +51,15 @@ The official reference implementation (`longvideo-reason/eval.py`) computes only
 accuracy and format accuracy; the per-perspective split is reported in the paper but not
 computed there, so this task derives it from the `problem_type` field.
 
+### Comparing sample logs
+
+Since task version 1.1, each metric's `score` is the value used for its standard error
+and paired test. Malformed questions omit the wellformed metric. Aggregate scores are
+unchanged. For `--baseline`, regenerate older logs before comparing strict or format
+accuracy. Version 1.0 stored overall accuracy in both `score` fields. Overall and
+per-perspective scores remain compatible. A new run paired with an old baseline uses
+only the wellformed rows present in both logs for wellformed accuracy.
+
 ### Answer extraction
 
 Two numbers are reported on purpose, because the official comparison is strict enough that

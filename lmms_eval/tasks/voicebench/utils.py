@@ -68,6 +68,11 @@ def voicebench_doc_to_audio(doc):
                             except Exception:
                                 audio_array = np.array(audio_array)
 
+                    # torchcodec decodes to (channels, samples); downmix to the 1-D array the models expect.
+                    audio_array = np.asarray(audio_array)
+                    if audio_array.ndim > 1:
+                        audio_array = audio_array.mean(axis=0)
+
                     sampling_rate = 16000  # default
                     if hasattr(decoded_audio, "sample_rate"):
                         sampling_rate = decoded_audio.sample_rate
@@ -1464,12 +1469,12 @@ def voicebench_process_results_mcq(doc, results):
             return None
 
     ground_truth = get_column_value(doc, ["reference"])
-    cnt = 0
-    for idx in range(len(results)):
-        if results[idx] is None:
-            results[idx] = random.choice(["A", "B", "C", "D"])
-            cnt += 1
-    correct_predictions = sum([1 for pred, gt in zip(results, ground_truth) if extract_answer(pred) == gt])
+    preds = [extract_answer(pred) if pred is not None else None for pred in results]
+    cnt = preds.count(None)
+    if cnt:
+        rng = random.Random(get_column_value(doc, ["prompt"]))
+        preds = [rng.choice(["A", "B", "C", "D"]) if pred is None else pred for pred in preds]
+    correct_predictions = sum([1 for pred, gt in zip(preds, ground_truth) if pred == gt])
     total_predictions = len(ground_truth)
     accuracy = correct_predictions / total_predictions
     return {"accuracy": accuracy * 100, "failure rate": 100 * cnt / len(results)}

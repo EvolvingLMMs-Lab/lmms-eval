@@ -29,7 +29,7 @@ metric_list:
     aggregation: !function utils.seed_aggregation_result
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0
 
 lmms_eval_specific_kwargs:
   llava :

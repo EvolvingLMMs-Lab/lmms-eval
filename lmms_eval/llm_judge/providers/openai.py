@@ -8,7 +8,7 @@ from PIL import Image
 
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.models.model_utils.media_encoder import encode_image_to_base64
-from lmms_eval.models.model_utils.usage_metrics import log_usage
+from lmms_eval.models.model_utils.usage_metrics import log_usage, split_completion_tokens
 
 from ..base import ServerInterface
 from ..openai_endpoint import resolve_openai_api_base
@@ -16,8 +16,8 @@ from ..protocol import Request, Response, ServerConfig
 
 
 def _is_reasoning_model(model_name: str) -> bool:
-    """Reasoning models (gpt-5*, o1/o3/o4*) require max_completion_tokens and reject an explicit temperature."""
-    return model_name.startswith(("gpt-5", "o1", "o3", "o4"))
+    """Reasoning models (gpt-5*, gpt-6*, o1/o3/o4*) require max_completion_tokens and reject an explicit temperature."""
+    return model_name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
 
 
 def build_sampling_kwargs(config: ServerConfig) -> Dict[str, Any]:
@@ -107,21 +107,23 @@ class OpenAIProvider(ServerInterface):
 
                 # Log usage for token tracking
                 if self.use_client and hasattr(response, "usage") and response.usage:
+                    output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
                     log_usage(
                         model_name=model_used or config.model_name,
                         task_name=None,
                         input_tokens=getattr(response.usage, "prompt_tokens", 0) or 0,
-                        output_tokens=getattr(response.usage, "completion_tokens", 0) or 0,
-                        reasoning_tokens=0,
+                        output_tokens=output_tokens,
+                        reasoning_tokens=reasoning_tokens,
                         source="judge",
                     )
                 elif not self.use_client and isinstance(usage, dict):
+                    output_tokens, reasoning_tokens = split_completion_tokens(usage)
                     log_usage(
                         model_name=model_used or config.model_name,
                         task_name=None,
                         input_tokens=usage.get("prompt_tokens", 0) or 0,
-                        output_tokens=usage.get("completion_tokens", 0) or 0,
-                        reasoning_tokens=0,
+                        output_tokens=output_tokens,
+                        reasoning_tokens=reasoning_tokens,
                         source="judge",
                     )
 

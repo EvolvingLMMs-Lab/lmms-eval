@@ -5,6 +5,8 @@ import re
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 LETTERS = "ABCDEFG"
 
 
@@ -52,17 +54,14 @@ def openxvqa_doc_to_target(doc):
 
 def _extract_answer(response, choices):
     """Extract answer letter from model response."""
-    num_choices = len(choices)
-    valid_letters = list(LETTERS[:num_choices])
-    last_letter = valid_letters[-1]
-
-    response = response.replace("answer", "").replace("Answer", "")
-    pred_answer = re.findall(rf"[\(\ ]*([{valid_letters[0]}-{last_letter}])[\)\ ]*", response)
-
-    if pred_answer:
-        pred_letter = pred_answer[0].strip()
-        if pred_letter in valid_letters:
-            return valid_letters.index(pred_letter)
+    valid_letters = list(LETTERS[: len(choices)])
+    pred_letter = extract_final_mcq_answer(response, valid_letters)
+    if not pred_letter:
+        # Only a letter that stands alone, not the "B" of "Based on the image".
+        match = re.search(rf"(?<![A-Za-z])[{''.join(valid_letters)}](?![A-Za-z])", response)
+        pred_letter = match.group(0) if match else ""
+    if pred_letter:
+        return valid_letters.index(pred_letter)
 
     # Fallback: match option text
     for idx, opt in enumerate(choices):

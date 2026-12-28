@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import shutil
 import tempfile
@@ -30,6 +31,7 @@ from lmms_eval.models.model_utils.usage_metrics import (
     get_running_totals,
     is_budget_exceeded,
     log_usage,
+    split_completion_tokens,
 )
 from lmms_eval.protocol import ChatMessages
 
@@ -42,6 +44,14 @@ def _turn_text(response) -> str:
     if choices and getattr(choices[0], "finish_reason", None) == "tool_calls" and getattr(choices[0].message, "tool_calls", None):
         return getattr(choices[0].message, "content", None) or ""
     return require_chat_message_text(response)
+
+
+def _parse_tool_arguments(arguments: Optional[str]) -> dict:
+    """Parse the arguments of a tool call as JSON. The model wrote them, so never evaluate them as code."""
+    parsed = json.loads(arguments or "{}")
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Tool call arguments must be a JSON object, got {type(parsed).__name__}")
+    return parsed
 
 
 @register_model("async_openai")
@@ -245,9 +255,7 @@ class AsyncOpenAIChat(lmms):
         reasoning_tokens = 0
         if hasattr(response, "usage") and response.usage:
             input_tokens = getattr(response.usage, "prompt_tokens", 0) or 0
-            output_tokens = getattr(response.usage, "completion_tokens", 0) or 0
-            if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details:
-                reasoning_tokens = getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+            output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
         total_input_tokens += input_tokens
         total_output_tokens += output_tokens
         total_reasoning_tokens += reasoning_tokens
@@ -279,7 +287,7 @@ class AsyncOpenAIChat(lmms):
                 eval_logger.debug("Calling tool with MCP client")
                 for call in message.tool_calls:
                     eval_logger.debug(f"Calling {call.function.name}...")
-                    result = await self.mcp_client.run_tool(call.function.name, eval(call.function.arguments))
+                    result = await self.mcp_client.run_tool(call.function.name, _parse_tool_arguments(call.function.arguments))
                     all_response += f"<tool_call>{call.function.name} {call.function.arguments}</tool_call></tool_response>"
                     tool_messages.append({"role": "tool", "tool_call_id": call.id, "name": call.function.name, "content": []})
                     for content in result.content:
@@ -306,9 +314,7 @@ class AsyncOpenAIChat(lmms):
             reasoning_tokens = 0
             if hasattr(response, "usage") and response.usage:
                 input_tokens = getattr(response.usage, "prompt_tokens", 0) or 0
-                output_tokens = getattr(response.usage, "completion_tokens", 0) or 0
-                if hasattr(response.usage, "completion_tokens_details") and response.usage.completion_tokens_details:
-                    reasoning_tokens = getattr(response.usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+                output_tokens, reasoning_tokens = split_completion_tokens(response.usage)
             total_input_tokens += input_tokens
             total_output_tokens += output_tokens
             total_reasoning_tokens += reasoning_tokens

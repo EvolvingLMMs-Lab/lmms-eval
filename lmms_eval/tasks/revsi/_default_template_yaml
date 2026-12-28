@@ -45,4 +45,4 @@ lmms_eval_specific_kwargs:
     mcq_post_prompt: "Answer with the option's letter from the given choices directly."
     nq_post_prompt: "Answer the question using a single integer or decimal number."
 metadata:
-  - version: 1.0
+  version: 1.0

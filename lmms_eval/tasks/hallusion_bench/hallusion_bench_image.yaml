@@ -40,4 +40,4 @@ metric_list:
   #  aggregation: !function evaluate_hb.hb_aggregation_result_fAcc_intern
   #  higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

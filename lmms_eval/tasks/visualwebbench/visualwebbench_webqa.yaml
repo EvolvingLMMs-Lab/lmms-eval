@@ -16,7 +16,7 @@ lmms_eval_specific_kwargs:
     post_prompt: ''
     pre_prompt: ''
 metadata:
-- version: 0.0
+  version: 0.0
 metric_list:
 - metric: f1_score
   aggregation: !function utils.visualwebbench_f1_score_aggregate

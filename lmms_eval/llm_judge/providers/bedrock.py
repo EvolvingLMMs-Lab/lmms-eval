@@ -100,11 +100,14 @@ class BedrockProvider(ServerInterface):
                     inferenceConfig=inference_config,
                 )
 
-                content = response["output"]["message"]["content"][0]["text"]
+                output_blocks = response["output"]["message"]["content"]
+                content = "".join(block["text"] for block in output_blocks if isinstance(block, dict) and isinstance(block.get("text"), str)).strip()
+                if not content:
+                    raise ValueError("Bedrock returned no text content in response")
                 usage = response.get("usage", {})
 
                 return Response(
-                    content=content.strip(),
+                    content=content,
                     model_used=config.model_name,
                     usage={
                         "prompt_tokens": usage.get("inputTokens", 0),
