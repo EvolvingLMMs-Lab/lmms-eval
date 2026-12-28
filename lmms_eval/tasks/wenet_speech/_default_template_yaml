@@ -1,6 +1,7 @@
 dataset_path: lmms-lab-audio/WenetSpeech
 dataset_kwargs:
   token: True
+  revision: 0a29edf1d0033316fb5b0926fabe289c04c3c1d7
 doc_to_target: "text"
 doc_to_visual: !function utils.wenet_speech_doc_to_audio
 doc_to_text: !function utils.wenet_speech_doc_to_text
