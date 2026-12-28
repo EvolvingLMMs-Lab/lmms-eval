@@ -147,3 +147,34 @@ def test_single_number_inside_an_expression_is_not_its_value(ref, digit):
 def test_value_after_a_relation_sign_keeps_its_tolerance(response):
     assert score(["\\boxed{184.3}"], response) == 1.0
     assert score(["\\boxed{190}"], response) == 0.0
+
+
+@pytest.mark.parametrize(
+    "ref, response, expected",
+    [
+        ("$T = 2 \\pi \\sqrt{\\frac{I}{M g d}}$", "2 \\pi \\sqrt{\\frac{I}{M g d}}", 1.0),
+        ("$T = 2 \\pi \\sqrt{\\frac{I}{M g d}}$", "2 \\pi \\sqrt{\\frac{M g d}{I}}", 0.0),
+        ("$T = 2 \\pi \\sqrt{\\frac{I}{M g d}}$", "2", 0.0),
+        ("$F_{\\text{drag}} = 6 \\pi \\eta a v$", "6\\,\\pi\\,\\eta a v", 1.0),
+        ("$F_{\\text{drag}} = 6 \\pi \\eta a v$", "6 \\pi \\eta a / v", 0.0),
+        ("$F_{\\text{drag}} = 6 \\pi \\eta a v$", "6", 0.0),
+        ("$\\varphi_{0} = +4 \\pi C_{m} G$", "4 \\pi C_m G", 1.0),
+        ("$\\varphi_{0} = +4 \\pi C_{m} G$", "-4 \\pi C_m G", 0.0),
+        ("$0.42 R$", "0.4202 R", 1.0),
+        ("$0.42 R$", "0.45 R", 0.0),
+        ("$0.42 R$", "0.42", 0.0),
+        ("$\\gamma = 2$", "2 \\pi r", 0.0),
+    ],
+)
+def test_number_at_the_start_of_a_formula_is_not_its_value(ref, response, expected):
+    assert score([f"\\boxed{{{ref}}}"], f"Final Answer: \\boxed{{{response}}}") == expected
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["K", "\\,\\mathrm{m}", "\\ \\mathrm{km/h}", "\\,\\mu\\mathrm{m}", "\\text{ N}\\cdot\\text{m}", "\\,\\Omega", "~{\\rm kg}", "\\text{ MeV}", "\\text{ degrees}", "^{\\circ}", "^\\circ\\text{C}", "\\%"],
+)
+def test_units_after_a_number_are_optional(unit):
+    assert score(["\\boxed{184.3}"], f"Final Answer: \\boxed{{184.3{unit}}}") == 1.0
+    assert score([f"\\boxed{{$184.3{unit}$}}"], "Final Answer: \\boxed{184.3}") == 1.0
+    assert score(["\\boxed{184.3}"], f"Final Answer: \\boxed{{190{unit}}}") == 0.0
