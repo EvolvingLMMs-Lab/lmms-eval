@@ -9,7 +9,6 @@ doc_to_target: "answer"
 generation_kwargs:
   until:
     - "Q:"
-    - "\n\n"
   do_sample: true
   temperature: 0.2
 repeats: 64
