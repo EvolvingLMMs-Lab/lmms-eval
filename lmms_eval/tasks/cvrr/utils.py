@@ -40,7 +40,7 @@ if API_TYPE == "openai":
 # Can only work correctly with video llm
 def cvrr_doc_to_visual(doc):
     # Unzip all the zip files to HF HOME cache dir
-    HF_HOME = os.environ["HF_HOME"]
+    HF_HOME = os.path.expanduser(os.getenv("HF_HOME", "~/.cache/huggingface"))
     cache_dir = config["dataset_kwargs"]["cache_dir"]
     cache_dir = os.path.join(HF_HOME, cache_dir)
     cache_dir = os.path.join(cache_dir, "CVRR-ES")
