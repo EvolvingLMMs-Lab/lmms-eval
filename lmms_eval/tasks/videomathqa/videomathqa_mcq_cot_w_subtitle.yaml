@@ -35,4 +35,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "First please perform reasoning, and think step by step to provide best answer to the following question with the option's letter (A, B, C, D or E) from the given choices."
 metadata:
-  version: 0.0
+  version: 0.1

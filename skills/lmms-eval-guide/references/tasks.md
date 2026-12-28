@@ -60,7 +60,7 @@ lmms_eval_specific_kwargs:
 reasoning_tags: [["<think>", "</think>"]]  # or: none
 
 metadata:
-  - version: 0.0
+  version: 0.0
 
 ## utils.py Implementation
 

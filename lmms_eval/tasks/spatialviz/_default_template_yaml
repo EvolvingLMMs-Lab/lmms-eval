@@ -23,6 +23,7 @@ dataset_kwargs:
   cache_dir: SpatialViz
   force_download: true
 
-# metadata:
+metadata:
+  version: 0.1
 #   strategy: CoT # ['Direct', 'CoT']
 #   use_lmms_judge: False

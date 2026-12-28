@@ -20,4 +20,4 @@ aggregate_metric_list:
     weight_by_size: true
     filter_list: flexible-extract
 metadata:
-  version: 1.0
+  version: 1.1
