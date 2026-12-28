@@ -109,14 +109,10 @@ def emma_doc_to_text(doc):
 
 
 def emma_doc_to_visual(doc, lmms_eval_specific_kwargs=None):
-    res_dict = build_query(doc)
-    if config["metadata"]["interleaved_format"]:  # ON DEVELOPMENT
-        pass
-    else:
-        image_tokens = re.findall(r"<image_\d+>", res_dict["query"])
-        image_tokens = sorted(list(set([image_token.strip("<>").replace(" ", "_") for image_token in image_tokens])))
-        visual = [doc[image_token].convert("RGB") for image_token in image_tokens]
-        return visual
+    # EMMA-mini builds its chat messages from these visuals, even though
+    # the full EMMA task uses its own interleaved message builder.
+    image_keys = set(re.findall(r"<(image_\d+)>", emma_doc_to_text(doc)))
+    return [doc[key].convert("RGB") for key in sorted(image_keys)]
 
 
 def emma_doc_to_messages(doc, lmms_eval_specific_kwargs=None):
