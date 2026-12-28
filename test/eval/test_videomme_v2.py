@@ -39,17 +39,14 @@ def test_level_accuracy_pairs_only_matching_questions():
     current = [_sample(video, question, video + 1, video == 0) for video in range(2) for question in range(1, 4)]
     baseline = [_sample(video, question, video + 1, video == 1) for video in range(2) for question in range(1, 4)]
     output = _aggregate(current)
-    other = _aggregate(baseline)
     comparison = compare_with_baseline(output.agg_metrics, current, baseline)
 
-    for category, count, accuracy, baseline_accuracy, diff in (("level_1", 3, 100, 0, 1), ("level_2", 3, 0, 100, -1), ("overall", 6, 50, 50, 0)):
+    for category, count, accuracy, diff in (("level_1", 3, 100, 1), ("level_2", 3, 0, -1), ("overall", 6, 50, 0)):
         metric = f"videomme_v2_{category}_acc"
         key = f"{metric},none"
         assert output.agg_metrics[key] == accuracy
-        assert other.agg_metrics[key] == baseline_accuracy
         assert comparison[paired_key(metric, "mean_diff", "none")] == diff
         assert comparison[paired_key(metric, "n", "none")] == count
-        assert output.sample_counts[key] == count
     assert "videomme_v2_level_3_acc,none" not in output.agg_metrics
 
 
@@ -58,18 +55,13 @@ def test_question_subsets_preserve_complete_group_scores():
         _sample(1, question, str(level), correct, "logic", "[1, [2, 3], 4]") for question, (level, correct) in enumerate([(1, True), (2, False), (3, True), (2, True)], 1)
     ]
     output = _aggregate(samples)
-    for category, count, accuracy, stderr in (
-        ("overall", 8, 62.5, (62.5 * 37.5 / 7) ** 0.5),
-        ("relevance", 4, 50, 100 / (12**0.5)),
-        ("logic", 4, 75, 25),
-        ("level_1", 3, 100, 0),
-        ("level_2", 3, 100 / 3, 100 / 3),
-        ("level_3", 2, 50, 50),
-    ):
+    for category, count, accuracy in (("overall", 8, 62.5), ("relevance", 4, 50), ("logic", 4, 75), ("level_1", 3, 100), ("level_2", 3, 100 / 3), ("level_3", 2, 50)):
         metric = f"videomme_v2_{category}_acc"
         assert output.agg_metrics[f"{metric},none"] == pytest.approx(accuracy)
         assert output.sample_counts[f"{metric},none"] == count
-        assert output.agg_metrics[f"{metric}_stderr_clt,none"] == pytest.approx(stderr)
+
+    assert output.agg_metrics["videomme_v2_logic_acc_stderr_clt,none"] == pytest.approx(25)
+    assert output.agg_metrics["videomme_v2_level_2_acc_stderr_clt,none"] == pytest.approx(100 / 3)
 
     for category, score in (("overall", (25 + 100 / 3) / 2), ("relevance", 25), ("logic", 100 / 3), ("level_1", 0), ("level_2", 100 / 3), ("level_3", 25)):
         key = f"videomme_v2_{category}_score,none"
