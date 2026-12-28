@@ -54,11 +54,17 @@ computed there, so this task derives it from the `problem_type` field.
 ### Comparing sample logs
 
 Since task version 1.1, each metric's `score` is the value used for its standard error
-and paired test. Malformed questions omit the wellformed metric. Aggregate scores are
-unchanged. For `--baseline`, regenerate older logs before comparing strict or format
-accuracy. Version 1.0 stored overall accuracy in both `score` fields. Overall and
-per-perspective scores remain compatible. A new run paired with an old baseline uses
-only the wellformed rows present in both logs for wellformed accuracy.
+and paired test. Malformed questions omit the wellformed metric. Version 1.1 retained the
+version 1.0 aggregate scoring rules. For `--baseline`, regenerate version 1.0 logs before
+comparing strict or format accuracy. Version 1.0 stored overall accuracy in both `score`
+fields. Overall and per-perspective scores are compatible between versions 1.0 and 1.1.
+A version 1.1 run paired with a version 1.0 baseline uses only the wellformed rows present
+in both logs for wellformed accuracy.
+
+Since task version 1.2, strict and format accuracy use the original model reply.
+The task sets `reasoning_tags: none`, which overrides the CLI setting. Earlier runs
+with reasoning stripped could miss a valid format or score a different answer.
+Rescore saved replies before comparing across versions.
 
 ### Answer extraction
 
@@ -71,11 +77,13 @@ with `==`, after the official `"Therefore the final answer is: "` special case. 
 normalisation. A completion of `<answer>B.</answer>` against a gold of `<answer>B</answer>`
 scores **zero** under this metric, and that is upstream behaviour, not a bug to repair.
 
-`longvideo_reason_overall_accuracy` runs the official extraction first and only falls back
-when it does not yield an offered option letter: `\boxed{X}`, then the shared
-`extract_mcq_answer` cascade. Every layer is additive, so a completion the official parser
-already resolves is returned unchanged and `overall >= strict` holds by construction.
+`longvideo_reason_overall_accuracy` removes `<think>`, `<thinking>` and `<analysis>`
+blocks before running the official extractor. If it cannot recover an offered letter,
+it tries `\boxed{X}` and then the shared `extract_mcq_answer` cascade.
 Letters the example does not actually offer are always rejected.
+
+Either metric can be higher. For `<think><answer>A</answer></think><answer>B</answer>`,
+strict reads A and overall reads B. If the gold answer is A, only strict scores a hit.
 
 **The fallback is scoped to the `<answer>` span before it is tried on the whole completion,
 and that ordering is load-bearing.** `extract_mcq_answer` ranks "the text starts with a
