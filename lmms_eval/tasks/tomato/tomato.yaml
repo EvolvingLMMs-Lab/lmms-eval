@@ -8,7 +8,7 @@ test_split: test
 output_type: generate_until
 doc_to_visual: !function utils.tomato_doc_to_visual
 doc_to_text: !function utils.tomato_doc_to_text
-doc_to_target: utils.tomato_doc_to_target
+doc_to_target: "{{'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[answer]}}"
 generation_kwargs:
   max_new_tokens: 1024
   temperature: 0

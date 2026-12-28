@@ -10,7 +10,7 @@ generation_kwargs:
 output_type: generate_until
 doc_to_visual: !function utils.spatialviz_doc_to_visual
 doc_to_text: !function utils.spatialviz_doc_to_text
-doc_to_target: utils.spatialviz_doc_to_target
+doc_to_target: "Answer"
 process_results: !function utils.spatialviz_process_results
 
 metric_list:
