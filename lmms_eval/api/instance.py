@@ -1,3 +1,4 @@
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -77,6 +78,25 @@ def unwrap_generation_output(output: Any) -> Tuple[Any, Optional[TokenCounts]]:
         return output, None
 
     return str(output), None
+
+
+@dataclass(frozen=True)
+class PreparedText:
+    """A single user turn bound to one request's sampled context."""
+
+    context: str
+    original: Callable
+
+    def __call__(self, doc: dict) -> list[dict]:
+        return [{"role": "user", "content": [{"type": "text", "text": self.context}]}]
+
+
+def batch_message_callbacks(callbacks: tuple[Callable, ...]) -> Iterator[Callable]:
+    """Use each prepared prompt and retain the first callback for legacy inputs."""
+    first = callbacks[0]
+    if isinstance(first, PreparedText):
+        first = first.original
+    return (fn if isinstance(fn, PreparedText) else first for fn in callbacks)
 
 
 @dataclass
