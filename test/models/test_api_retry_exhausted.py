@@ -50,6 +50,7 @@ if importlib.util.find_spec("tqdm") is None:
     _tqdm_stub.tqdm = _DummyTqdm
     sys.modules["tqdm"] = _tqdm_stub
 
+from lmms_eval.api.instance import REQUEST_FAILED_PREFIX  # noqa: E402
 from lmms_eval.models.simple import claude as claude_module  # noqa: E402
 from lmms_eval.models.simple import qwen_vl_api as qwen_module  # noqa: E402
 
@@ -154,7 +155,7 @@ def test_qwen_vl_api_retry_exhausted_does_not_duplicate_previous_response():
     ):
         results = model.generate_until(requests)
 
-    assert results == ["first answer", ""]
+    assert results == ["first answer", f"{REQUEST_FAILED_PREFIX} after 5 retries]"]
 
 
 def test_qwen_vl_api_retry_exhausted_on_first_request():
@@ -175,7 +176,8 @@ def test_qwen_vl_api_retry_exhausted_on_first_request():
     ):
         results = model.generate_until([_make_request("q1", 0)])
 
-    assert results == [""]
+    assert results == [f"{REQUEST_FAILED_PREFIX} after 5 retries]"]
+    assert fake_call.call_count == 5
 
 
 def test_claude_succeeds_after_transient_failures():
@@ -214,7 +216,7 @@ def test_qwen_vl_api_succeeds_after_transient_failures():
     model.system_prompt = ""
     model._rank = 0
     model._world_size = 1
-    model.task_dict = {"dummy_task": {"test": {0: {}, 1: {}}}}
+    model.task_dict = {"dummy_task": {"test": {0: {}, 1: {}, 2: {}}}}
 
     fake_call = MagicMock(
         side_effect=[
@@ -222,6 +224,7 @@ def test_qwen_vl_api_succeeds_after_transient_failures():
             RuntimeError("boom"),
             {"output": {"choices": [{"message": {"content": [{"text": "late answer"}]}}]}},
             {"output": {"choices": [{"message": {"content": [{"text": "next answer"}]}}]}},
+            {"output": {"choices": [{"message": {"content": [{"text": ""}]}}]}},
         ]
     )
     fake_dashscope = SimpleNamespace(MultiModalConversation=SimpleNamespace(call=fake_call))
@@ -230,7 +233,7 @@ def test_qwen_vl_api_succeeds_after_transient_failures():
         patch.object(qwen_module, "dashscope", fake_dashscope, create=True),
         patch.object(qwen_module.time, "sleep"),
     ):
-        results = model.generate_until([_make_request("q1", 0), _make_request("q2", 1)])
+        results = model.generate_until([_make_request("q1", 0), _make_request("q2", 1), _make_request("q3", 2)])
 
-    assert results == ["late answer", "next answer"]
-    assert fake_call.call_count == 4
+    assert results == ["late answer", "next answer", ""]
+    assert fake_call.call_count == 5
