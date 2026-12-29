@@ -683,25 +683,21 @@ v0.7 moves reasoning tag stripping into the evaluator pipeline itself. It works 
 
 ### 10.1 How It Works
 
-Stripping runs in `evaluator.py` **after** the filter pipeline and **before** `process_results()`. Both raw and cleaned outputs are preserved:
+Stripping runs in `evaluator.py` after filtering and before scoring. For a single text request in v0.7.5:
 
 ```
-Model.generate_until()  ->  raw output (with <think>)
+Model.generate_until() -> raw generations (req.resps) -> JSONL resps (unless redundant)
     |
-Filter pipeline  ->  filtered_resps (initial)
+Filter pipeline
     |
-strip_reasoning_tags()  (in evaluator.py)
-    |-> resps = pre-strip value (preserved for analysis)
-    |-> filtered_resps = clean text (used for scoring)
+strip_reasoning_tags() (if enabled)
     |
-process_results(doc, filtered_resps)  ->  metric scores
+Per-request results: ["cat"]
+    |-> process_results(doc, ["cat"]) -> metric scores
+    `-> JSONL writer -> "filtered_resps": "cat"
 ```
 
-This design means:
-
-- **Models return raw output** — no model file needs to handle tag stripping.
-- **Scoring is clean** — `process_results()` never sees `<think>` tokens.
-- **Analysis is preserved** — the raw chain-of-thought remains available in `--log_samples` output.
+With tag stripping enabled, v0.7.4 took `resps` from the filter result saved **before stripping**; without that saved value it fell back to `req.resps`. An answer-extraction filter could therefore discard the original text before it was logged. In v0.7.5, `resps` comes from `req.resps`, the generations **before filtering**.
 
 ### 10.2 Usage
 
@@ -738,34 +734,33 @@ Set to `none` or `false` to disable stripping for a specific task.
 
 ### 10.4 JSONL Log Output Fields
 
-When `--log_samples` is enabled, each JSONL line contains these fields:
+With `--log_samples`, common fields in a JSONL record include:
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `doc_id` | `int` | Index of the document within the dataset split. |
 | `input` | `str` | The prompt/context string sent to the model. |
 | `target` | `str` | Ground-truth answer from `doc_to_target()`. |
-| `resps` | `list` | Raw model output **before** reasoning tag stripping. Preserves `<think>` blocks for chain-of-thought analysis. Omitted when identical to `filtered_resps`. |
-| `filtered_resps` | `list` | Model output **after** filter pipeline + reasoning tag stripping. This is what `process_results()` scores. |
+| `resps` | `str` or `list` (optional) | In v0.7.5, a single request keeps its list of raw generations, including repeats. The pre-strip value in v0.7.4 could instead be a string. Omitted when redundant. |
+| `filtered_resps` | `str` or `list` | Filtered result after any tag stripping. A single text answer is a string; a list-valued filter result stays a list. Multiple requests keep one result per request, in order. |
 | `doc_hash` | `str` | SHA-256 hash of the document JSON for deduplication and cross-run alignment. |
 | `<metric>` | `float/int` | Per-sample metric scores (e.g., `exact_match`, `acc`). Keys depend on the task. |
 
-Example record from a reasoning model:
+Selected fields for one text generation in v0.7.5:
 
 ```json [samples.jsonl]
 {
   "doc_id": 0,
   "input": "What is shown in this image?\nAnswer with a single word.",
   "target": "cat",
-  "resps": [["<think>\nThe image shows a small furry animal sitting on a windowsill...\n</think>\ncat"]],
-  "filtered_resps": ["cat"],
-  "doc_hash": "a1b2c3d4e5...",
+  "resps": ["<think>\nThe image shows a small furry animal sitting on a windowsill...\n</think>\ncat"],
+  "filtered_resps": "cat",
   "exact_match": 1.0
 }
 ```
 
 ::note
-`resps` contains the full chain-of-thought and is useful for debugging reasoning behavior. `filtered_resps` is the canonical scored output — use it when computing or verifying metrics. When no stripping occurs, `resps` is omitted if identical to `filtered_resps`.
+The scorer received `["cat"]`, not `"cat"`. To rescore from JSONL, restore the list of per-request results and the types the task expects: numbers and booleans in the response fields are written as strings. See the [sample log guide](../getting-started/commands.md#example-jsonl-record).
 ::
 
 ### 10.5 Implementation Details
@@ -841,39 +836,35 @@ Concurrency tracking state lives in `_AdaptiveConcurrencyTracker` (a dataclass) 
 
 ## 12. Flattened JSONL Log Output
 
-With `--log_samples` enabled, the per-sample JSONL files previously wrote `resps` and `filtered_resps` as doubly-nested lists:
+The outer list groups requests (`Instance` objects) for one document. Suppose a filter extracts `cat` from a single generation with reasoning tag stripping disabled. Before serialization, the response fields are:
 
 ```json
-{"resps": [["The answer is cat"]], "filtered_resps": [["cat"]]}
+{"resps": [["The answer is cat"]], "filtered_resps": ["cat"]}
 ```
 
-The outer list groups multiple `Instance` objects per document (e.g., one per choice in multiple-choice tasks). For the dominant `generate_until` output type, there is always exactly one Instance per document, making the outer list redundant.
-
-v0.7 flattens the outer list at serialization time when it contains only a single element:
+The v0.7 writer removes the single-request wrapper from each field. The JSONL record contains:
 
 ```json
-{"resps": ["The answer is cat"], "filtered_resps": ["cat"]}
+{"resps": ["The answer is cat"], "filtered_resps": "cat"}
 ```
 
 ### 12.1 When Flattening Applies
 
-| Output Type | Instances per Doc | Before | After |
-|-------------|-------------------|--------|-------|
-| `generate_until` | 1 | `[["text"]]` | `["text"]` |
-| `generate_until_multi_round` | 1 | `[["text"]]` | `["text"]` |
-| `loglikelihood` (MCQ) | N (one per choice) | `[["a"], ["b"], ...]` | `[["a"], ["b"], ...]` (unchanged) |
+| Requests per document | Filter result per request | `filtered_resps` before writing | `filtered_resps` in JSONL |
+|-----------------------|---------------------------|---------------------------------|---------------------------|
+| 1 | Text | `["cat"]` | `"cat"` |
+| 1 | List | `[["cat"]]` | `["cat"]` |
+| 2 | Text | `["cat", "dog"]` | `["cat", "dog"]` |
 
-::note
-Flattening only removes the outer wrapper when there is exactly one Instance. Multi-choice tasks with multiple Instances per document remain untouched.
-::
+Only the request wrapper is removed. A filter can return a list even for one request; multiple requests (for example, one per answer choice) keep their outer list.
 
 ### 12.2 Deduplication with Flattened Format
 
-The existing dedup logic (omit `resps` when identical to `filtered_resps`) continues to work with the flattened format. After flattening, the two fields are compared directly — if they match, `resps` is omitted from the JSONL record to save space.
+After flattening, the writer omits `resps` if it equals `filtered_resps` or if `resps` is a one-element list whose element equals `filtered_resps`. For example, `"resps": ["cat"]` is redundant when `filtered_resps` is `"cat"`.
 
 ### 12.3 Implementation
 
-The flattening happens in `evaluation_tracker.py` during JSONL serialization, not in the evaluator core. In-memory data structures (`logged_samples`) retain the original nested format so existing consumers (wandb logger, logging utilities) continue to work without changes.
+Flattening happens in `evaluation_tracker.py` during JSONL serialization. It does not change the list of per-request results passed to `process_results()`.
 
 ---
 

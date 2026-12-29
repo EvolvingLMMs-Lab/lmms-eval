@@ -12,6 +12,7 @@ import yaml
 from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 NUM_SECONDS_TO_SLEEP = 5
@@ -101,16 +102,11 @@ def get_chat_response(base64_image, prompt, max_retries=5, wait_time=10):
             response_data = response.json()
             # print(response_data)
             return require_chat_message_text(response_data), GPT_EVAL_MODEL_NAME
-        except requests.exceptions.RequestException as e:
-            eval_logger.error(f"Request failed on attempt {attempt + 1}: {e}")
-            time.sleep(wait_time)
-            if attempt == max_retries - 1:
-                eval_logger.error(f"Failed to get response after {max_retries} attempts")
-                return "", GPT_EVAL_MODEL_NAME
         except Exception as e:
-            eval_logger.error(f"Error on attempt {attempt + 1}: {e}")
+            eval_logger.error(f"Request failed on attempt {attempt + 1}: {e}")
+            if attempt == max_retries - 1:
+                raise JudgeCallError(f"wild_vision_bench judge failed after {max_retries} attempts: {e}") from e
             time.sleep(wait_time)
-            return "", GPT_EVAL_MODEL_NAME
 
 
 def image_to_base64(pil_image):

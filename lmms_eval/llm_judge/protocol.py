@@ -9,6 +9,10 @@ DEFAULT_NUM_RETRIES = 5
 DEFAULT_RETRY_DELAY = 10  # seconds
 
 
+class JudgeCallError(RuntimeError):
+    """A judge call still failed after its retries. It must stop the run: it is not a wrong answer."""
+
+
 @dataclass
 class ServerConfig:
     """Configuration for judge models"""

@@ -5,6 +5,8 @@ from pathlib import Path
 import yaml
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+
 hf_home = os.getenv("HF_HOME", "./~/.cache/huggingface")
 # hf_home="/share/junjie/shuyan/lmms-eval/~/.cache/huggingface"
 base_cache_dir = os.path.expanduser(hf_home)
@@ -63,9 +65,8 @@ def mlvu_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 
 
 def extract_characters_regex(s, choices=None):
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    return extract_mcq_answer(s, choices=choices or ["A", "B", "C", "D"])
+    choices = choices or ["A", "B", "C", "D"]
+    return extract_final_mcq_answer(s, choices) or extract_mcq_answer(s, choices)
 
 
 def mlvu_choices(doc):

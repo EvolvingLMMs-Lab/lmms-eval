@@ -14,7 +14,7 @@ MetricRecord = dict[str, Any]
 
 CACHE_DIR_NAME = "longvideo_reason"
 VIDEO_ENV_VARS = ("LONGVIDEO_REASON_VIDEO_DIR", "LONGVIDEO_REASON_ROOT")
-REASONING_TAG_PAIRS = [["<think>", "</think>"], ["<thinking>", "</thinking>"]]
+REASONING_TAG_PAIRS = [["<think>", "</think>"], ["<thinking>", "</thinking>"], ["<analysis>", "</analysis>"]]
 
 # The four reasoning perspectives the paper reports. `problem_type` carries
 # exactly these four strings on all 1,000 test rows.
@@ -136,21 +136,13 @@ def extract_official_answer(response: str) -> str:
 
 
 def extract_longvideo_reason_answer(response: str, choices: Sequence[str]) -> str:
-    """Extract one offered option letter, preferring the official format.
-
-    Layered, most faithful first, and every layer is ADDITIVE: a completion the
-    official extractor already resolves to an offered letter is returned
-    unchanged, so this can only recover answers the official parser drops (a
-    trailing period, a \\boxed{} wrapper, a bare "The answer is C"). It can
-    never turn an official hit into a miss. That property is what makes
-    `overall_accuracy` >= `strict_accuracy` by construction.
-    """
-    official = extract_official_answer(response)
+    """Extract an offered letter from the final answer, ignoring reasoning blocks."""
+    text = strip_reasoning_tags(response or "", REASONING_TAG_PAIRS)
+    official = extract_official_answer(text)
     normalized = re.sub(r"[^A-Za-z]", "", official).upper()
     if len(normalized) == 1 and normalized in choices:
         return normalized
 
-    text = strip_reasoning_tags(response or "", REASONING_TAG_PAIRS)
     # SCOPE MATTERS. The shared extractor already ranks "the span starts with a
     # standalone choice letter" at its highest priority, which is exactly the
     # dominant answer form here ("B. A personal trainer guiding others'
@@ -174,7 +166,7 @@ def extract_longvideo_reason_answer(response: str, choices: Sequence[str]) -> st
 
 
 def longvideo_reason_process_results(doc: Document, results: Sequence[str]) -> dict[str, MetricRecord]:
-    """Parse a prediction and emit the overall, per-perspective and format records."""
+    """Emit each applicable metric with its own sample score."""
     problem_type = str(doc["problem_type"])
     if problem_type not in PROBLEM_TYPES:
         raise ValueError(f"Unknown LongVideo-Reason problem_type: {problem_type!r}")
@@ -201,13 +193,16 @@ def longvideo_reason_process_results(doc: Document, results: Sequence[str]) -> d
         "strict_score": strict_score,
         "format_score": float(bool(_FORMAT_PATTERN.match(prediction))),
     }
-    return {
+    # Standard errors and paired tests read each metric's score directly.
+    metrics = {
         "longvideo_reason_overall_accuracy": record,
-        "longvideo_reason_strict_accuracy": record,
-        "longvideo_reason_wellformed_accuracy": record,
-        "longvideo_reason_format_accuracy": record,
+        "longvideo_reason_strict_accuracy": {**record, "score": record["strict_score"]},
+        "longvideo_reason_format_accuracy": {**record, "score": record["format_score"]},
         f"longvideo_reason_{problem_type}_accuracy": record,
     }
+    if record["wellformed"]:
+        metrics["longvideo_reason_wellformed_accuracy"] = record
+    return metrics
 
 
 def _aggregate(results: Sequence[MetricRecord], key: str = "score", problem_type: str | None = None, wellformed_only: bool = False) -> float:

@@ -8,6 +8,6 @@ task: hd_epic_object_motion_stationary_object_localization
 process_docs: !function utils.filter_object_motion_stationary_object_localization
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: object_motion_stationary_object_localization
   description: "\"After the object <BBOX> seen at TIME is first moved, from which starting time does it remain static for >150s?\""

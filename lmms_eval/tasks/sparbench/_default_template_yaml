@@ -103,4 +103,4 @@ lmms_eval_specific_kwargs:
     mca_post_prompt: "Answer with the option's letter from the given choices directly."
     na_post_prompt: "Do not response anything other than a single number!"
 metadata:
-  - version: 0.0
+  version: 0.0

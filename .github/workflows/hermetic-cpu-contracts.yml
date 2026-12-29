@@ -43,9 +43,12 @@ jobs:
         run: >-
           uv run --no-sync python -m pytest -q -m "not gpu and not api"
           test/cli/test_cli_dispatch_parametrized.py
+          test/cli/test_failed_requests_exit.py
           test/models/test_model_registry_v2.py
           test/models/test_minicpm_ocr.py
+          test/models/test_api_retry_exhausted.py
           test/models/test_qwen3_vl_likelihood.py
+          test/models/test_wemm_video.py
           test/eval/test_protocol.py
           test/eval/test_request_construction_contract.py
           test/eval/test_metbench.py
@@ -58,6 +61,13 @@ jobs:
           test/eval/test_math_parser_dependencies.py
           test/eval/test_jev_provider.py
           test/eval/test_relax_exact_match_mcq.py
+          test/eval/test_regex_filter_empty_groups.py
+          test/tasks/test_mcq_final_answer_parsers.py
+          test/tasks/test_yaml_function_refs.py
+          test/tasks/test_yes_no_scorers.py
+          test/tasks/test_judge_call_failures.py
+          test/tasks/test_refcoco_rec_missing_box.py
+          test/tasks/test_internal_eval_judge.py
           test/entrypoints/test_job_scheduler_subprocess.py
           test/tui/test_server.py
           test/performance

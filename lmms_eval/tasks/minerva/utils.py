@@ -3,6 +3,7 @@ import random
 import re
 from collections import defaultdict
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.video_loader import get_video
 from lmms_eval.utils import eval_logger
 
@@ -49,6 +50,10 @@ def _gold_letter(doc):
 
 
 def _extract_choice_letter(text):
+    final_answer = extract_final_mcq_answer(str(text), OPTIONS)
+    if final_answer:
+        return final_answer
+
     cleaned = str(text).strip()
 
     explicit_pattern = re.compile(r"(?:answer|option)\s*(?:is|:)\s*([ABCDE])", re.IGNORECASE)

@@ -26,4 +26,4 @@ metric_list:
     aggregation: !function utils.temporalbench_caption_aggregate_results
     higher_is_better: true
 metadata:
-  - version: 1.0
+  version: 1.0

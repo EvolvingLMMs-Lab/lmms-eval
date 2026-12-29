@@ -30,4 +30,5 @@ metric_list:
     aggregation : !function utils_rec.screenspot_rec_center_acc
     higher_is_better : true
 metadata:
-  version: '0.0'
+  # Earlier versions could award false center hits to missing boxes at the origin.
+  version: '0.1'

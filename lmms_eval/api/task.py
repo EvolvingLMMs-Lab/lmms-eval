@@ -34,7 +34,7 @@ from tqdm import tqdm
 
 from lmms_eval import utils
 from lmms_eval.api import samplers
-from lmms_eval.api.instance import Instance
+from lmms_eval.api.instance import Instance, PreparedText
 from lmms_eval.api.registry import (
     AGGREGATION_REGISTRY,
     DEFAULT_METRIC_REGISTRY,
@@ -487,7 +487,7 @@ class Task(abc.ABC):
             cache_key += f"-fewshot_source{type(sampler).__qualname__}-{self.config.fewshot_split}"
         # A rank can keep the same IDs when filtering changes the total number of documents.
         if cache_requests:
-            cache_key += f"-docs{len(_docs)}"
+            cache_key += f"-split{split}-docs{len(_docs)}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None
@@ -1461,8 +1461,9 @@ class ConfigurableTask(Task):
         """
         return doc
 
-    def doc_to_text(self, doc):
-        doc_to_text = self.config.doc_to_text
+    def doc_to_text(self, doc, doc_to_text=None):
+        if doc_to_text is None:
+            doc_to_text = self.config.doc_to_text
 
         if type(doc_to_text) is int:
             return doc_to_text
@@ -1498,8 +1499,9 @@ class ConfigurableTask(Task):
             print(type(doc_to_text))
             raise TypeError
 
-    def doc_to_target(self, doc: dict) -> Union[int, str, list]:
-        doc_to_target = self.config.doc_to_target
+    def doc_to_target(self, doc: dict, doc_to_target=None) -> Union[int, str, list]:
+        if doc_to_target is None:
+            doc_to_target = self.config.doc_to_target
 
         if type(doc_to_target) is int:
             return doc_to_target
@@ -1640,7 +1642,8 @@ class ConfigurableTask(Task):
         return Instance(request_type=self.OUTPUT_TYPE, arguments=arguments, idx=0, **kwargs)
 
     # TODO: we add a full_docs interface here for some evaluations that needs to access the full datasets during process_results function. we may have better ways to handle this.
-    @retry(stop=(stop_after_attempt(5) | stop_after_delay(1200)), wait=wait_fixed(2))
+    # reraise: the run must stop with the real cause, such as a judge error, not with a RetryError.
+    @retry(stop=(stop_after_attempt(5) | stop_after_delay(1200)), wait=wait_fixed(2), reraise=True)
     def process_results(self, doc, results, full_docs=None):
         if self.OUTPUT_TYPE in ("generate_until", "generate_visual_cot"):
             if isinstance(results, list) and results and isinstance(results[0], list):
@@ -1817,6 +1820,16 @@ class ConfigurableTask(Task):
         return f"ConfigurableTask(task_name={getattr(self.config, 'task', None)},output_type={self.OUTPUT_TYPE},num_fewshot={getattr(self.config, 'num_fewshot', None)},repeats={getattr(self.config, 'repeats', None)})"
 
 
+def _has_media(feature: Any) -> bool:
+    if isinstance(feature, (Image, Audio, getattr(datasets, "Video", ()), PIL_Image.Image)):
+        return True
+    if isinstance(feature, dict):
+        return any(re.search(r"(^|_)(images?|imgs?|audio|video|frames?|media)(_|[0-9]|$)", name, re.IGNORECASE) or _has_media(value) for name, value in feature.items())
+    if isinstance(feature, (list, tuple)):
+        return any(_has_media(item) for item in feature)
+    return hasattr(feature, "feature") and _has_media(feature.feature)
+
+
 class ConfigurableMessagesTask(ConfigurableTask):
     _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tiff", ".webp"}
     _AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".webm"}
@@ -1959,7 +1972,19 @@ class ConfigurableMessagesTask(ConfigurableTask):
         else:
             # generate_until and generate_until_multi_round share the same shape;
             # the model side decides whether to invoke doc_to_messages with round_idx.
-            arguments = (ctx, self.doc_to_messages, copy.deepcopy(self.config.generation_kwargs), doc_id, self.config.task, split)
+            messages = self.doc_to_messages
+            if (
+                self.OUTPUT_TYPE == "generate_until"
+                and (getattr(self.config, "num_fewshot", None) or 0) > 0
+                and isinstance(ctx, str)
+                and self.config.doc_to_messages is None
+                and self.config.doc_to_visual is None
+                and self.config.doc_to_text is not None
+                and all(isinstance(data, datasets.Dataset) and not _has_media(data.features) for data in self.dataset.values())
+                and not _has_media((self.config.fewshot_config or {}).get("samples"))
+            ):
+                messages = PreparedText(ctx, messages)
+            arguments = (ctx, messages, copy.deepcopy(self.config.generation_kwargs), doc_id, self.config.task, split)
         return Instance(request_type=self.OUTPUT_TYPE, arguments=arguments, idx=0, task_name=self.config.task, doc_id=doc_id, **kwargs)
 
     def __repr__(self):

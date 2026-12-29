@@ -34,6 +34,8 @@ from typing import List, Optional
 
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -311,8 +313,9 @@ def hd_epic_process_results(doc: dict, results: List[str]) -> dict:
 
     response: str = results[0].strip()
 
-    # Extract the first uppercase letter A-Z from the response
-    match = re.search(r"[A-Z]", response.upper())
+    # Read the stated final answer, else the first letter A-Z of the response
+    final_answer = extract_final_mcq_answer(response, list(CHOICE_LETTERS[: len(doc["choices"])]))
+    match = re.search(r"[A-Z]", final_answer or response.upper())
     if match is None:
         pred_idx = -1
     else:

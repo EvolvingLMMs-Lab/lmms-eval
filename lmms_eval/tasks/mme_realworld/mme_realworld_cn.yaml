@@ -32,4 +32,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: "[UNUSED_TOKEN_146]user\n"
     post_prompt: " 根据图像选择上述多项选择题的最佳答案。只需回答正确选项的字母（A, B, C, D 或 E）。[UNUSED_TOKEN_145]\n[UNUSED_TOKEN_146]assistant\n"
 metadata:
-  - version: 0.0
+  version: 0.0

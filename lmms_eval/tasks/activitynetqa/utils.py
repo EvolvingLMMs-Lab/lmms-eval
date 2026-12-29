@@ -9,6 +9,7 @@ import yaml
 from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
@@ -36,7 +37,7 @@ if API_TYPE == "openai":
     }
 
 # Unzip all the zip files to HF HOME cache dir
-HF_HOME = os.environ["HF_HOME"]
+HF_HOME = os.path.expanduser(os.getenv("HF_HOME", "~/.cache/huggingface"))
 cache_dir = config["dataset_kwargs"]["cache_dir"]
 cache_dir = os.path.join(HF_HOME, cache_dir)
 cache_dir = os.path.join(cache_dir, "all_test")
@@ -119,13 +120,15 @@ def get_eval(question, answer, pred, max_tokens: int, retries: int = 5):
         "max_tokens": max_tokens,
     }
 
+    last_error = None
     for attempt in range(retries):
         try:
             response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
             response.raise_for_status()  # Raises HTTPError for bad responses
             try:
                 response_data = response.json()  # Attempt to parse JSON
-            except requests.exceptions.JSONDecodeError:
+            except requests.exceptions.JSONDecodeError as e:
+                last_error = e
                 eval_logger.error(f"JSON decode error on attempt {attempt + 1}. Response text: {response.text}")
                 continue  # Skip to next retry
             content = require_chat_message_text(response_data).strip()
@@ -133,21 +136,21 @@ def get_eval(question, answer, pred, max_tokens: int, retries: int = 5):
                 return content, response_data["model"]
         # Handle HTTP errors separately
         except requests.exceptions.HTTPError as e:
+            last_error = e
             eval_logger.error(f"HTTP error on attempt {attempt + 1}: {e}")
         # Handle other requests-related errors
         except requests.exceptions.RequestException as e:
+            last_error = e
             eval_logger.error(f"Request exception on attempt {attempt + 1}: {e}")
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Unexpected error on attempt {attempt + 1}: {e}")
 
         # Handle other unexpected errors
         if attempt < retries - 1:
             time.sleep(NUM_SECONDS_TO_SLEEP)
-        else:  # If this was the last attempt, log and return empty
-            eval_logger.error(f"All {retries} attempts failed.")
-            return "", ""
 
-    return "", ""
+    raise JudgeCallError(f"activitynetqa judge failed after {retries} attempts: {last_error}") from last_error
 
 
 class _FailedJudgeScore(list):
@@ -197,6 +200,8 @@ def activitynetqa_process_results(doc, result):
         # Assume get_eval returns a review and the model name, and parse_score parses this review
         review, model_name = get_eval(question, answer, pred, 64)
         scores = parse_score(review)
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
         review = "Failed to Get a Proper Review."
@@ -232,6 +237,8 @@ def activitynetqa_gpt_eval(results, args):
             # Assume get_eval returns a review and the model name, and parse_score parses this review
             review, model_name = get_eval(question, answer, pred, 64)
             scores = parse_score(review)
+        except JudgeCallError:
+            raise
         except Exception as e:
             eval_logger.error(f"Error for Question ID: {data_dict.get('question_id', 'Unknown')}: {e}")
             review = "Failed to Get a Proper Review."

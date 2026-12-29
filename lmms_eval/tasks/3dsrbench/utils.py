@@ -17,6 +17,8 @@ from typing import Optional
 import pandas as pd
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 # Category mapping from detailed categories to main categories
 CATEGORY_MAPPING = {
     "height_higher": "height",
@@ -155,6 +157,10 @@ def extract_answer(text: str) -> Optional[str]:
     """
     if not text:
         return None
+
+    final_answer = extract_final_mcq_answer(text, list("ABCD"))
+    if final_answer:
+        return final_answer
 
     text = text.strip()
 

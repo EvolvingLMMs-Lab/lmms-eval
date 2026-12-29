@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 eval_logger = logging.getLogger("lmms-eval")
@@ -116,6 +117,10 @@ def _template_match(pred: str, question_type: str) -> str:
         stated = extract_yes_no_answer(pred)
         if stated:
             return stated.upper()
+    else:
+        final_answer = extract_final_mcq_answer(pred, OPTIONS_MCQ)
+        if final_answer:
+            return final_answer
     pred = _rm_model_special(pred)
     valid_options = OPTIONS_YORN if question_type == "YORN" else OPTIONS_MCQ
 
@@ -199,7 +204,7 @@ def corecognition_process_results(doc: dict[str, Any], results: list[str]) -> di
     Uses template matching (MCQ/YORN) first; when template match fails and
     use_lmms_judge is True, calls LLM judge (reference: stare/utils.py).
     Args:
-        doc: Document containing ground truth answer and type (MC/TF)
+        doc: Document containing ground truth answer and question_type (MCQ/YORN)
         results: List containing model prediction
     Returns:
         Dictionary with accuracy metric
@@ -209,9 +214,8 @@ def corecognition_process_results(doc: dict[str, Any], results: list[str]) -> di
         pred = str(pred)
     ground_truth = str(doc["answer"]).strip()
     concept = doc.get("concept", "unknown")
-    # MC -> MCQ, TF -> YORN (yes/no)
-    qtype = (doc.get("type") or "MC").strip().upper()
-    question_type = "YORN" if qtype == "TF" else "MCQ"
+    # The dataset names the column `question_type` and its values MCQ and YORN (yes/no).
+    question_type = "YORN" if str(doc["question_type"]).strip().upper() == "YORN" else "MCQ"
 
     matched = _template_match(pred, question_type)
     if matched != "Fail":

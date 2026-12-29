@@ -175,7 +175,7 @@ class EvalClient:
             num_fewshot: Number of few-shot examples
             batch_size: Batch size for evaluation
             device: Device to run on (e.g., "cuda:0")
-            limit: Limit number of examples (for testing)
+            limit: Sample count or fraction. Zero is invalid. Omit or use -1 for all examples.
             gen_kwargs: Generation kwargs string
             log_samples: Whether to log individual samples
             predict_only: Only generate predictions, skip metrics

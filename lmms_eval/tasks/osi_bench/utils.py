@@ -11,6 +11,7 @@ import yaml
 from loguru import logger as eval_logger
 
 from lmms_eval.models.model_utils.load_video import import_decord
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 # Question categories
 # Numerical Answer (NA) categories
@@ -66,6 +67,10 @@ def extract_number_from_prediction(text):
 def extract_option_from_prediction(text):
     """Extract MCQ option letter (A-Z) from prediction text."""
     text = str(text)
+
+    final_answer = extract_final_mcq_answer(text, list("ABCD"))
+    if final_answer:
+        return final_answer
 
     # Try pattern: 答案是 A or Answer: A
     match = re.search(r'[\(\[A-Z]\s*答案是?[:：]?\s*\'?"?([A-Z])\'?"?', text, re.IGNORECASE)

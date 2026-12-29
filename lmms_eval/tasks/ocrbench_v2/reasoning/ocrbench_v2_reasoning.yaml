@@ -16,4 +16,4 @@ metric_list:
     aggregation: !function utils.ocrbench_v2_aggregate_accuracy
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

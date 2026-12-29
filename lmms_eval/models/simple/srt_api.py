@@ -16,7 +16,7 @@ from sglang.test.test_utils import (
 from tqdm import tqdm
 
 from lmms_eval.api.chat_response import require_chat_message_text
-from lmms_eval.api.instance import Instance
+from lmms_eval.api.instance import REQUEST_FAILED_PREFIX, Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 from lmms_eval.models.model_utils.load_video import import_decord
@@ -206,9 +206,9 @@ class SRT_API(lmms):
                 eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}.")
                 if attempt < 4:
                     await asyncio.sleep(NUM_SECONDS_TO_SLEEP)
-                else:  # If this was the last attempt, log and return empty string
+                else:  # If this was the last attempt, log and report the failure
                     eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}.")
-                    response_text = ""
+                    response_text = f"{REQUEST_FAILED_PREFIX} after 5 retries]"
 
         return response_text
 
@@ -269,9 +269,9 @@ class SRT_API(lmms):
                 eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}.")
                 if attempt < 4:
                     time.sleep(NUM_SECONDS_TO_SLEEP)
-                else:  # If this was the last attempt, log and return empty string
+                else:  # If this was the last attempt, log and report the failure
                     eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}.")
-                    response_text = ""
+                    response_text = f"{REQUEST_FAILED_PREFIX} after 5 retries]"
 
         eval_logger.info("Question:", contexts)
         eval_logger.info("Answer:", response_text)

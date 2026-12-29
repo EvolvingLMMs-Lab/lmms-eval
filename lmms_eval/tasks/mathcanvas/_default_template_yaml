@@ -23,4 +23,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "\nYour task is to answer the question above. Give step by step reasoning, and conclude all the answers (include sub-questions) at the end of your solution. If there are multiple sub-questions, format the final answers as <1>answer1</1><2>answer2</2>..."
 metadata:
-  - version: 0.0
+  version: 0.0

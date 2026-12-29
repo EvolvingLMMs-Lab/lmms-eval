@@ -8,6 +8,6 @@ task: hd_epic_recipe_following_activity_recognition
 process_docs: !function utils.filter_recipe_following_activity_recognition
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: recipe_following_activity_recognition
   description: "\"Which high-level activity did the participant do while completing recipe step X?\""

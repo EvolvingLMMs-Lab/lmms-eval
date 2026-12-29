@@ -29,7 +29,9 @@ Dataset configuration options:
 - **process_docs** (`Callable`, *optional*) — Optionally define a function to apply to each HF dataset split, to preprocess all documents before being fed into prompt template rendering or other evaluation steps. Can be used to rename dataset columns, or to process documents into a format closer to the expected format expected by a prompt template.
 
 Prompting / in-context formatting options:
-- **doc_to_messages** (Callable, *optional*) - A function that transform the data into messages with a dict. The protocol of the type of the dictionary can be found in `lmms_eval/protocol.py`. If the value is `None`, there will be an auto predefined `doc_to_messages` to be used for every dataset. For text-only tasks (`doc_to_visual` is `None`), the auto function puts the full few-shot context (task description + few-shot examples + current question) into the user turn, matching the `ctx` built by `build_all_requests`; for multimodal tasks it only prepends visuals ahead of `doc_to_text(doc)`. You are recommended to implement your own for full control. Examples can refer to `mmmu_val`
+- **doc_to_messages** (callable, optional) — Returns chat turns in the [message format](../../lmms_eval/protocol.py). See `mmmu_val` for an example.
+  - For automatic text-only `generate_until` tasks with few-shot examples, the user turn reuses the prepared context, including `--system_instruction`, the description, sampled examples and question. A request cache hit uses the stored examples.
+  - For automatic visual tasks, the chat callback reads the full document at inference. It places images at matching `<image>` markers in `doc_to_text` or puts the visuals before the question.
 - **doc_to_visual** (Union[Callable, str], *optional*) — Column name or function to process a sample into the appropriate visual input for the model.
 - **doc_to_text** (`Union[Callable, str]`, *optional*) — Column name or function to process a sample into the appropriate text input for the model. 
 
@@ -50,7 +52,7 @@ Scoring details:
 - **generation_kwargs** (`dict`, *optional*) — Auxiliary arguments for the `generate` function from HF transformers library. Advanced keyword arguments may not be supported for non-HF LM classes.
 
 Other:
-- **metadata** (`dict`, *optional*) — An optional field where arbitrary metadata can be passed. Most tasks should include a `version` key in this field that is used to denote the version of the yaml config. Other special metadata keys are: `num_fewshot`, to override the printed `n-shot` table column for a task.
+- **metadata** (`dict`, *optional*) — An optional field where arbitrary metadata can be passed. Most tasks should include a `version` key in this field that is used to denote the version of the yaml config. Write `metadata` as a mapping (`version: 0.0`): a version in a list (`- version: 0.0`) is not read, and the results then show `Yaml` as the version. Raise the version when a change to the task can change its scores. Other special metadata keys are: `num_fewshot`, to override the printed `n-shot` table column for a task.
 
 ## Using Yaml Configurations to Define Tasks
 
@@ -98,8 +100,6 @@ lmms_eval_specific_kwargs:
   qwen_vl:  
     pre_prompt: ""
     post_prompt: " Answer:"
-metadata:
-  - version: 0.0
 ```
 
 ### Embedded Python Code
@@ -273,7 +273,7 @@ metric_list:
     aggregation: !function utils.air_bench_aggregate_gpt_eval
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0
 ```
 
 Key differences for audio tasks:
@@ -317,7 +317,7 @@ doc_to_target: !function utils.seed_doc_to_mc_target
 metric_list:
   - metric: acc
 metadata:
-  - version: 0.0
+  version: 0.0
 ```
 
 **Multi-round-generation-based tasks:**

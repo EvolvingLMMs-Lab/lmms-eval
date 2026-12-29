@@ -455,10 +455,19 @@ class ResponseCache:
             simple_parse_args_string,
         )
 
-        # Normalize cache_root
-        if cache_root.endswith(".db"):
-            cache_root = os.path.dirname(os.path.abspath(cache_root))
-        cache_root = os.path.abspath(cache_root)
+        path = os.path.abspath(cache_root)
+        if cache_root.endswith(".db") and not os.path.isdir(path):
+            cache_root, db_name = os.path.split(path)
+        else:
+            cache_root, db_name = path, "cache.db"
+        target_db = os.path.join(cache_root, db_name)
+        runs_dir = _LAYERED_RUNS_DIRNAME
+        if db_name != "cache.db":
+            # Scope rank recovery and merge locks even when jobs reuse a run ID.
+            runs_dir = f"runs-{_short_hash(db_name)}"
+            legacy_db = os.path.join(cache_root, "cache.db")
+            if global_rank == 0 and not os.path.exists(target_db) and os.path.isfile(legacy_db):
+                eval_logger.warning(f"ResponseCache: starting a separate cache at {target_db}. Earlier versions used {legacy_db}; pass --use_cache {legacy_db} explicitly to reuse it.")
 
         # Task fingerprints — recursively process nested groups so subtasks
         # get proper fingerprints instead of falling back to empty strings.
@@ -525,15 +534,14 @@ class ResponseCache:
             # A restart must find unfinished rank shards even under a new job ID.
             identity = json.dumps([model_fp, task_fingerprints, world_size, eval_version], sort_keys=True)
             run_id = "omnicompass-" + hash_string(identity)[:24]
-        run_dir = os.path.join(cache_root, _LAYERED_RUNS_DIRNAME, run_id)
+        run_dir = os.path.join(cache_root, runs_dir, run_id)
         os.makedirs(run_dir, exist_ok=True)
 
         # Determine write paths based on FS type
-        target_db = os.path.join(cache_root, "cache.db")
         shared_db_path = target_db if os.path.exists(target_db) else None
 
         target_fs = detect_fs_type(cache_root)
-        local_scratch = _scratch_for(os.path.join(cache_root, "cache.db")) if target_fs != FsType.LOCAL else None
+        local_scratch = _scratch_for(target_db) if target_fs != FsType.LOCAL else None
 
         rank_db_name = f"rank_{global_rank}.db"
         rank_audit_name = f"rank_{global_rank}.audit.jsonl"
@@ -541,7 +549,7 @@ class ResponseCache:
         if local_scratch is not None:
             scratch_root = os.path.join(local_scratch, "lmms_eval_cache", model_hash)
             scratch_root = os.path.join(scratch_root, hash_string(os.path.realpath(cache_root))[:16])
-            scratch_dir = os.path.join(scratch_root, "runs", run_id)
+            scratch_dir = os.path.join(scratch_root, runs_dir, run_id)
             os.makedirs(scratch_dir, exist_ok=True)
             write_db = os.path.join(scratch_dir, rank_db_name)
             write_audit = os.path.join(scratch_dir, rank_audit_name)
@@ -551,7 +559,7 @@ class ResponseCache:
             write_audit = os.path.join(run_dir, rank_audit_name)
             use_scratch = False
 
-        eval_logger.info(f"ResponseCache: root={cache_root}, run={run_id}, rank={global_rank}/{world_size}, writes={'scratch' if use_scratch else 'direct'}")
+        eval_logger.info(f"ResponseCache: target={target_db}, run={run_id}, rank={global_rank}/{world_size}, writes={'scratch' if use_scratch else 'direct'}")
 
         writer_lock = None
         if omnicompass:
@@ -594,6 +602,7 @@ class ResponseCache:
         instance._strict_checkpoint = omnicompass
         # Store metadata for finalize()
         instance._cache_root = cache_root
+        instance._target_db = target_db
         instance._run_id = run_id
         instance._run_dir = run_dir
         instance._global_rank = global_rank
@@ -631,6 +640,7 @@ class ResponseCache:
 
         # Metadata set by create() for finalize()
         self._cache_root: Optional[str] = None
+        self._target_db: Optional[str] = None
         self._run_id: str = ""
         self._run_dir: str = ""
         self._global_rank: int = 0
@@ -1097,14 +1107,14 @@ class ResponseCache:
         dist_backend: str = "accelerate",
         accelerator: Any = None,
     ) -> None:
-        """Log stats, close DB, barrier, and merge all rank shards into root cache.db.
+        """Log stats, close DB, barrier, and merge all rank shards into the target database.
 
-        Call this once after evaluation completes. Handles:
+        Call this once when cache writes end. Handles:
         - Stats logging
         - Closing the DB
         - Copying scratch writes to shared run directory
         - Distributed barrier (all ranks must finish before merge)
-        - Rank-0 merge of all rank DBs into cache_root/cache.db
+        - Rank-0 merge of all rank DBs into the target database
         - Marking the run as merged (artifacts remain available for recovery)
         """
         # 1. Log stats
@@ -1127,32 +1137,29 @@ class ResponseCache:
         # 3. Barrier
         self._distributed_barrier(dist_backend, accelerator)
 
-        # 4. Rank 0: merge all rank DBs into root cache.db
+        # 4. Rank 0: merge all rank DBs into the target database
         if self._global_rank == 0:
             self._merge_run_to_root()
 
     @staticmethod
     def _distributed_barrier(dist_backend: str, accelerator: Any) -> None:
         """Execute a distributed barrier."""
-        try:
-            if dist_backend == "accelerate" and accelerator is not None:
-                accelerator.wait_for_everyone()
-            elif dist_backend == "torchrun":
-                import torch.distributed as dist
+        if dist_backend == "accelerate" and accelerator is not None:
+            accelerator.wait_for_everyone()
+        elif dist_backend == "torchrun":
+            import torch.distributed as dist
 
-                if dist.is_initialized():
-                    dist.barrier()
-        except Exception as e:
-            eval_logger.warning(f"ResponseCache: barrier failed: {e}")
+            if dist.is_initialized():
+                dist.barrier()
 
     def _merge_run_to_root(self) -> None:
-        """Rank-0 only: merge all rank DBs from the current run into cache_root/cache.db."""
+        """Rank-0 only: merge all rank DBs from the current run into the target database."""
         if not self._cache_root or not self._run_dir:
             return
 
-        target_db = os.path.join(self._cache_root, "cache.db")
-        target_audit = os.path.join(self._cache_root, "cache.audit.jsonl")
-        run_root = os.path.join(self._cache_root, _LAYERED_RUNS_DIRNAME)
+        target_db = self._target_db or os.path.join(self._cache_root, "cache.db")
+        target_audit = os.path.splitext(target_db)[0] + ".audit.jsonl"
+        run_root = os.path.dirname(self._run_dir)
         lock_dir = os.path.join(run_root, _LAYERED_LOCK_DIRNAME)
 
         # Collect all rank DB/audit files from this run

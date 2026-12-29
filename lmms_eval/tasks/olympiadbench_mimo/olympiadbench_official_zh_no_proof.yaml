@@ -5,4 +5,4 @@ task:
 - olympiadbench_math_zh_no_proof
 - olympiadbench_physics_zh_no_proof
 metadata:
-  - version: 0.0
+  version: 0.0

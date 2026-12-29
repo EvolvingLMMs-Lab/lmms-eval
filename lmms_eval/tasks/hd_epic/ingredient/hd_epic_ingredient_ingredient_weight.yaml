@@ -8,6 +8,6 @@ task: hd_epic_ingredient_ingredient_weight
 process_docs: !function utils.filter_ingredient_ingredient_weight
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: ingredient_ingredient_weight
   description: "\"How much did the participant weigh of X in this video?\" (gram amounts)"

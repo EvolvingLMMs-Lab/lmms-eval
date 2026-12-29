@@ -75,6 +75,8 @@ def _extract_binary_prediction(text: str) -> str:
     stated = extract_yes_no_answer(text)
     if stated:
         return stated
+    if not text:
+        return ""
     text = text.splitlines()[-1].strip().lower()
     pred = text.replace("*", "").replace("#", "").replace(",", "").replace(".", "").replace(":", "")
 

@@ -2,6 +2,7 @@ import re
 
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -32,14 +33,12 @@ def realworldqa_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 
 
 def realworldqa_process_results(doc, results):
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
     pred = results[0]
     gt_ans = doc["answer"].strip()
 
     # For MCQ questions (A/B/C/D answers), use the shared extractor
     if gt_ans.upper() in ("A", "B", "C", "D"):
-        pred_ans = extract_mcq_answer(pred, choices=["A", "B", "C", "D"])
+        pred_ans = extract_final_mcq_answer(pred, ["A", "B", "C", "D"]) or extract_mcq_answer(pred, ["A", "B", "C", "D"])
         score = 1.0 if pred_ans == gt_ans.upper() else 0.0
     else:
         # Open-ended answers (e.g., numeric "0", text "Downhill")

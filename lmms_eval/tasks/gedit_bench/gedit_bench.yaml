@@ -96,5 +96,5 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: ""
 metadata:
-  - version: 0.2
-    description: "GEdit-Bench with detailed metrics by language (en/cn) and subset (fullset/intersection)"
+  version: 0.2
+  description: "GEdit-Bench with detailed metrics by language (en/cn) and subset (fullset/intersection)"

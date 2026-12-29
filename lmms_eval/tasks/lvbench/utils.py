@@ -3,6 +3,8 @@ from pathlib import Path
 
 import yaml
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+
 hf_home = os.getenv("HF_HOME", "~/.cache/huggingface/")
 base_cache_dir = os.path.expanduser(hf_home)
 with open(Path(__file__).parent / "lvbench.yaml", "r") as f:
@@ -42,9 +44,8 @@ def lvbench_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 
 
 def extract_characters_regex(s):
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    return extract_mcq_answer(s, choices=["A", "B", "C", "D"])
+    choices = ["A", "B", "C", "D"]
+    return extract_final_mcq_answer(s, choices) or extract_mcq_answer(s, choices)
 
 
 def lvbench_process_results(doc, results):

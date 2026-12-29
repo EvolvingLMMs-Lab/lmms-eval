@@ -2,6 +2,7 @@ import re
 
 import datasets
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.media_resolver import resolve_media_reference
 
 CACHE_DIR = "vsisuper_recall"
@@ -44,6 +45,9 @@ def process_docs_240mins(dataset: datasets.Dataset) -> datasets.Dataset:
 def _normalize_option(text):
     if text is None:
         return ""
+    final_answer = extract_final_mcq_answer(str(text), list("ABCD"))
+    if final_answer:
+        return final_answer
     match = _OPTION_RE.search(str(text).upper())
     return match.group(0) if match else ""
 

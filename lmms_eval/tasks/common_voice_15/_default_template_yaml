@@ -18,4 +18,4 @@ metric_list:
     aggregation : !function utils.common_voice_15_wer
     higher_is_better : false
 metadata:
-  - version: 0.0
+  version: 0.0

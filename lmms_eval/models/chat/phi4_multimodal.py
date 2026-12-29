@@ -7,7 +7,7 @@ from PIL import Image
 from tqdm import tqdm
 
 from lmms_eval import utils
-from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
+from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts, batch_message_callbacks
 from lmms_eval.api.registry import register_model
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
 from lmms_eval.models.model_utils.video_interval import resolve_video_bounds
@@ -45,7 +45,7 @@ class Phi4(Phi4Simple):
             ctx, doc_to_messages, all_gen_kwargs, doc_id, task, split = zip(*chunk)
             task = task[0]
             split = split[0]
-            chat_messages = [doc_to_messages[0](self.task_dict[task][split][ids]) for ids in doc_id]
+            chat_messages = [fn(self.task_dict[task][split][i]) for fn, i in zip(batch_message_callbacks(doc_to_messages), doc_id)]
             chat_messages: List[ChatMessages] = [ChatMessages(**{"messages": message}) for message in chat_messages]
             visuals = []
             videos = []

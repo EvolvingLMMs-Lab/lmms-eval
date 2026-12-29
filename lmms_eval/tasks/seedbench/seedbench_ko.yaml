@@ -19,4 +19,4 @@ metric_list:
     aggregation: !function ko_utils.seed_aggregation_result
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

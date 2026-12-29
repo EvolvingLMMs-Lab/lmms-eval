@@ -8,6 +8,6 @@ task: hd_epic_recipe_multi_step_localization
 process_docs: !function utils.filter_recipe_multi_step_localization
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: recipe_multi_step_localization
   description: "\"In this video, when did the participant perform each of the following steps: A, B, C?\" (localise multiple steps simultaneously)"

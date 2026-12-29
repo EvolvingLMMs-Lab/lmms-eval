@@ -93,67 +93,28 @@ def build_query(sample: dict) -> dict:
     return res_dict
 
 
-def replace_images_tokens(input_string):
-    "Function to replace <image_n> tokens with a single <image> token. Use only for interleaved format."
-    for i in range(1, 5):
-        question_text = f"<image_{i}>"
-        query_text = "<image>"
-        if question_text in input_string:
-            input_string = input_string.replace(question_text, query_text)
-    return input_string
-
-
 def emma_doc_to_text(doc):
     res_dict = build_query(doc)
     return res_dict["query"]
 
 
 def emma_doc_to_visual(doc, lmms_eval_specific_kwargs=None):
-    res_dict = build_query(doc)
-    if config["metadata"]["interleaved_format"]:  # ON DEVELOPMENT
-        pass
-    else:
-        image_tokens = re.findall(r"<image_\d+>", res_dict["query"])
-        image_tokens = sorted(list(set([image_token.strip("<>").replace(" ", "_") for image_token in image_tokens])))
-        visual = [doc[image_token].convert("RGB") for image_token in image_tokens]
-        return visual
+    # EMMA-mini builds its chat messages from these visuals, even though
+    # the full EMMA task uses its own interleaved message builder.
+    image_keys = set(re.findall(r"<(image_\d+)>", emma_doc_to_text(doc)))
+    return [doc[key].convert("RGB") for key in sorted(image_keys)]
 
 
 def emma_doc_to_messages(doc, lmms_eval_specific_kwargs=None):
-    # If you use doc to messages, the interleaved format is always used
-    config["metadata"]["interleaved_format"] = True
-
-    # Get the text query and visual data
-    res_dict = build_query(doc)
-    query = res_dict["query"]
-
-    # Get all images based on image tokens in the query
-    image_tokens = re.findall(r"<image_\d+>", query)
-    image_tokens = sorted(list(set([image_token.strip("<>").replace(" ", "_") for image_token in image_tokens])))
-    visuals = [doc[image_token].convert("RGB") for image_token in image_tokens]
-
-    # Replace EMMA's <image_n> tokens with generic <image> tokens for splitting
-    processed_query = replace_images_tokens(query)
-
-    # Initialize message structure
-    messages = [{"role": "user", "content": []}]
-
-    # Split text by <image> tokens
-    interleaved_content = processed_query.split("<image>")
-
-    # Build interleaved content
-    for i, (image, text) in enumerate(zip(visuals, interleaved_content)):
-        # Add text part if not empty
-        if text.strip() != "":
-            messages[0]["content"].append({"type": "text", "text": text.strip()})
-        # Add image part
-        messages[0]["content"].append({"type": "image", "url": image})
-
-    # There will be one more text part after the last image
-    if len(interleaved_content) > len(visuals) and interleaved_content[-1].strip():
-        messages[0]["content"].append({"type": "text", "text": interleaved_content[-1].strip()})
-
-    return messages
+    query = emma_doc_to_text(doc)
+    content = []
+    # The captured image keys alternate with text, including repeated references.
+    for index, part in enumerate(re.split(r"<(image_\d+)>", query)):
+        if index % 2:
+            content.append({"type": "image", "url": doc[part].convert("RGB")})
+        elif part.strip():
+            content.append({"type": "text", "text": part.strip()})
+    return [{"role": "user", "content": content}]
 
 
 def emma_process_results(doc, results):
@@ -166,29 +127,20 @@ def emma_process_results(doc, results):
         if config["metadata"]["use_lmms_judge"]:
             # Use LMM judge to evaluate the prediction
             submit_prompt = create_test_prompt(score_demo_prompt, doc, pred)
-            try:
-                # Create a Request object for the unified judge API
-                from lmms_eval.llm_judge.protocol import Request
+            # Create a Request object for the unified judge API
+            from lmms_eval.llm_judge.protocol import Request
 
-                request = Request(messages=[{"role": "user", "content": submit_prompt}], config=server_config)
+            request = Request(messages=[{"role": "user", "content": submit_prompt}], config=server_config)
 
-                # Send the request to the LMM judge server
-                judge_response_obj = server.evaluate(request)
-                judge_response = judge_response_obj.content
-                judge_result = judge_response.strip().lower()
+            # A judge call that still fails after its retries raises here: a string match is a different metric.
+            judge_response_obj = server.evaluate(request)
+            judge_response = judge_response_obj.content
+            judge_result = judge_response.strip().lower()
 
-                # Parse the judge result to determine correctness
-                is_correct = "correct" in judge_result and "incorrect" not in judge_result
+            # Parse the judge result to determine correctness
+            is_correct = "correct" in judge_result and "incorrect" not in judge_result
 
-                emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_response": judge_response, "is_correct": is_correct}
-
-            except Exception as e:
-                eval_logger.error(f"Error using LMM judge: {e}")
-                # Fallback to fast_extract_answer if judge fails
-                pred_extracted = fast_extract_answer(pred)
-                is_correct = is_equal(pred_extracted, gt)
-
-                emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_error": str(e), "is_correct": is_correct}
+            emma_submission = {"id": doc["pid"], "query": query, "gt_content": gt, "pred": pred, "subject": doc["subject"], "category": doc["category"], "judge_response": judge_response, "is_correct": is_correct}
 
         else:
             # for no lmms judge, use fast_extract_answer only

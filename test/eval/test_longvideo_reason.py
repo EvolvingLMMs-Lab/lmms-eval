@@ -7,6 +7,7 @@ import pytest
 
 from lmms_eval.tasks import TaskManager
 from lmms_eval.tasks.longvideo_reason import utils as lvr_utils
+from lmms_eval.utils import load_yaml_config
 
 OPTIONS = "A. First option.\nB. Second option.\nC. Third option.\nD. Fourth option."
 
@@ -158,11 +159,13 @@ def test_strict_score_is_byte_exact() -> None:
     behaviour and the strict metric must reproduce it, not repair it."""
     record = lvr_utils.longvideo_reason_process_results(_doc(), ["<think>x</think> <answer>B.</answer>"])
     assert record["longvideo_reason_strict_accuracy"]["strict_score"] == 0.0
+    assert record["longvideo_reason_strict_accuracy"]["score"] == 0.0
 
 
 def test_strict_score_matches_a_clean_answer() -> None:
     record = lvr_utils.longvideo_reason_process_results(_doc(), ["<think>x</think> <answer>B</answer>"])
     assert record["longvideo_reason_strict_accuracy"]["strict_score"] == 1.0
+    assert record["longvideo_reason_strict_accuracy"]["score"] == 1.0
 
 
 # --------------------------------------------------------------------------
@@ -235,9 +238,7 @@ def test_falls_back_to_the_full_completion_when_there_is_no_answer_span() -> Non
     assert lvr_utils.extract_longvideo_reason_answer("I think the answer is C.", ["A", "B", "C", "D"]) == "C"
 
 
-def test_robust_extraction_never_downgrades_an_official_hit() -> None:
-    """The additive property the two metrics depend on: whenever the official
-    parser yields an offered letter, the robust parser returns the SAME letter."""
+def test_robust_extraction_preserves_an_offered_final_letter() -> None:
     for letter in ("A", "B", "C", "D"):
         completion = f"<think>irrelevant mention of A and C</think> <answer>{letter}</answer>"
         assert lvr_utils.extract_longvideo_reason_answer(completion, ["A", "B", "C", "D"]) == letter
@@ -257,6 +258,7 @@ def test_robust_extraction_rejects_a_letter_not_offered() -> None:
 def test_wellformed_row_is_flagged_wellformed() -> None:
     record = lvr_utils.longvideo_reason_process_results(_doc(), ["<answer>B</answer>"])
     assert record["longvideo_reason_overall_accuracy"]["wellformed"] is True
+    assert record["longvideo_reason_wellformed_accuracy"]["score"] == 1.0
 
 
 def test_row_with_no_options_is_flagged_malformed() -> None:
@@ -264,6 +266,7 @@ def test_row_with_no_options_is_flagged_malformed() -> None:
     doc = _doc(problem="Who is the man interacting with the car?\n\n", problem_id=379)
     record = lvr_utils.longvideo_reason_process_results(doc, ["<answer>C</answer>"])
     assert record["longvideo_reason_overall_accuracy"]["wellformed"] is False
+    assert "longvideo_reason_wellformed_accuracy" not in record
 
 
 def test_row_with_leaked_scratchpad_is_flagged_malformed() -> None:
@@ -293,12 +296,25 @@ def test_wellformed_aggregate_excludes_malformed_rows() -> None:
 # --------------------------------------------------------------------------
 
 
+def test_format_and_strict_use_raw_reply_while_overall_uses_final_answer() -> None:
+    config = load_yaml_config(str(Path(lvr_utils.__file__).with_name("longvideo_reason.yaml")))
+    assert config["reasoning_tags"] == "none"
+
+    reply = "<think><answer>A</answer></think><answer>B</answer>"
+    results = lvr_utils.longvideo_reason_process_results(_doc(answer="<answer>A</answer>"), [reply])
+    assert results["longvideo_reason_format_accuracy"]["format_score"] == 1.0
+    assert results["longvideo_reason_strict_accuracy"]["strict_score"] == 1.0
+    assert results["longvideo_reason_overall_accuracy"]["pred_answer"] == "B"
+
+
 def test_format_score_requires_think_then_answer_from_the_start() -> None:
     matching = lvr_utils.longvideo_reason_process_results(_doc(), ["<think>x</think> <answer>B</answer>"])
     assert matching["longvideo_reason_format_accuracy"]["format_score"] == 1.0
+    assert matching["longvideo_reason_format_accuracy"]["score"] == 1.0
 
     prefixed = lvr_utils.longvideo_reason_process_results(_doc(), ["Sure! <think>x</think> <answer>B</answer>"])
     assert prefixed["longvideo_reason_format_accuracy"]["format_score"] == 0.0
+    assert prefixed["longvideo_reason_format_accuracy"]["score"] == 0.0
 
 
 def test_process_results_emits_the_perspective_metric() -> None:

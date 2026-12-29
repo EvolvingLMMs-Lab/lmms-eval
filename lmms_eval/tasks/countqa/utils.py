@@ -34,7 +34,8 @@ _NUMBER_WORDS = {
     "nineteen": 19,
     "twenty": 20,
 }
-_INT_RE = re.compile(r"(?<![\d.])\d{1,3}(?:,\d{3})+(?![\d,])|(?<![\d.])\d+(?!\.\d)")
+# Consume decimals in full so the search cannot pick up a prefix of "12.5" or "1,200.5".
+_NUMBER_RE = re.compile(r"(?<![\d.])(?:\d{1,3}(?:,\d{3})+(?![\d,])|\d+)(?:\.\d+)?")
 _WORD_RE = re.compile(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b", re.IGNORECASE)
 # A count joined to another by "or" or "to" ("3 or 4", "3 (or 4)", "three to four"),
 # or to a number by a hyphen or en dash with no space ("3-4", "2–3"), gives a range.
@@ -89,7 +90,7 @@ def parse_count(response: str) -> Optional[int]:
     four") gives no single count, so it returns ``None``.
     """
     text = response.rsplit("</think>", 1)[-1]
-    match = next((m for m in _INT_RE.finditer(text) if not _is_negative(text, m.start())), None)
+    match = next((m for m in _NUMBER_RE.finditer(text) if "." not in m.group() and not _is_negative(text, m.start())), None)
     if match:
         count = int(match.group().replace(",", ""))
     else:

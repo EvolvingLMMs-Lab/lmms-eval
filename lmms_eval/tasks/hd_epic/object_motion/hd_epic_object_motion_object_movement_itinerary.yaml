@@ -8,6 +8,6 @@ task: hd_epic_object_motion_object_movement_itinerary
 process_docs: !function utils.filter_object_motion_object_movement_itinerary
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: object_motion_object_movement_itinerary
   description: "\"Where was the object <BBOX> seen at TIME moved from/to throughout the video?\" (multi-hop trajectory)"

@@ -47,5 +47,5 @@ lmms_eval_specific_kwargs:
     post_prompt: ""
 
 metadata:
-  - version: 0.1
-    description: "WISE text-to-image benchmark with OpenAI-compatible GPT image judge"
+  version: 0.1
+  description: "WISE text-to-image benchmark with OpenAI-compatible GPT image judge"

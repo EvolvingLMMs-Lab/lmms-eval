@@ -43,5 +43,5 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: ""
 metadata:
-  - version: 0.1
-    description: "Vending-Bench 2 agentic task with deterministic simulator"
+  version: 0.1
+  description: "Vending-Bench 2 agentic task with deterministic simulator"

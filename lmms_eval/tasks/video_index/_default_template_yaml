@@ -27,4 +27,4 @@ metric_list:
     aggregation: !function utils.video_index_aggregate_reasoning
     higher_is_better: true
 metadata:
-  - version: 0.0
+  version: 0.0

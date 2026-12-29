@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from loguru import logger as eval_logger
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.verifiers import VerificationPipeline, VerifyResult
 from lmms_eval.verifiers.extractors import StripReasoningExtractor
 from lmms_eval.verifiers.openai import OpenAIVerifier
@@ -121,7 +121,7 @@ def videoevalpro_mcq_process_results(doc, results):
     prediction = results[0] if results else ""
     answer = _safe_strip(doc.get("answer", "")).upper()
     choices = [chr(ord("A") + idx) for idx in range(len(doc.get("options", [])))]
-    parsed_prediction = extract_mcq_answer(str(prediction), choices=choices)
+    parsed_prediction = extract_final_mcq_answer(str(prediction), choices) or extract_mcq_answer(str(prediction), choices)
     return {
         "videoevalpro_mcq_score": {
             "question": _safe_strip(doc.get("question", "")),

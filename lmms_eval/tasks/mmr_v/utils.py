@@ -5,7 +5,7 @@ from typing import Any, Mapping, Sequence
 from loguru import logger as eval_logger
 
 from lmms_eval.api.reasoning import strip_reasoning_tags
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.tasks._task_utils.media_resolver import resolve_media_reference
 
 Document = Mapping[str, Any]
@@ -91,7 +91,7 @@ def extract_mmr_v_answer(response: str, choices: Sequence[str]) -> str:
         matches = pattern.findall(text)
         if matches and matches[-1].upper() in choices:
             return matches[-1].upper()
-    return extract_mcq_answer(text, choices=list(choices))
+    return extract_final_mcq_answer(text, list(choices)) or extract_mcq_answer(text, list(choices))
 
 
 def mmr_v_process_results(doc: Document, results: Sequence[str]) -> dict[str, MetricRecord]:

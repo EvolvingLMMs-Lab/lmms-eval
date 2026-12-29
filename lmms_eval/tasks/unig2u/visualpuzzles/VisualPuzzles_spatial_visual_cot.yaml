@@ -38,7 +38,7 @@ lmms_eval_specific_kwargs:
     save_intermediate: true
 
 metadata:
-  version: 1.0
+  version: 1.1
   category: spatial
   prompt_type: visual_cot
   description: "VisualPuzzles Spatial with Visual CoT - Stage 1 shows multi-view transformations and rotations"

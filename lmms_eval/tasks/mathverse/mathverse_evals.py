@@ -98,21 +98,11 @@ class MathVerseEvaluator:
         if quick_match:
             return model_response == answer
 
-        try:
-            result = self.server.evaluate_binary(question=question, answer=str(answer), prediction=model_response, output_format="0/1")
-
-            if result["success"]:
-                judge_response = result["result"]
-                return judge_response
-            else:
-                eval_logger.error(f"Judge evaluation failed: {result.get('raw_response', 'Unknown error')}")
-                return 0
-
-        except Exception as e:
-            print(e)
-            print("Error in matching answer")
-
-        return 0
+        # A judge call that still fails after its retries raises here: it is not a wrong answer.
+        result = self.server.evaluate_binary(question=question, answer=str(answer), prediction=model_response, output_format="0/1")
+        if not result["success"]:
+            raise RuntimeError(f"Judge call failed: {result['raw_response']}")
+        return result["result"]
 
     def get_acc_with_contion(self, res_pd, key, value):
         """

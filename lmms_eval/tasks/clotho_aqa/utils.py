@@ -8,6 +8,7 @@ import yaml
 from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 
@@ -106,11 +107,9 @@ def get_eval(max_tokens: int, content: str, retries: int = retries):
 
         except Exception as e:
             eval_logger.info(f"Attempt {attempt + 1} failed with error: {e}")
-            if attempt < retries:  # If we have retries left, sleep and then continue to next attempt
-                time.sleep(NUM_SECONDS_TO_SLEEP)
-            else:  # If this was the last attempt, log and return empty
-                eval_logger.error(f"All {retries} attempts failed. Last error message: {e}")
-                return "", ""
+            if attempt == retries - 1:
+                raise JudgeCallError(f"clotho_aqa judge failed after {attempt + 1} attempts: {e}") from e
+            time.sleep(NUM_SECONDS_TO_SLEEP)
     return "", ""
 
 

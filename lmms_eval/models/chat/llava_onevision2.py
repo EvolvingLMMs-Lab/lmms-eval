@@ -42,7 +42,7 @@ from transformers import (
 )
 
 from lmms_eval import utils
-from lmms_eval.api.instance import Instance
+from lmms_eval.api.instance import Instance, batch_message_callbacks
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
@@ -404,8 +404,8 @@ class Llava_OneVision2(lmms):
             hf_messages_batch = []
             pil_images_batch: List[list] = []
             codec_urls_batch: List[list] = []
-            for did in doc_ids:
-                raw = doc_to_messages[0](self.task_dict[task][split][did])
+            for fn, did in zip(batch_message_callbacks(doc_to_messages), doc_ids):
+                raw = fn(self.task_dict[task][split][did])
                 cm = ChatMessages(**{"messages": raw})
                 msgs, pil_imgs, codec_urls = self._build_messages(cm)
                 hf_messages_batch.append(msgs)

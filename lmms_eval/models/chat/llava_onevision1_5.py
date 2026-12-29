@@ -7,7 +7,7 @@ from loguru import logger as eval_logger
 from tqdm import tqdm
 
 from lmms_eval import utils
-from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
+from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts, batch_message_callbacks
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
@@ -53,7 +53,7 @@ class Llava_OneVision1_5(LlavaOneVisionSimple):
             task = task[0]
             split = split[0]
 
-            raw_messages_list = [doc_to_messages[0](self.task_dict[task][split][ids]) for ids in doc_id]
+            raw_messages_list = [fn(self.task_dict[task][split][i]) for fn, i in zip(batch_message_callbacks(doc_to_messages), doc_id)]
             chat_messages_list: List[ChatMessages] = [ChatMessages(**{"messages": m}) for m in raw_messages_list]
 
             # Prepare video processing kwargs

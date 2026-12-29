@@ -9,6 +9,7 @@ from loguru import logger as eval_logger
 from PIL import Image
 
 from lmms_eval.models.model_utils.load_video import import_decord
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 OPTIONS = ["A", "B", "C", "D", "E"]
 
@@ -91,6 +92,10 @@ def _parse_choice_from_response(response, option_map):
     response_text = str(response).strip()
     if not response_text:
         return ""
+
+    final_answer = extract_final_mcq_answer(response_text, list(option_map))
+    if final_answer:
+        return final_answer
 
     upper_text = response_text.upper()
 

@@ -89,7 +89,7 @@ for the official scorer and failure handling.
 `strict_generation=true` applies the specified request timeout and makes the
 wrapper own retries; permanent 4xx errors stop immediately. Without this option,
 the backend retains its upstream SDK timeout and retry behavior.
-`--fail_on_error` requests a nonzero CLI exit on failure; it is off by default.
+A failed evaluation exits with a nonzero status; `--no-fail_on_error` turns this off.
 
 For AV, use an endpoint that accepts **images and base64 MP3 input together**:
 

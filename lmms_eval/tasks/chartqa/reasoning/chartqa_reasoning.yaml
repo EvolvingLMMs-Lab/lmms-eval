@@ -36,7 +36,7 @@ generation_kwargs:
   do_sample: False
 
 metadata:
-  - version: 0.0
+  version: 0.0
 
 lmms_eval_specific_kwargs:
   default:
