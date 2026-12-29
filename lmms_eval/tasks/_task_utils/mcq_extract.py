@@ -128,6 +128,11 @@ def _read_choice(fragment: str, grammatical_suffix: str = "") -> Optional[_Choic
             tail = line[closer_at:] + separator + rest
         tail = tail[len(closer) :]
         labelled = labelled or closer == ")"
+    if grammatical_suffix and closers and tail.lstrip(" ").startswith(grammatical_suffix):
+        # The copula follows the closing wrapper: ``**B**입니다``, ``**B: dog**입니다``, ``**B**です``.
+        rest = tail.lstrip(" ")[len(grammatical_suffix) :]
+        if not (rest and _word_character(rest[0])):
+            tail = rest
     tail = punctuation + tail
     if tail and _word_character(tail[0]):
         return None
