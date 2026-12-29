@@ -255,7 +255,7 @@ By default, `<think>...</think>` blocks are stripped from model output before sc
 
 ```bash
 # Default: stripping enabled with <think>...</think>
-python -m lmms_eval --model qwen3_vl --tasks mme --log_samples
+python -m lmms_eval --model qwen3_vl --tasks mme --log_samples --output_path ./logs/mme --limit 1
 
 # Disable stripping
 python -m lmms_eval --model qwen3_vl --tasks mme --reasoning_tags none
