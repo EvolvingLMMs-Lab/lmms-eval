@@ -182,6 +182,8 @@ class EvaluationTracker:
             datetime_str (str): The datetime string to use for the results file.
         """
         self.general_config_tracker.log_end_time()
+        # The sample files need this name too, also when saving the aggregated results fails.
+        self.date_id = datetime_str.replace(":", "-")
 
         if self.output_path:
             saved_disk = False
@@ -209,7 +211,6 @@ class EvaluationTracker:
                 path = path.joinpath(self.general_config_tracker.model_name_sanitized)
                 path.mkdir(parents=True, exist_ok=True)
 
-                self.date_id = datetime_str.replace(":", "-")
                 file_results_aggregated = path.joinpath(f"{self.date_id}_results.json")
                 file_results_aggregated.write_text(dumped, encoding="utf-8")
                 saved_disk = True

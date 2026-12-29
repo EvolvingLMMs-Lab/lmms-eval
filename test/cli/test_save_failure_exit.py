@@ -109,3 +109,16 @@ def test_failed_upload_is_not_a_failed_save(tmp_path, save):
 
     assert tracker.api.called
     assert tracker.save_failed is False
+
+
+def test_samples_are_saved_when_the_aggregated_results_cannot_be(tmp_path):
+    tracker = _make_tracker(tmp_path)
+    circular = {}
+    circular["self"] = circular
+
+    tracker.save_results_aggregated(results=circular, samples=None, datetime_str="2026-01-01T00:00:00")
+    sample = {"doc": {}, "arguments": ["q"], "resps": ["a"], "filtered_resps": ["a"], "target": "a"}
+    tracker.save_results_samples(task_name="dummy", samples=[sample])
+
+    assert tracker.save_failed
+    assert [path.name for path in tmp_path.rglob("*.jsonl")] == ["2026-01-01T00-00-00_samples_dummy.jsonl"]

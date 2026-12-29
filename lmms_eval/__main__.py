@@ -249,7 +249,7 @@ def parse_eval_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         "--fail_on_error",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Exit with status 1 if an evaluation fails (default). With --no-fail_on_error, only failed model requests do.",
+        help="Exit with status 1 if an evaluation fails (default). With --no-fail_on_error, only failed model requests and result files that cannot be written do.",
     )
     parser.add_argument(
         "--check_integrity",
