@@ -171,15 +171,18 @@ def vibe_process_results(doc, results):
         "category": example.category,
     }
 
-    return {
-        "hard": deepcopy(data_dict),
-        "normal": deepcopy(data_dict),
-        "all": deepcopy(data_dict),
-    }
+    # The evaluator counts every item emitted for a metric, before aggregation.
+    metrics = {"all": data_dict}
+    for difficulty in ("hard", "normal"):
+        if difficulty in example.category:
+            metrics[difficulty] = deepcopy(data_dict)
+    return metrics
 
 
-def _mean(scores: List[int]) -> float:
+def _mean(scores: List[int]) -> Optional[float]:
     """Scale from 1-5 to 0-100 and compute means."""
+    if not scores:
+        return None
     return sum(25 * (score - 1) for score in scores) / len(scores)
 
 
