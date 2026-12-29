@@ -1,7 +1,10 @@
 import importlib.util
 import sys
 from types import ModuleType, SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from PIL import Image
 
 for _mod_name in ("yaml", "numpy", "pytz", "evaluate"):
     if importlib.util.find_spec(_mod_name) is None:
@@ -96,7 +99,7 @@ def test_claude_retry_exhausted_does_not_duplicate_previous_response():
 
     assert len(results) == 2
     assert results[0].text == "first answer"
-    assert results[1].text == ""
+    assert results[1].text == f"{REQUEST_FAILED_PREFIX} after 5 retries]"
     assert results[1].token_counts is None
 
 
@@ -121,7 +124,7 @@ def test_claude_retry_exhausted_on_first_request():
         results = model.generate_until([_make_request("q1", 0)])
 
     assert len(results) == 1
-    assert results[0].text == ""
+    assert results[0].text == f"{REQUEST_FAILED_PREFIX} after 5 retries]"
     assert results[0].token_counts is None
 
 
@@ -237,3 +240,52 @@ def test_qwen_vl_api_succeeds_after_transient_failures():
 
     assert results == ["late answer", "next answer", ""]
     assert fake_call.call_count == 5
+
+
+def _openai_backend(monkeypatch, name, class_name, call):
+    if name == "srt_api" and importlib.util.find_spec("sglang") is None:
+        # The backend uses sglang only to start and stop its server.
+        for stub in ("sglang", "sglang.srt", "sglang.srt.utils", "sglang.test", "sglang.test.test_utils"):
+            monkeypatch.setitem(sys.modules, stub, MagicMock())
+    module = pytest.importorskip(f"lmms_eval.models.simple.{name}")
+    backend = getattr(module, class_name)
+    model = backend.__new__(backend)
+    model.model_version = "test"
+    model.modality = "image"
+    model._rank = 0
+    model._world_size = 1
+    model.task_dict = {"dummy_task": {"test": {0: {}}}}
+    model.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=call)))
+    return module, model
+
+
+@pytest.mark.parametrize("failures, expected", [(5, f"{REQUEST_FAILED_PREFIX} after 5 retries]"), (4, "late answer")])
+@pytest.mark.parametrize("name, class_name", [("gpt4v", "GPT4V"), ("gpt4o_audio", "GPT4OAudio"), ("srt_api", "SRT_API"), ("srt_api_video", "SRT_API"), ("reka", "Reka")])
+def test_other_api_backends_report_exhausted_retries(monkeypatch, name, class_name, failures, expected):
+    message = SimpleNamespace(content="late answer")
+    reply = SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="stop")], responses=[SimpleNamespace(message=message)], usage=None)
+    outcomes = [RuntimeError("boom")] * failures + [reply]
+    call = AsyncMock(side_effect=outcomes) if name == "srt_api" else MagicMock(side_effect=outcomes)
+    module, model = _openai_backend(monkeypatch, name.removesuffix("_video"), class_name, call)
+    visuals = []
+    if class_name == "SRT_API":
+        model.modality = "video" if name.endswith("_video") else "image"
+        model.add_time_instruction = False
+        model.num_processes = 1
+        model.timeout = 1
+        model.process = SimpleNamespace(pid=0)
+    elif class_name == "Reka":
+        model.reka = SimpleNamespace(chat=SimpleNamespace(create=call))
+        visuals = [Image.new("RGB", (4, 4))]
+    request = SimpleNamespace(args=("q", {}, lambda doc: visuals, 0, "dummy_task", "test"))
+
+    with (
+        patch.object(module.time, "sleep"),
+        patch.object(module, "NUM_SECONDS_TO_SLEEP", 0),
+        patch.object(module, "ChatMessage", MagicMock(), create=True),
+        patch.object(module, "kill_process_tree", MagicMock(), create=True),
+    ):
+        result = model.generate_until([request])[0]
+
+    assert getattr(result, "text", result) == expected
+    assert call.call_count == min(failures + 1, 5)

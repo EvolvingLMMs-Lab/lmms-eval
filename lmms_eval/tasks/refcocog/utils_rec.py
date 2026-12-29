@@ -61,7 +61,7 @@ def parse_float_sequence_within(input_str):
     input_str (str): A string that may contain a sequence of four floats within square brackets.
 
     Returns:
-    list: A list of four floats if the pattern is found, or a list of four zeros if the pattern is not found.
+    list or None: A list of four floats if the pattern is found, otherwise None.
     """
     # Define the regex pattern to find the first instance of four floats within square brackets
     pattern = r"\[\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*\]"
@@ -73,8 +73,7 @@ def parse_float_sequence_within(input_str):
     if match:
         return [float(match.group(i)) for i in range(1, 5)]
 
-    # If the input does not contain the pattern, return the null float sequence
-    return [0, 0, 0, 0]
+    return None
 
 
 def refcoco_bbox_rec_process_result(doc, result):
@@ -186,7 +185,8 @@ def refcoco_bbox_rec_aggregation_result(results, metric):
         gt_bbox = result["bbox"]
         pred_bbox = result["pred"]
         # Compute the specified metric between the ground truth and predicted bounding boxes
-        score = scorers[metric](gt_bbox, pred_bbox)
+        # A reply without a box is a miss, also when the target covers the top-left corner
+        score = 0.0 if pred_bbox is None else scorers[metric](gt_bbox, pred_bbox)
         results_dict[metric].append(score)
     scores = results_dict[metric]
     if not scores:

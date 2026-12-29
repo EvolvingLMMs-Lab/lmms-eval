@@ -7,7 +7,12 @@ from accelerate import Accelerator, DistributedType
 from PIL import Image
 from tqdm import tqdm
 
-from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
+from lmms_eval.api.instance import (
+    REQUEST_FAILED_PREFIX,
+    GenerationResult,
+    Instance,
+    TokenCounts,
+)
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
@@ -175,9 +180,9 @@ class Reka(lmms):
                     eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
                     if attempt < 5 - 1:  # If we have retries left, sleep and then continue to next attempt
                         time.sleep(NUM_SECONDS_TO_SLEEP)
-                    else:  # If this was the last attempt, log and return empty
+                    else:  # If this was the last attempt, log and report the failure
                         eval_logger.error(f"All 5 attempts failed. Last error message: {str(e)}")
-                        response_text = ""
+                        response_text = f"{REQUEST_FAILED_PREFIX} after 5 retries]"
 
             res.append(GenerationResult(text=response_text, token_counts=token_counts))
             pbar.update(1)
