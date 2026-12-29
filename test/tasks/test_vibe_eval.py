@@ -32,9 +32,15 @@ def test_vibe_eval_difficulty_groups(monkeypatch, ratings, expected):
             output.sample_metrics[metric, "none"].append(item)
 
     output.calculate_aggregate_metric(bootstrap_iters=0)
+    output.calculate_clt_aggregate_metric()
     assert output.sample_counts == {f"{key},none": count for key, (count, _) in expected.items()}
-    for key, (_, score) in expected.items():
+    for key in AGGREGATIONS.keys() - expected.keys():
+        assert f"{key},none" not in output.agg_metrics
+        assert f"{key}_stderr_clt,none" not in output.agg_metrics
+    for key, (count, score) in expected.items():
         assert output.agg_metrics[f"{key},none"] == score
+        if count == 1:
+            assert output.agg_metrics[f"{key}_stderr_clt,none"] == "N/A"
 
 
 @pytest.mark.parametrize("metric", ["normal", "hard", "all"])
