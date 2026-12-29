@@ -43,6 +43,7 @@ jobs:
         run: >-
           uv run --no-sync python -m pytest -q -m "not gpu and not api"
           test/cli/test_cli_dispatch_parametrized.py
+          test/cli/test_failed_requests_exit.py
           test/models/test_model_registry_v2.py
           test/models/test_minicpm_ocr.py
           test/models/test_qwen3_vl_likelihood.py
