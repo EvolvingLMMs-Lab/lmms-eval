@@ -127,6 +127,11 @@ your hardware.
 
 All metrics are continuous in `[0, 1]` — higher is better.
 
+Since task version 0.2, a sample is logged under `vbvr_overall` and under the metrics of
+its own split and category only. The standard errors and `--baseline` comparisons of a
+split or category therefore use its own samples; the scores are unchanged. A split or
+category without samples in a run (for example with `--limit`) is not reported.
+
 ## Vendored code
 
 `vbvr_bench/` is copied from upstream commit of
