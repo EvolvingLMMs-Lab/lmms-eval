@@ -32,7 +32,7 @@ dataset_kwargs:
   video: true
   qa_filename: vstat_qa_clean.json
 metadata:
-  version: 0.0
+  version: 0.1
   hf_dataset: nyu-visionx/vstat
   cache_dir: vstat
   video_root_env: VSTAT_VIDEO_ROOT

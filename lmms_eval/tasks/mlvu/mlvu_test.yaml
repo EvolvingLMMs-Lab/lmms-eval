@@ -22,6 +22,5 @@ metric_list:
   - metric: mlvu_percetion_score
     aggregation: !function utils.mlvu_aggregate_results_test
     higher_is_better: true
-
-
-
+metadata:
+  version: 0.1

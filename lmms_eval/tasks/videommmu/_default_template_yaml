@@ -12,3 +12,5 @@ lmms_eval_specific_kwargs:
     mcq_post_prompt: ""
 generation_kwargs:
   max_new_tokens: 1024
+metadata:
+  version: 0.1

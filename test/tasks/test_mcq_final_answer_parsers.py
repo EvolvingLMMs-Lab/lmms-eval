@@ -86,6 +86,24 @@ def _xlrs(scorer, response, letters, category="Counting/Overall counting"):
 #   "letters":           f(response, "ABCD")
 #   "option_texts":      f(response, [option texts])
 #   a callable:          style(f, response, letters); scorers return the gold letters they accept
+def _sis_bench(process_results, response, letters):
+    task_type = min(process_results.__globals__["SPATIAL_COGNITION_TASKS"])
+    doc = {"question_id": "0", "video_name": "", "task_type": task_type, "answer": "A"}
+    return process_results(doc, [response])["sis_bench_overall_accuracy"]["predicted_answer"]
+
+
+def _mvh_bench(process_results, response, letters):
+    """The options of a doc are shuffled by its group_id, so look for a group with each gold letter."""
+
+    def score(gold):
+        for group in range(100):
+            doc = {"group_id": group, "mvh_type": "", "question_index": 0, "mc_options": ["cat", "dog", "neither"], "mc_answers": ["cat", "dog"]}
+            if process_results.__globals__["_mc_choices"](doc)[1] == gold:
+                return process_results(doc, [response])["mc_acc"]["correct"]
+
+    return _scored(score, letters)
+
+
 PARSERS = [
     ("_task_utils.mmmu_mcq_utils", "parse_mmmu_multi_choice_response", "choices+index2ans", "ABCD"),
     ("_task_utils.mmmu_mcq_utils", "parse_jmmmu_multi_choice_response", "choices+index2ans", "ABCD"),
@@ -185,6 +203,21 @@ PARSERS = [
     ("3dsrbench.utils", "extract_answer", "response", "ABCD"),
     ("vsisuper.recall.vsr_utils", "_normalize_option", "response", "ABCD"),
     ("cover.utils", "_extract_answer", "response", "ABCDEF"),
+    ("cgbench.utils", "extract_characters_regex", "response", "ABCD"),
+    ("lvbench.utils", "extract_characters_regex", "response", "ABCD"),
+    ("mlvu.utils", "extract_characters_regex", "response", "ABCD"),
+    ("videommmu.utils", "parse_multi_choice_response", "choices+index2ans", "ABCD"),
+    ("mmr_v.utils", "extract_mmr_v_answer", "letters", "ABCD"),
+    ("spatial_dise.utils", "_extract_answer", "choices", "ABCD"),
+    ("vstat.utils", "_parse_prediction", lambda f, response, letters: f({"is_mcq": True, "choices": list(letters)}, response) or "", "ABCD"),
+    ("imavb.utils", "imavb_extract_answer", lambda f, response, letters: f(response, {f"option_{x.lower()}": "" for x in "ABCDEF"}), "ABCDEF"),
+    ("sis_bench.utils", "sis_bench_process_results", _sis_bench, "ABCD"),
+    ("videoevalpro.utils", "videoevalpro_mcq_process_results", lambda f, response, letters: f({"options": list(letters)}, [response])["videoevalpro_mcq_score"]["parsed_prediction"], "ABCD"),
+    ("mmstar.utils", "exact_match", lambda f, response, letters: _scored(lambda gold: f(response, gold) == 1.0, letters), "ABCD"),
+    ("realworldqa.utils", "realworldqa_process_results", lambda f, response, letters: _scored(lambda gold: f({"answer": gold}, [response])["exact_match"] == 1.0, letters), "ABCD"),
+    ("erqa.utils", "erqa_process_results", lambda f, response, letters: _scored(lambda gold: f({"answer": gold, "question_id": "0", "question_type": ""}, [response])["erqa_acc"]["is_correct"], letters), "ABCD"),
+    ("e3vqa.utils", "_score_sample", lambda f, response, letters: _scored(lambda gold: f({"answer": gold, "options": list(letters)}, [response]) == 1.0, letters), "ABCD"),
+    ("mvh_bench.utils", "mvh_process_results", _mvh_bench, "ABC"),
 ]
 PARSER_IDS = [f"{module}:{function}" for module, function, _, _ in PARSERS]
 

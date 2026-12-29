@@ -3,7 +3,7 @@ import random
 import re
 from collections import defaultdict
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 MVH_TYPES = ("cross_instance", "cross_view")
@@ -94,7 +94,7 @@ def mvh_process_results(doc, results):
 
     if qidx < 2:
         _, gold, adversarial = _mc_choices(doc)
-        pred = extract_mcq_answer(response, choices=["A", "B", "C"])
+        pred = extract_final_mcq_answer(response, ["A", "B", "C"]) or extract_mcq_answer(response, ["A", "B", "C"])
         record = {
             "group_id": doc["group_id"],
             "mvh_type": doc["mvh_type"],

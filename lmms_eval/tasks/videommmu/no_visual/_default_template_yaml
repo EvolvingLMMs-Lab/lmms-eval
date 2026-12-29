@@ -14,3 +14,5 @@ lmms_eval_specific_kwargs:
     open_ended_prompt: "answer the following open-ended question. The image for this question is at the end of the video.\n"
 generation_kwargs:
   max_new_tokens: 1024
+metadata:
+  version: 0.1
