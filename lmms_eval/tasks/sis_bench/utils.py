@@ -3,7 +3,7 @@ from pathlib import Path
 
 from loguru import logger as eval_logger
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 CACHE_DIR_NAME = "sis_bench"
 CHOICES = ("A", "B", "C", "D")
@@ -79,7 +79,7 @@ def _dimension_for_task(task_type: str) -> str:
 
 def sis_bench_process_results(doc, results):
     prediction = results[0] if results else ""
-    predicted_answer = extract_mcq_answer(prediction, choices=list(CHOICES))
+    predicted_answer = extract_final_mcq_answer(prediction, list(CHOICES)) or extract_mcq_answer(prediction, list(CHOICES))
     answer = str(doc["answer"]).strip().upper()
     record = {
         "question_id": doc["question_id"],

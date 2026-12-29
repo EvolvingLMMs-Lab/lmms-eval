@@ -9,6 +9,13 @@ from loguru import logger as eval_logger
 _BOXED_PREFIX = r"\boxed{"
 _NUMBER_PATTERN = re.compile(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
 _LONE_VALUE_PATTERN = re.compile(r"(?:.*(?:=|≈|~|±|\\approx|\\simeq|\\sim|\\pm))?[-+]?\d*\.?\d")
+_LATEX_SPACING_PATTERN = re.compile(r"\\(?:quad|qquad|[;: ]|(?=$))|~")
+# Units after lowercasing and removal of spaces: "k", "km/h", "\mu m", "n\cdot m", "degrees".
+_UNIT = (
+    r"(?:kelvins?|met(?:er|re)s?|seconds?|minutes?|hours?|days?|years?|grams?|newtons?|joules?|watts?|volts?|amperes?|ohms?|teslas?|pascals?|hertz|degrees?|radians?|percent"
+    r"|(?:\\mu|[μµpnmckgt])?(?:mol|rad|bar|atm|min|deg|cal|ev|hz|pa|wb|kg|ω|\\omega|[msgnjwvacktfhl])|\\%|%|°c?|\^\\circc?|\\degree|\\circ)"
+)
+_UNITS_PATTERN = re.compile(rf"\\?(?:\\rm)?{_UNIT}(?:(?:/|\\cdot|\*|·)?{_UNIT})*")
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -70,7 +77,7 @@ def _split_top_level_answers(text: str) -> list[str]:
             depth += 1
         elif char in ")]}":
             depth = max(depth - 1, 0)
-        elif char in {",", ";"} and depth == 0:
+        elif char in {",", ";"} and depth == 0 and text[idx - 1 : idx] != "\\":  # "\," and "\;" are spaces
             chunk = text[start:idx].strip()
             if chunk:
                 candidates.append(chunk)
@@ -147,27 +154,33 @@ def _answer_variants(text: str) -> set[str]:
     return variants
 
 
-def _numeric_value(text: str) -> float | None:
+def _numeric_value(text: str) -> tuple[float, str] | None:
+    """Return the number of an answer and the symbols it multiplies ("" for a plain number or a number with units)."""
     candidate = text.replace(",", "")
     if re.fullmatch(r"[-+]?\d*\.?\d+(?:e[-+]?\d+)?", candidate):
         try:
-            return float(candidate)
+            return float(candidate), ""
         except ValueError:
             return None
 
     if re.fullmatch(r"[-+]?\d+/\d+", candidate):
         try:
             numerator, denominator = candidate.split("/")
-            return float(numerator) / float(denominator)
+            return float(numerator) / float(denominator), ""
         except ValueError:
             return None
 
     # A lone number is the value of an answer only when it starts the answer or follows a
     # relation sign ("184.3k", "v\approx5m/s"), not inside an expression ("f_0", "\frac{q}{2m}").
-    matches = _NUMBER_PATTERN.findall(candidate)
+    # What follows the number belongs to the value unless it is a unit: "2\pi\sqrt{gh}" is not 2.
+    matches = list(_NUMBER_PATTERN.finditer(candidate))
     if len(matches) == 1 and _LONE_VALUE_PATTERN.match(candidate):
+        symbols = _LATEX_SPACING_PATTERN.sub("", candidate[matches[0].end() :])
+        symbols = re.sub(r"([_^])\{(\w)\}", r"\1\2", symbols)
+        if _UNITS_PATTERN.fullmatch(re.sub(r"[{}]", "", symbols)):
+            symbols = ""
         try:
-            return float(matches[0])
+            return float(matches[0].group()), symbols
         except ValueError:
             return None
     return None
@@ -183,10 +196,11 @@ def _answers_match(prediction: str, answer: str) -> bool:
         return True
 
     for pred_variant in pred_variants:
-        pred_numeric = _numeric_value(pred_variant)
+        pred_value = _numeric_value(pred_variant)
         for answer_variant in answer_variants:
-            answer_numeric = _numeric_value(answer_variant)
-            if pred_numeric is not None and answer_numeric is not None:
+            answer_value = _numeric_value(answer_variant)
+            if pred_value is not None and answer_value is not None and pred_value[1] == answer_value[1]:
+                pred_numeric, answer_numeric = pred_value[0], answer_value[0]
                 if abs(pred_numeric - answer_numeric) <= 1e-3:
                     return True
                 if abs(answer_numeric) > 1e-6 and abs(pred_numeric - answer_numeric) / abs(answer_numeric) <= 1e-3:

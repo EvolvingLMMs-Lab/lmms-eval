@@ -64,10 +64,9 @@ def test_a_numeric_judge_reply_is_the_score(mmvetv2, monkeypatch):
     assert judge.calls == 1
 
 
-@pytest.mark.parametrize("reply", ["", ConnectionError("judge unreachable")], ids=["empty-reply", "judge-error"])
-def test_a_judge_that_returns_nothing_scores_zero_instead_of_crashing(mmvetv2, monkeypatch, reply):
+def test_an_empty_judge_reply_scores_zero_instead_of_crashing(mmvetv2, monkeypatch):
     """``get_chat_response`` returns "" after its retries; the sample scores 0 and the run goes on."""
-    result, judge = _score(mmvetv2, monkeypatch, reply)
+    result, judge = _score(mmvetv2, monkeypatch, "")
 
     assert result["score"] == 0.0
     assert result["question_id"] == "v2_0"

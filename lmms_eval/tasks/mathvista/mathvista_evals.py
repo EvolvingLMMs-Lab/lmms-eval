@@ -173,6 +173,7 @@ class MathVistaEvaluator:
         # Create a custom server config for this specific request with different parameters
         request_config = ServerConfig(model_name=self.gpt_model, temperature=temperature, max_tokens=max_tokens, timeout=60, num_retries=patience, retry_delay=sleep_time)
 
+        last_error = None
         while patience > 0:
             patience -= 1
             try:
@@ -181,14 +182,15 @@ class MathVistaEvaluator:
 
                 response = self.server.evaluate(request)
 
-                if response.success:
-                    prediction = response.content.strip()
-                    if prediction and prediction != "":
-                        return prediction
-                else:
-                    eval_logger.error(f"Server evaluation failed: {response.error}")
+                if not response.success:
+                    raise RuntimeError(response.error_message or response.content)
+                last_error = None
+                prediction = response.content.strip()
+                if prediction:
+                    return prediction
 
             except Exception as e:
+                last_error = e
                 if "Rate limit" not in str(e):
                     eval_logger.error(e)
 
@@ -201,6 +203,8 @@ class MathVistaEvaluator:
 
                 if sleep_time > 0:
                     time.sleep(sleep_time)
+        if last_error is not None:
+            raise RuntimeError(f"MathVista answer extraction failed: {last_error}") from last_error
         return ""
 
     def verify_extraction(self, extraction):
@@ -254,15 +258,8 @@ class MathVistaEvaluator:
                 pass
 
         # general extraction
-        try:
-            full_prompt = self.create_test_prompt(DEMO_PROMPT, query, response)
-            extraction = self.get_chat_response(full_prompt, temperature=0, max_tokens=256, n=1)
-            return extraction
-        except Exception as e:
-            eval_logger.error(e)
-            eval_logger.error("Error in extracting answer for problem")
-
-        return ""
+        full_prompt = self.create_test_prompt(DEMO_PROMPT, query, response)
+        return self.get_chat_response(full_prompt, temperature=0, max_tokens=256, n=1)
 
     def get_most_similar(self, prediction, choices):
         """

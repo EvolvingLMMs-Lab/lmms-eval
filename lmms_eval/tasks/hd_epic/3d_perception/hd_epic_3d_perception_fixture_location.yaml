@@ -8,6 +8,6 @@ task: hd_epic_3d_perception_fixture_location
 process_docs: !function utils.filter_3d_perception_fixture_location
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: 3d_perception_fixture_location
   description: "\"Given the direction I am looking at TIME, where is the X located?\" (clock-face directions: 1 o'clock ... 12 o'clock)"

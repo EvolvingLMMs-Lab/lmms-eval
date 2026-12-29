@@ -16,11 +16,7 @@ _FINAL_SCORE = re.compile(r"final score(?:\s*\([^)]*\))?\W*(\d+)", re.IGNORECASE
 def score_image_description(server, config, doc, caption):
     """Rate a description from 0 to 100. These datasets have no reference answer, so the judge looks at the image."""
     prompt = EVALUATION_PROMPT_TEMPLATE_SIMPLE_V1.format(caption=caption)
-    try:
-        response = server.evaluate(Request(messages=[{"role": "user", "content": prompt}], images=[doc["image"]], config=config))
-    except Exception as e:
-        eval_logger.error(f"Error getting judge response for question {doc['question_id']}: {e}")
-        return 0
+    response = server.evaluate(Request(messages=[{"role": "user", "content": prompt}], images=[doc["image"]], config=config))
 
     scores = _FINAL_SCORE.findall(response.content or "")
     if not scores:

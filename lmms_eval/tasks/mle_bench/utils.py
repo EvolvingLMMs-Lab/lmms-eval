@@ -26,6 +26,8 @@ from huggingface_hub import hf_hub_download
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 REPO_ID = "JunlinHan/Multi-Level_Existence_Bench"
 REVISION = "ff9ad4a7fc6fa7ba46e833882d7290f54b190456"  # keep in sync with _default_template_yaml
 
@@ -51,6 +53,10 @@ def _extract_answer_letter(text: str) -> str:
       "The answer is A"  /  "Option A"
     Returns the letter in upper-case, or "" if nothing found.
     """
+    final_answer = extract_final_mcq_answer(text, list("ABCD"))
+    if final_answer:
+        return final_answer
+
     text = text.strip()
     # Explicit "the answer is X" / "answer: X" / "answer is: X"
     m = re.search(r"(?:the\s+answer\s+is\s*[:\-]?|answer\s*[:\-])\s*[\(\[]?([A-Da-d])[\)\]]?", text, re.IGNORECASE)

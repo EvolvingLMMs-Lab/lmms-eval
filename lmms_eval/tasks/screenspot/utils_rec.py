@@ -16,7 +16,7 @@ def screenspot_rec_doc_to_text(doc):
     )
 
 
-def parse_float_sequence_within(input_str):
+def parse_float_sequence_within(input_str: str) -> list[float] | None:
     """
     Extract the first sequence of four floating-point numbers within brackets from a string.
 
@@ -24,7 +24,7 @@ def parse_float_sequence_within(input_str):
     input_str (str): A string that may contain a sequence of four floats within brackets.
 
     Returns:
-    list: A list of four floats if the pattern is found, or a list of four zeros if the pattern is not found.
+    list or None: A list of four floats if the pattern is found, otherwise None.
     """
     pattern = r"[\[\(]\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*[\]\)]"
 
@@ -38,8 +38,7 @@ def parse_float_sequence_within(input_str):
             pred = [x / 1000 for x in pred]
         return pred
 
-    # If the input does not contain the pattern, return the null float sequence
-    return [0, 0, 0, 0]
+    return None
 
 
 def screenspot_rec_process_result(doc, result):
@@ -160,7 +159,8 @@ def screenspot_rec_aggregation_result(results, metric):
         pred = result["pred"]
 
         # Compute the specified metric between the ground truth and predicted bounding boxes
-        score = scorers[metric](gt, pred)
+        # Missing predictions must count as misses, including when the target contains the origin.
+        score = 0.0 if pred is None else scorers[metric](gt, pred)
 
         results_dict[metric].append(score)
         if result["data_type"] == "text":

@@ -8,6 +8,8 @@ from collections import defaultdict
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+
 dir_name = os.path.dirname(os.path.abspath(__file__))
 
 eval_type_dict = {
@@ -104,9 +106,8 @@ def _option_texts(doc):
 
 def exact_match(pred, gt, doc=None):
     """Extract the prediction before comparing it with the ground truth."""
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    pred_letter = extract_mcq_answer(pred, choices=["A", "B", "C", "D"], option_texts=_option_texts(doc) if doc is not None else None)
+    choices = ["A", "B", "C", "D"]
+    pred_letter = extract_final_mcq_answer(pred, choices) or extract_mcq_answer(pred, choices, option_texts=_option_texts(doc) if doc is not None else None)
     return float(pred_letter == gt.strip().upper())
 
 

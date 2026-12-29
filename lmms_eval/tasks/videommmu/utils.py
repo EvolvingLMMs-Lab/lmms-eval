@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.tasks._task_utils.mmmu_mcq_utils import (
     get_multi_choice_info as shared_get_multi_choice_info,
 )
@@ -23,7 +24,7 @@ with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
 # We will unzip all the zip files
 # To HF HOME cache dir
 # And load it here
-HF_HOME = os.environ["HF_HOME"]
+HF_HOME = os.path.expanduser(os.getenv("HF_HOME", "~/.cache/huggingface"))
 cache_dir = config["dataset_kwargs"]["cache_dir"]
 cache_dir = os.path.join(HF_HOME, cache_dir)
 
@@ -130,6 +131,14 @@ def parse_options(options):
     # Otherwise, append option letters
     choices_str = "\n".join([f"{option_letter}. {option}" for option_letter, option in zip(option_letters, options)])
     return choices_str
+
+
+def option_texts(options):
+    """Return the options without their labels. One Perception row is stored as "A. ...", "B. ..."."""
+    labels = [f"{chr(ord('A') + i)}." for i in range(len(options))]
+    if all(option.startswith(label) for option, label in zip(options, labels)):
+        return [option[len(label) :].strip() for option, label in zip(options, labels)]
+    return list(options)
 
 
 def videommmu_doc_to_answer(doc):
@@ -392,9 +401,7 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     Uses the shared MCQ extractor for robust extraction across all output formats.
     Falls back to the legacy parser if the shared extractor is unavailable.
     """
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    result = extract_mcq_answer(response, choices=all_choices)
+    result = extract_final_mcq_answer(response, all_choices) or extract_mcq_answer(response, all_choices)
     if result:
         return result
     return "No Answer Found."

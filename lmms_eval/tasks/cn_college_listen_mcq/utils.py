@@ -3,6 +3,8 @@ import re
 import numpy as np
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 
 def get_column_value(doc, candidates):
     """Helper function to get value from document with multiple possible column names"""
@@ -178,7 +180,7 @@ def cn_college_mcq_process_results(doc, results):
 
     # Extract predicted answer from first result
     pred = results[0] if results else ""
-    predicted_answer = extract_answer(pred)
+    predicted_answer = extract_final_mcq_answer(pred, list("ABCD")) or extract_answer(pred)
 
     # Calculate accuracy
     correct = 1 if predicted_answer and predicted_answer == ground_truth else 0

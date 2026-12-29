@@ -25,3 +25,5 @@ metric_list:
 lmms_eval_specific_kwargs:
   default:
     frame_num: 32
+metadata:
+  version: 0.1

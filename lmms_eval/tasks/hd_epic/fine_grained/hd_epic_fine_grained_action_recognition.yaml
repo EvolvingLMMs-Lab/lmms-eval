@@ -8,6 +8,6 @@ task: hd_epic_fine_grained_action_recognition
 process_docs: !function utils.filter_fine_grained_action_recognition
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: fine_grained_action_recognition
   description: "\"Which of these sentences best describe the ongoing action(s) in the video?\""

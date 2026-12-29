@@ -105,24 +105,6 @@ def mmmu_pro_process_results(doc, results):
     return {"mmmu_acc": mmmu_acc}
 
 
-def mmmu_pro_composite_process_results(doc, results):
-    pred = results[0]
-    gt_list = ast.literal_eval(doc["answer"])
-    # Parse out option letters from the prediction
-    option_letters = re.findall(r"\b[A-Z]\b", pred)
-
-    cutout_letters = option_letters[: len(gt_list)]
-
-    # If cutout_letters is shorter than gt_list, pad with empty strings
-    while len(cutout_letters) < len(gt_list):
-        cutout_letters.append("")
-
-    assert len(cutout_letters) == len(gt_list), f"Mismatch in lengths: cutout_letters ({len(cutout_letters)}) != gt_list ({len(gt_list)})"
-
-    mmmu_acc = {"id": doc["id"], "subject": doc["subject"], "answer": gt_list, "parsed_pred": cutout_letters}
-    return {"mmmu_acc": mmmu_acc}
-
-
 def mmmu_pro_aggregate_results(results):
     evaluation_result = {}
     subset_to_eval_samples = defaultdict(list)

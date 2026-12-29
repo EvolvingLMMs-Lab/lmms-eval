@@ -8,6 +8,6 @@ task: hd_epic_ingredient_ingredient_recognition
 process_docs: !function utils.filter_ingredient_ingredient_recognition
 
 metadata:
-  version: 1.0
+  version: 1.1
   task_type: ingredient_ingredient_recognition
   description: "\"Which of these ingredients is NOT used in recipe X?\" (multi-video, NOT pattern)"

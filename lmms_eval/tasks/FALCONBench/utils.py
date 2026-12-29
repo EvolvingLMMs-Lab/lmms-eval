@@ -29,6 +29,7 @@ from loguru import logger as eval_logger
 from PIL import Image
 
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 from lmms_eval.models.model_utils.load_video import import_decord
 from lmms_eval.tasks._task_utils.file_utils import generate_submission_file
@@ -399,13 +400,15 @@ def get_eval_generic(question, answer, pred, max_tokens: int, retries: int = 5):
         # "response_format": {"type": "json_object"},
     }
 
+    last_error = None
     for attempt in range(retries):
         try:
             response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
             response.raise_for_status()  # Raises HTTPError for bad responses
             try:
                 response_data = response.json()  # Attempt to parse JSON
-            except requests.exceptions.JSONDecodeError:
+            except requests.exceptions.JSONDecodeError as e:
+                last_error = e
                 eval_logger.error(f"JSON decode error on attempt {attempt + 1}. Response text: {response.text}")
                 continue  # Skip to next retry
             content = require_chat_message_text(response_data).strip()
@@ -413,25 +416,26 @@ def get_eval_generic(question, answer, pred, max_tokens: int, retries: int = 5):
                 return content, response_data["model"]
         # Handle HTTP errors separately
         except requests.exceptions.HTTPError as e:
+            last_error = e
             eval_logger.error(f"HTTP error on attempt {attempt + 1}: {e}")
         # Handle other requests-related errors
         except requests.exceptions.RequestException as e:
+            last_error = e
             eval_logger.error(f"Request exception on attempt {attempt + 1}: {e}")
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Unexpected error on attempt {attempt + 1}: {e}")
 
-        if "Sorry! We've encountered an issue with repetitive patterns in your prompt. Please try again with a different prompt." in json.loads(response.content)["error"]["message"]:
+        # The judge refuses this reply itself, so a retry cannot help.
+        if "repetitive patterns in your prompt" in getattr(getattr(last_error, "response", None), "text", ""):
             eval_logger.error("Repetitive patterns in prompt. Drop this data.")
             return "", ""
 
         # Handle other unexpected errors
         if attempt < retries - 1:
             time.sleep(NUM_SECONDS_TO_SLEEP)
-        else:  # If this was the last attempt, log and return empty
-            eval_logger.error(f"All {retries} attempts failed.")
-            return "", ""
 
-    return "", ""
+    raise JudgeCallError(f"FALCONBench judge failed after {retries} attempts: {last_error}") from last_error
 
 
 def parse_score(review):
@@ -480,6 +484,8 @@ def gpt_eval(data_dict):
         review, model_name = get_eval_generic(question, answer, pred, 64)
         score = parse_score(review)
         acc = parse_acc(review)
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Error for Video Name: {data_dict.get('video_name', 'Unknown')}: {e}")
         review = "Failed to Get a Proper Review."

@@ -2,7 +2,7 @@ import os
 
 
 def get_cache_dir(config, sub_dir="videos"):
-    HF_HOME = os.environ["HF_HOME"]
+    HF_HOME = os.path.expanduser(os.getenv("HF_HOME", "~/.cache/huggingface"))
     cache_dir = config["dataset_kwargs"]["cache_dir"]
     cache_dir = os.path.join(HF_HOME, cache_dir)
     cache_dir = os.path.join(cache_dir, sub_dir)

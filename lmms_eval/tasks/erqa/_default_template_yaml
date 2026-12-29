@@ -15,3 +15,5 @@ metric_list:
 
 generation_kwargs:
   max_new_tokens: 1024
+metadata:
+  version: 0.1

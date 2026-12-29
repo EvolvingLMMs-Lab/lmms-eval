@@ -279,8 +279,8 @@ def videomme_v2_process_results(doc, results):
         "score": score,
     }
 
-    # Return same data_dict under all metric keys
-    return {
+    # Group scores need every question, including those outside a category.
+    metrics = {
         "videomme_v2_overall_score": data_dict,
         "videomme_v2_relevance_score": data_dict,
         "videomme_v2_logic_score": data_dict,
@@ -288,17 +288,22 @@ def videomme_v2_process_results(doc, results):
         "videomme_v2_level_2_score": data_dict,
         "videomme_v2_level_3_score": data_dict,
         "videomme_v2_overall_acc": data_dict,
-        "videomme_v2_relevance_acc": data_dict,
-        "videomme_v2_logic_acc": data_dict,
-        "videomme_v2_level_1_acc": data_dict,
-        "videomme_v2_level_2_acc": data_dict,
-        "videomme_v2_level_3_acc": data_dict,
     }
+    if data_dict["group_type"] in ("relevance", "logic"):
+        metrics[f"videomme_v2_{data_dict['group_type']}_acc"] = data_dict
+    for level in (1, 2, 3):
+        if data_dict["level"] in (level, str(level)):
+            metrics[f"videomme_v2_level_{level}_acc"] = data_dict
+    return metrics
 
 
 # ──────────────────────────────────────────────
 # aggregate helpers
 # ──────────────────────────────────────────────
+
+
+def _mean_question_acc(items: list[dict]) -> float:
+    return sum(1 for item in items if item["score"] == 1) * 100.0 / len(items) if items else 0.0
 
 
 def _compute_all_subscores(results):
@@ -343,13 +348,10 @@ def _compute_all_subscores(results):
             }
         )
 
-    def mean_question_acc(items):
-        return sum(1 for item in items if item["score"] == 1) * 100.0 / len(items) if items else 0.0
-
     # ── Overall ──
     total_groups = len(all_group_scores)
     overall_score = sum(g["group_score"] for g in all_group_scores) / total_groups if total_groups > 0 else 0.0
-    overall_acc = mean_question_acc(results)
+    overall_acc = _mean_question_acc(results)
     eval_logger.info(f"Overall Group Score: {overall_score:.2f}% (acc: {overall_acc:.2f}%) [{total_groups} groups / {len(results)} questions]")
 
     # ── Per group_type ──
@@ -360,7 +362,7 @@ def _compute_all_subscores(results):
         if subset:
             score_avg = sum(g["group_score"] for g in subset) / len(subset)
             question_subset = [r for r in results if r["group_type"] == gt]
-            acc_avg = mean_question_acc(question_subset)
+            acc_avg = _mean_question_acc(question_subset)
             eval_logger.info(f"  {gt}: (group_score: {score_avg:.2f}%) (question_acc: {acc_avg:.2f}%) [{len(subset)} groups / {len(question_subset)} questions]")
             type_score_avgs[gt] = score_avg
             type_acc_avgs[gt] = acc_avg
@@ -376,7 +378,7 @@ def _compute_all_subscores(results):
     level_questions = defaultdict(list)
     for r in results:
         level_questions[r["level"]].append(r)
-    level_acc_avgs = {level: mean_question_acc(items) for level, items in level_questions.items()}
+    level_acc_avgs = {level: _mean_question_acc(items) for level, items in level_questions.items()}
     for level in sorted(level_scores.keys()):
         scores_list = level_scores[level]
         score_avg = sum(scores_list) / len(scores_list)
@@ -394,7 +396,7 @@ def _compute_all_subscores(results):
     for sh in sorted(set(sh_scores) | set(sh_questions)):
         scores_list = sh_scores.get(sh, [])
         score_avg = sum(scores_list) / len(scores_list) if scores_list else 0.0
-        acc_avg = mean_question_acc(sh_questions.get(sh, []))
+        acc_avg = _mean_question_acc(sh_questions.get(sh, []))
         eval_logger.info(f"  Second Head [{sh}]: (group_score: {score_avg:.2f}%) (question_acc: {acc_avg:.2f}%) [{len(scores_list)} groups / {len(sh_questions.get(sh, []))} questions]")
 
     # ── Per third_head ──
@@ -407,7 +409,7 @@ def _compute_all_subscores(results):
     for th in sorted(set(th_scores) | set(th_questions)):
         scores_list = th_scores.get(th, [])
         score_avg = sum(scores_list) / len(scores_list) if scores_list else 0.0
-        acc_avg = mean_question_acc(th_questions.get(th, []))
+        acc_avg = _mean_question_acc(th_questions.get(th, []))
         eval_logger.info(f"  Third Head [{th}]: (group_score: {score_avg:.2f}%) (question_acc: {acc_avg:.2f}%) [{len(scores_list)} groups / {len(th_questions.get(th, []))} questions]")
 
     return {
@@ -456,27 +458,27 @@ def videomme_v2_aggregate_level_3_score(results):
 
 
 def videomme_v2_aggregate_overall_acc(results):
-    return _compute_all_subscores(results).get("overall_acc", 0.0)
+    return _mean_question_acc(results)
 
 
 def videomme_v2_aggregate_relevance_acc(results):
-    return _compute_all_subscores(results).get("relevance_acc", 0.0)
+    return _mean_question_acc([r for r in results if r["group_type"] == "relevance"])
 
 
 def videomme_v2_aggregate_logic_acc(results):
-    return _compute_all_subscores(results).get("logic_acc", 0.0)
+    return _mean_question_acc([r for r in results if r["group_type"] == "logic"])
 
 
 def videomme_v2_aggregate_level_1_acc(results):
-    return _compute_all_subscores(results).get("level_1_acc", 0.0)
+    return _mean_question_acc([r for r in results if r["level"] in (1, "1")])
 
 
 def videomme_v2_aggregate_level_2_acc(results):
-    return _compute_all_subscores(results).get("level_2_acc", 0.0)
+    return _mean_question_acc([r for r in results if r["level"] in (2, "2")])
 
 
 def videomme_v2_aggregate_level_3_acc(results):
-    return _compute_all_subscores(results).get("level_3_acc", 0.0)
+    return _mean_question_acc([r for r in results if r["level"] in (3, "3")])
 
 
 # ──────────────────────────────────────────────

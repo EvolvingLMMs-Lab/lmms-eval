@@ -11,6 +11,7 @@ from loguru import logger as eval_logger
 import lmms_eval.tasks._task_utils.file_utils as file_utils
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.filters.extraction import ExtendedRegexFilter
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 from lmms_eval.tasks._task_utils.default_template_yaml import load_default_template_yaml
 from lmms_eval.tasks.worldqa.worldqa_mc_evaluator import WorldQA_MC_Evaluator
@@ -91,11 +92,9 @@ def get_eval(question: str, ground_truth: str, candidate: str, max_tokens: int, 
 
         except Exception as e:
             eval_logger.info(f"Attempt {attempt + 1} failed with error: {e}")
-            if attempt < retries:  # If we have retries left, sleep and then continue to next attempt
-                time.sleep(NUM_SECONDS_TO_SLEEP)
-            else:  # If this was the last attempt, log and return empty
-                eval_logger.error(f"All {retries} attempts failed. Last error message: {e}")
-                return "", ""
+            if attempt == retries - 1:
+                raise JudgeCallError(f"worldqa judge failed after {attempt + 1} attempts: {e}") from e
+            time.sleep(NUM_SECONDS_TO_SLEEP)
     return "", ""
 
 

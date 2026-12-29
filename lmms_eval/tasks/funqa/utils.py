@@ -22,6 +22,7 @@ from tqdm import tqdm
 
 import lmms_eval.tasks._task_utils.file_utils as file_utils
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 # import nltk
@@ -202,11 +203,9 @@ def get_eval(candidate: str, task: str, content: str, max_tokens: int, retries: 
 
         except Exception as e:
             eval_logger.info(f"Attempt {attempt + 1} failed with error: {e}")
-            if attempt < retries:  # If we have retries left, sleep and then continue to next attempt
-                time.sleep(NUM_SECONDS_TO_SLEEP)
-            else:  # If this was the last attempt, log and return empty
-                eval_logger.error(f"All {retries} attempts failed. Last error message: {e}")
-                return "", "", 0
+            if attempt == retries - 1:
+                raise JudgeCallError(f"funqa judge failed after {attempt + 1} attempts: {e}") from e
+            time.sleep(NUM_SECONDS_TO_SLEEP)
     return "", "", 0
 
 

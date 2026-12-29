@@ -486,7 +486,7 @@ class Task(abc.ABC):
             cache_key += f"-fewshot_source{type(sampler).__qualname__}-{self.config.fewshot_split}"
         # A rank can keep the same IDs when filtering changes the total number of documents.
         if cache_requests:
-            cache_key += f"-docs{len(_docs)}"
+            cache_key += f"-split{split}-docs{len(_docs)}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None
@@ -1641,7 +1641,8 @@ class ConfigurableTask(Task):
         return Instance(request_type=self.OUTPUT_TYPE, arguments=arguments, idx=0, **kwargs)
 
     # TODO: we add a full_docs interface here for some evaluations that needs to access the full datasets during process_results function. we may have better ways to handle this.
-    @retry(stop=(stop_after_attempt(5) | stop_after_delay(1200)), wait=wait_fixed(2))
+    # reraise: the run must stop with the real cause, such as a judge error, not with a RetryError.
+    @retry(stop=(stop_after_attempt(5) | stop_after_delay(1200)), wait=wait_fixed(2), reraise=True)
     def process_results(self, doc, results, full_docs=None):
         if self.OUTPUT_TYPE in ("generate_until", "generate_visual_cot"):
             if isinstance(results, list) and results and isinstance(results[0], list):

@@ -1,7 +1,7 @@
 import logging
 from collections import defaultdict
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 eval_logger = logging.getLogger("lmms-eval")
 
@@ -31,7 +31,8 @@ def erqa_process_results(doc, results):
     response = results[0]
 
     # extract predicted answer
-    pred_letter = extract_mcq_answer(response, choices=["A", "B", "C", "D"])
+    choices = ["A", "B", "C", "D"]
+    pred_letter = extract_final_mcq_answer(response, choices) or extract_mcq_answer(response, choices)
     flag = pred_letter == grounded_output
 
     omnispatial_submission = {"id": doc["question_id"], "gt_content": grounded_output, "pred": response, "sub_task": doc["question_type"], "is_correct": flag}

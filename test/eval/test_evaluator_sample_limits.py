@@ -1,10 +1,15 @@
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.model import lmms
 from lmms_eval.api.task import ConfigurableTask, Task, TaskConfig
 from lmms_eval.caching.response_cache import ResponseCache
-from lmms_eval.evaluator import FailedRequestsError, evaluate
+from lmms_eval.evaluator import FailedRequestsError, evaluate, simple_evaluate
+from lmms_eval.models.model_utils.usage_metrics import log_usage
+from lmms_eval.tasks import TaskManager
 from lmms_eval.utils import create_iterator
 
 
@@ -118,6 +123,9 @@ class _CountingTask(Task):
 
     def higher_is_better(self):
         return {"score": True}
+
+    def get_config(self, key: str) -> object:
+        return self.config[key]
 
     def dump_config(self):
         return {"num_fewshot": 0}
@@ -282,3 +290,77 @@ def test_evaluate_scores_budget_stop_placeholder() -> None:
     task = _CountingTask("generation", size=2)
     evaluate(BudgetLM(), {"generation": task}, bootstrap_iters=0)
     assert sorted(task.scored_doc_ids) == [0, 1]
+
+
+@pytest.mark.parametrize("stop", ["scoring", "backend", "budget", None])
+def test_simple_evaluate_publishes_completed_responses(tmp_path, monkeypatch, stop: str | None) -> None:
+    cache_root = tmp_path / "cache"
+
+    class CacheLM(_CountingLM):
+        def __init__(self, stop: str | None) -> None:
+            super().__init__()
+            self.stop = stop
+            self.calls = 0
+
+        def __str__(self) -> str:
+            return "cache-test-model"
+
+        def generate_until(self, requests: list[Instance]) -> list[str]:
+            self.calls += len(requests)
+            if self.stop == "backend":
+                return ["answer", FAILED_REQUEST]
+            if self.stop == "budget":
+                log_usage("cache-test-model", output_tokens=2)
+                return ["answer", "[LMMS_EVAL_BUDGET_EXCEEDED]"]
+            return super().generate_until(requests)
+
+    published_at_scoring = False
+
+    def interrupt_scoring(doc: dict, responses: list) -> dict:
+        nonlocal published_at_scoring
+        published_at_scoring = (cache_root / "cache.db").is_file()
+        raise KeyboardInterrupt
+
+    def run(model: CacheLM, *, replay: bool) -> dict:
+        task = _CountingTask("generation", size=2)
+        task.dataset = {"test": task.test_docs()}
+        if stop == "scoring" and not replay:
+            monkeypatch.setattr(task, "process_results", interrupt_scoring)
+        monkeypatch.setenv("LMMS_CACHE_RUN_ID", "replay" if replay else "original")
+        return simple_evaluate(
+            model=model,
+            tasks=[task],
+            task_manager=TaskManager(include_defaults=False),
+            use_cache=str(cache_root),
+            bootstrap_iters=0,
+            process_docs_parallel=1,
+            max_tokens=1 if model.stop == "budget" else None,
+        )
+
+    first = CacheLM(stop)
+    if stop == "scoring":
+        with pytest.raises(KeyboardInterrupt):
+            run(first, replay=False)
+    elif stop == "backend":
+        with pytest.raises(FailedRequestsError):
+            run(first, replay=False)
+    else:
+        assert run(first, replay=False)["results"]["generation"]["score,none"] == 1
+    assert first.calls == 2
+    original = cache_root / "runs" / "original"
+    assert len((original / "rank_0.audit.jsonl").read_text().splitlines()) == 2
+    if stop == "backend":
+        assert not (original / ".ready").exists()
+        assert not (cache_root / "cache.db").exists()
+    else:
+        assert (original / ".ready").is_file()
+        assert (cache_root / "cache.db").is_file()
+        with closing(sqlite3.connect(cache_root / "cache.db")) as db:
+            assert db.execute("SELECT COUNT(*) FROM responses").fetchone()[0] == (1 if stop == "budget" else 2)
+
+    second = CacheLM(None)
+    assert run(second, replay=True)["results"]["generation"]["score,none"] == 1
+    assert second.calls == {"backend": 2, "budget": 1}.get(stop, 0)
+    if stop == "scoring":
+        assert published_at_scoring
+    assert len((cache_root / "cache.audit.jsonl").read_text().splitlines()) == (3 if stop == "budget" else 2)

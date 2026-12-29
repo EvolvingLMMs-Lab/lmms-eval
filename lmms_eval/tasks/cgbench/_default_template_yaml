@@ -26,4 +26,4 @@ lmms_eval_specific_kwargs:
     post_prompt: "\nAnswer with the option letter only."
     frame_num: 32
 metadata:
-  version: 1.0
+  version: 1.1

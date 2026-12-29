@@ -27,13 +27,16 @@ class FakeJudge(ServerInterface):
 
 
 @pytest.mark.parametrize("task", [d170_en_utils, d170_cn_utils])
-@pytest.mark.parametrize("reply, score", [("1", 1), ("0", 0), (RuntimeError("judge is down"), 0)])
+@pytest.mark.parametrize("reply, score", [("1", 1), ("0", 0)])
 def test_d170_records_the_binary_verdict(monkeypatch, task, reply, score):
-    monkeypatch.setattr(task, "server", FakeJudge(reply))
+    judge = FakeJudge(reply)
+    monkeypatch.setattr(task, "server", judge)
 
     doc = {"question": "What is shown?", "annotation": "a red square"}
 
-    assert task.process_results(doc, ["a red square"]) == {"llm_as_judge_eval": score}
+    assert task.process_results(doc, ["one {red} square"]) == {"llm_as_judge_eval": score}
+    prompt = judge.requests[0].messages[0]["content"]
+    assert prompt.endswith("Question: What is shown?\n\nGround truth: a red square\n\nModel response: one {red} square")
 
 
 @pytest.mark.parametrize("task", [dc100_en_utils, dc200_cn_utils])
@@ -47,7 +50,6 @@ def test_d170_records_the_binary_verdict(monkeypatch, task, reply, score):
         ("Final Score: 850", 100),
         ("I cannot rate this.", 0),
         ("", 0),
-        (RuntimeError("judge is down"), 0),
     ],
 )
 def test_description_is_rated_against_the_image(monkeypatch, task, reply, score):

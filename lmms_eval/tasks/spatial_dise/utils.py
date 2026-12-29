@@ -15,6 +15,8 @@ from huggingface_hub import snapshot_download
 from loguru import logger as eval_logger
 from PIL import Image
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+
 REPO_ID = "TACPS-liv/Spatial-DISE"
 MERGE_IMAGE_COLUMNS = [
     ("image", "merged image"),
@@ -126,9 +128,7 @@ def _extract_answer(response: str, choices=None) -> str:
     choices = _normalize_choices(choices)
     letters = "".join(re.escape(choice) for choice in choices)
     try:
-        from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-        answer = extract_mcq_answer(response, choices=choices)
+        answer = extract_final_mcq_answer(response, choices) or extract_mcq_answer(response, choices)
         if answer:
             return answer.strip().upper()
     except Exception:

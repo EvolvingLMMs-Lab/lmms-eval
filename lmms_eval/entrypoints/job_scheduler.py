@@ -414,6 +414,16 @@ class JobScheduler:
                 model_args_str = str(config["model_args"])
             cmd.extend(["--model_args", model_args_str])
 
+        if config.get("device"):
+            model_args = config.get("model_args") or {}
+            if isinstance(model_args, str):
+                from lmms_eval.utils import simple_parse_args_string
+
+                model_args = simple_parse_args_string(model_args)
+            # An explicit model device takes precedence and avoids duplicate constructor kwargs.
+            if "device" not in model_args:
+                cmd.extend(["--device", config["device"]])
+
         if config.get("batch_size"):
             cmd.extend(["--batch_size", str(config["batch_size"])])
 

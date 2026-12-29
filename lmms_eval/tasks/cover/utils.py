@@ -18,6 +18,8 @@ from collections import defaultdict
 from huggingface_hub import snapshot_download
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 # ---------------------------------------------------------------------------
 # Video directory resolution
 # ---------------------------------------------------------------------------
@@ -114,6 +116,9 @@ def _extract_answer(response):
     response = response.strip()
     if not response:
         return ""
+    final_answer = extract_final_mcq_answer(response, list("ABCDEF"))
+    if final_answer:
+        return final_answer
     # Direct single letter
     if len(response) == 1 and response.upper() in "ABCDEF":
         return response.upper()

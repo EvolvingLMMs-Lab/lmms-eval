@@ -13,6 +13,7 @@ from loguru import logger as eval_logger
 
 from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 
 random.seed(42)
 
@@ -222,6 +223,10 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     Parse the prediction from the generated response.
     Return the predicted index e.g., A, B, C, D.
     """
+    final_answer = extract_final_mcq_answer(response, all_choices)
+    if final_answer:
+        return final_answer
+
     for char in [",", ".", "!", "?", ";", ":", "'"]:
         response = response.strip(char)
     response = " " + response + " "  # add space to avoid partial match

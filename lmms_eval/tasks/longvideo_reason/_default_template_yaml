@@ -15,6 +15,7 @@ generation_kwargs:
   top_p: 1.0
   num_beams: 1
   do_sample: false
+reasoning_tags: none
 process_results: !function utils.longvideo_reason_process_results
 metric_list:
   - metric: longvideo_reason_overall_accuracy
@@ -46,4 +47,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: ""
 metadata:
-  version: 1.1
+  version: 1.2

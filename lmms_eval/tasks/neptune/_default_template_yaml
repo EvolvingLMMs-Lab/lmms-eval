@@ -22,4 +22,4 @@ lmms_eval_specific_kwargs:
     max_num_frames: 32
     frame_sampling: uniform
 metadata:
-  version: 0.0
+  version: 0.1

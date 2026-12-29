@@ -4,11 +4,11 @@
 
 - Omit `--cache_requests` to disable both reads and writes.
 - Use `--cache_requests refresh` to rebuild contexts without reading old cache files.
-- Request cache files use bounded, hashed names that distinguish task classes, output types, and evaluation split sizes. Files written before the split size was included are ignored and remain on disk.
+- Request cache files use bounded, hashed names that distinguish task classes, output types, and evaluation split names and sizes. Files written before the split name was included are ignored and remain on disk.
 - Even with `--limit`, the cache covers all documents assigned to the rank after `--offset`. The task rebuilds contexts if the cached document IDs differ from that assignment.
 - Cache publication replaces the old file only after the new data is fully serialized and written. A failed write preserves the previous file.
 
-Request caching does not yet fingerprint every input to context construction. Use `refresh` when the dataset, prompt, few-shot seed, or context-building settings change. Request caches use pickle and must come from a trusted directory.
+Request caching does not yet fingerprint every input to context construction. Use `refresh` when data changes within the same split or when the prompt, few-shot seed, or context-building settings change. Request caches use pickle and must come from a trusted directory.
 
 ## Response Cache
 
@@ -39,7 +39,7 @@ eval_cache/
       rank_0.audit.jsonl
 ```
 
-The root `cache.db` is the shared read cache. Each evaluation run writes to its own UUID-scoped directory and rank 0 merges completed runs back into the root database under an exclusive lock. That gives you cache reuse without asking concurrent jobs to write into the same SQLite file.
+The root `cache.db` is the shared read cache. Each evaluation run writes to its own UUID-scoped directory and rank 0 merges finalized inference shards into the root database under an exclusive lock. That gives you cache reuse without asking concurrent jobs to write into the same SQLite file.
 
 ### Shared filesystems and snapshots
 
@@ -224,7 +224,7 @@ The same validity policy applies to audit recovery, local/shared cache reads, an
 
 ### Merge distributed shards
 
-Layered directory mode merges distributed shards automatically on successful completion. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
+Layered directory mode merges distributed shards when inference ends, before scoring. A run that reaches its token budget publishes the cacheable replies it has collected. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
 
 To merge older standalone shard DBs manually:
 

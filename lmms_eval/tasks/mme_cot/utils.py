@@ -102,22 +102,12 @@ Solution: {prediction}
 
 Correct answer: {answer}"""
 
-    try:
-        # Use the llm_judge API for binary evaluation
-        result = server.evaluate_binary(question=question, answer=answer, prediction=prediction, output_format="yes/no", custom_prompt=custom_prompt)
-
-        # Parse the result
-        if result["success"]:
-            judge_response = result["result"]
-            # evaluate_binary already parsed the yes/no reply into a bool
-            judge_result = 1 if judge_response else 0
-        else:
-            eval_logger.error(f"Judge evaluation failed: {result.get('raw_response', 'Unknown error')}")
-            judge_result = 0
-
-    except Exception as e:
-        eval_logger.error(f"Error getting judge response: {e}")
-        judge_result = 0
+    # A judge call that still fails after its retries raises here: it is not a wrong answer.
+    result = server.evaluate_binary(question=question, answer=answer, prediction=prediction, output_format="yes/no", custom_prompt=custom_prompt)
+    if not result["success"]:
+        raise RuntimeError(f"Judge call failed: {result['raw_response']}")
+    # evaluate_binary already parsed the yes/no reply into a bool
+    judge_result = 1 if result["result"] else 0
 
     return {"submission": {"index": doc["index"], "prediction": parsed_preds}, "llm_as_judge_eval": judge_result}
 

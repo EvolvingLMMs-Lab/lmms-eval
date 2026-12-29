@@ -7,6 +7,7 @@ from typing import Any, Mapping, Sequence
 import cv2
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 from lmms_eval.tasks._task_utils.media_resolver import resolve_media_reference
 
 Document = Mapping[str, Any]
@@ -114,9 +115,8 @@ def cgbench_doc_to_text_subtitle(doc: Document, lmms_eval_specific_kwargs: TaskK
 
 def extract_characters_regex(response: str) -> str:
     """Extract one valid CG-Bench option letter from a model response."""
-    from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
-
-    return extract_mcq_answer(response or "", choices=[chr(65 + index) for index in range(14)])
+    choices = [chr(65 + index) for index in range(14)]
+    return extract_final_mcq_answer(response or "", choices) or extract_mcq_answer(response or "", choices)
 
 
 def cgbench_process_results(doc: Document, results: Sequence[str]) -> dict[str, MetricRecord]:

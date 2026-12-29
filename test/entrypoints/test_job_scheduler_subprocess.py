@@ -243,7 +243,7 @@ def test_build_eval_cmd_num_gpus_1_skips_accelerate():
 def test_build_eval_cmd_num_gpus_n_uses_accelerate_multi_gpu():
     """num_gpus>1 must go through accelerate.commands.launch --multi_gpu."""
     cmd = JobScheduler._build_eval_cmd(
-        {"model": "llava", "tasks": ["mme"], "num_gpus": 4},
+        {"model": "llava", "tasks": ["mme"], "num_gpus": 4, "device": "cuda:0"},
         output_path="/tmp/out",
     )
     assert cmd[0] == sys.executable
@@ -255,6 +255,8 @@ def test_build_eval_cmd_num_gpus_n_uses_accelerate_multi_gpu():
     assert cmd[cmd.index("--num_machines") + 1] == "1"
     assert cmd[cmd.index("-m", cmd.index("accelerate.commands.launch")) + 1] == "lmms_eval"
     assert "--fail_on_error" in cmd[cmd.index("lmms_eval") + 1 :]
+    assert cmd.index("--device") > cmd.index("lmms_eval")
+    assert cmd[cmd.index("--device") + 1] == "cuda:0"
 
 
 def test_build_eval_cmd_threads_optional_args():
@@ -266,6 +268,7 @@ def test_build_eval_cmd_threads_optional_args():
             "tasks": ["mme"],
             "num_gpus": 1,
             "model_args": {"checkpoint_path": "/ckpt", "image_size": 224},
+            "device": "cpu",
             "batch_size": 4,
             "limit": 8,
             "log_samples": True,
@@ -275,6 +278,7 @@ def test_build_eval_cmd_threads_optional_args():
     )
     assert "--model_args" in cmd
     assert cmd[cmd.index("--model_args") + 1] == "checkpoint_path=/ckpt,image_size=224"
+    assert cmd[cmd.index("--device") + 1] == "cpu"
     assert cmd[cmd.index("--batch_size") + 1] == "4"
     assert cmd[cmd.index("--limit") + 1] == "8"
     assert "--log_samples" in cmd
@@ -288,3 +292,14 @@ def test_build_eval_cmd_num_gpus_default_is_1():
         output_path="/tmp/out",
     )
     assert cmd[:3] == [sys.executable, "-m", "lmms_eval"]
+    assert "--device" not in cmd
+
+
+@pytest.mark.parametrize("model_args", [{"device": "cpu"}, "device=cpu"])
+def test_build_eval_cmd_preserves_explicit_model_device(model_args):
+    cmd = JobScheduler._build_eval_cmd(
+        {"model": "huggingface", "tasks": ["chartqa"], "device": "cuda:0", "model_args": model_args},
+        output_path="/tmp/out",
+    )
+    assert "--device" not in cmd
+    assert cmd[cmd.index("--model_args") + 1] == "device=cpu"

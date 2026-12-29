@@ -138,7 +138,7 @@ def yaml_for_task(task_type: str) -> str:
         process_docs: !function utils.filter_{task_type}
 
         metadata:
-          version: 1.0
+          version: 1.1
           task_type: {task_type}
           description: "{desc_escaped}"
         """

@@ -80,5 +80,5 @@ export API_TYPE=azure
 export AZURE_API_KEY=... AZURE_ENDPOINT=... API_VERSION=2024-02-15-preview
 ```
 
-If a judge call fails, that sample falls back to string matching (logged) so the run still
-produces a score for every sample.
+If a judge call still fails after its retries, the run stops with the cause. If the judge
+replies without a readable label, that sample falls back to string matching (logged).

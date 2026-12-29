@@ -24,7 +24,7 @@ from loguru import logger as eval_logger
 
 from lmms_eval import utils as lmms_utils
 from lmms_eval.api.task import ConfigurableTask
-from lmms_eval.tasks._task_utils.mcq_extract import extract_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 _DEFAULT_REPO_ID = "nyu-visionx/vstat"
 _DEFAULT_QA_FILENAME = "vstat_qa_clean.json"
@@ -372,7 +372,7 @@ def _extract_last_integer(text: str) -> int | None:
 def _parse_prediction(doc: dict[str, Any], prediction: str) -> str | int | None:
     if doc["is_mcq"]:
         choices = list(_CHOICE_LETTERS[: max(2, len(doc.get("choices") or []))])
-        return extract_mcq_answer(prediction, choices=choices) or None
+        return extract_final_mcq_answer(prediction, choices) or extract_mcq_answer(prediction, choices) or None
     if doc.get("target_value") is not None:
         return _extract_last_integer(prediction)
     return str(prediction).strip().lower()

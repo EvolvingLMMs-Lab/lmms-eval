@@ -3,6 +3,8 @@ from pathlib import Path
 
 from huggingface_hub import snapshot_download
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
 
 @cache
 def _get_videos_dir() -> Path:
@@ -64,6 +66,12 @@ def videonet_mcq_doc_to_messages(doc, lmms_eval_specific_kwargs=None):
 
 
 def _extract_prediction_mcq(text: str) -> str:
+    final_answer = extract_final_mcq_answer(text, list("ABCD"))
+    if final_answer:
+        return final_answer
+
+    if not text:
+        return ""
     text = text.splitlines()[-1].strip().upper()
     pred = text.replace("*", "").replace("#", "").replace(",", "").replace(".", "").replace(":", "")
     if pred in {"A", "B", "C", "D"}:

@@ -16,7 +16,7 @@ metric_list:
     aggregation: !function utils.hipho_aggregate_results
     higher_is_better: true
 metadata:
-  version: 0.0
+  version: 0.1
 lmms_eval_specific_kwargs:
   default:
     pre_prompt: ""

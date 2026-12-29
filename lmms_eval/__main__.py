@@ -247,8 +247,9 @@ def parse_eval_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     )
     parser.add_argument(
         "--fail_on_error",
-        action="store_true",
-        help="Exit with status 1 if an evaluation or local output save fails. Disabled by default for compatibility.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Exit with status 1 if an evaluation fails (default). With --no-fail_on_error, only failed model requests do.",
     )
     parser.add_argument(
         "--check_integrity",
@@ -590,10 +591,9 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
                 # if is_main_process and args.wandb_args:  # thoughtfully we should only init wandb once, instead of multiple ranks to avoid network traffics and unwanted behaviors.
                 #     wandb_logger = WandbLogger()
 
-                results, samples, local_save_failed = cli_evaluate_single(args)
+                results, samples, save_failed = cli_evaluate_single(args)
                 results_list.append(results)
-                if args.fail_on_error and local_save_failed:
-                    evaluation_failed = True
+                evaluation_failed = evaluation_failed or save_failed
 
                 if accelerator:
                     accelerator.wait_for_everyone()
@@ -636,8 +636,8 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
                     traceback.print_exc()
                     eval_logger.error(f"Error during evaluation: {e}. Please set `--verbosity=DEBUG` to get more information.")
                     results_list.append(None)
-                    # A run stopped for failed requests must not look successful, so this error exits nonzero without --fail_on_error.
-                    evaluation_failed = evaluation_failed or getattr(args, "fail_on_error", False) or isinstance(e, evaluator.FailedRequestsError)
+                    # The remaining configs still run. Failed requests exit nonzero even with --no-fail_on_error.
+                    evaluation_failed = evaluation_failed or getattr(args, "fail_on_error", True) or isinstance(e, evaluator.FailedRequestsError)
 
         for args, results in zip(args_list, results_list):
             # cli_evaluate will return none if the process is not the main process (rank 0)
@@ -662,8 +662,7 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
         raise SystemExit(1)
 
 
-def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> tuple[dict | None, dict | None, bool]:
-    """Return results, samples and whether any requested local output failed to save."""
+def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
     _selected_task_list = args.tasks.split(",") if args.tasks else None
 
     if args.include_path is not None:
@@ -840,7 +839,7 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> tuple[d
         if evaluation_tracker.push_results_to_hub or evaluation_tracker.push_samples_to_hub:
             evaluation_tracker.recreate_metadata_card()
 
-        return results, samples, evaluation_tracker.local_save_failed
+        return results, samples, evaluation_tracker.save_failed
     return None, None, False
 
 

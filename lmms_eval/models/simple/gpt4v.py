@@ -10,7 +10,7 @@ from PIL import Image  # noqa: E402
 from tqdm import tqdm
 
 from lmms_eval.api.chat_response import require_chat_message_text
-from lmms_eval.api.instance import Instance
+from lmms_eval.api.instance import REQUEST_FAILED_PREFIX, Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_model_base
@@ -202,10 +202,10 @@ class GPT4V(lmms):
                     error_msg = str(e)
                     eval_logger.info(f"Attempt {attempt + 1}/{MAX_RETRIES} failed with error: {error_msg}")
 
-                    # On last attempt, log error and set empty response
+                    # On last attempt, log error and report the failure
                     if attempt == MAX_RETRIES - 1:
                         eval_logger.error(f"All {MAX_RETRIES} attempts failed. Last error: {error_msg}")
-                        response_text = ""
+                        response_text = f"{REQUEST_FAILED_PREFIX} after {MAX_RETRIES} retries]"
                     else:
                         time.sleep(NUM_SECONDS_TO_SLEEP)
 

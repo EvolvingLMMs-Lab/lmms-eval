@@ -21,6 +21,6 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 0.0
+  version: 0.1
   gpt_eval_model_name: "gpt-4-1106-preview"
 include: _default_template_internal_eval_yaml
