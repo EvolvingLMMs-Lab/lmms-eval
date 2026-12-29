@@ -293,6 +293,16 @@ def test_request_cache_detects_changed_split_with_same_rank_ids(tmp_path, monkey
     assert [request.args[0] for request in changed.instances] == ["question1", "question3", "question5"]
 
 
+def test_request_cache_separates_equal_length_splits(tmp_path, monkeypatch):
+    monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
+    _cached_task().build_all_requests(cache_requests=True, limit=1)
+    changed = _cached_task()
+    changed.dataset["other"] = changed.dataset["test"][::-1]
+    changed.config.test_split = "other"
+    changed.build_all_requests(cache_requests=True, limit=1)
+    assert changed.instances[0].args[0] == "question5"
+
+
 def test_request_cache_separates_simple_and_chat_tasks(tmp_path, monkeypatch):
     monkeypatch.setattr(request_cache, "PATH", str(tmp_path))
     simple = _cached_task()

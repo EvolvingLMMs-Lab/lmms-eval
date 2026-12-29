@@ -486,7 +486,7 @@ class Task(abc.ABC):
             cache_key += f"-fewshot_source{type(sampler).__qualname__}-{self.config.fewshot_split}"
         # A rank can keep the same IDs when filtering changes the total number of documents.
         if cache_requests:
-            cache_key += f"-docs{len(_docs)}"
+            cache_key += f"-split{split}-docs{len(_docs)}"
         cache_key = f"requests-v2-{utils.hash_string(cache_key)}"
 
         cached_contexts = load_from_cache(file_name=cache_key) if cache_requests and not rewrite_requests_cache else None
