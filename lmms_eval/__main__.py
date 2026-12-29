@@ -591,8 +591,9 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
                 # if is_main_process and args.wandb_args:  # thoughtfully we should only init wandb once, instead of multiple ranks to avoid network traffics and unwanted behaviors.
                 #     wandb_logger = WandbLogger()
 
-                results, samples = cli_evaluate_single(args)
+                results, samples, save_failed = cli_evaluate_single(args)
                 results_list.append(results)
+                evaluation_failed = evaluation_failed or save_failed
 
                 if accelerator:
                     accelerator.wait_for_everyone()
@@ -838,8 +839,8 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
         if evaluation_tracker.push_results_to_hub or evaluation_tracker.push_samples_to_hub:
             evaluation_tracker.recreate_metadata_card()
 
-        return results, samples
-    return None, None
+        return results, samples, evaluation_tracker.save_failed
+    return None, None, False
 
 
 def print_results(args, results):
