@@ -132,6 +132,14 @@ def parse_options(options):
     return choices_str
 
 
+def option_texts(options):
+    """Return the options without their labels. One Perception row is stored as "A. ...", "B. ..."."""
+    labels = [f"{chr(ord('A') + i)}." for i in range(len(options))]
+    if all(option.startswith(label) for option, label in zip(options, labels)):
+        return [option[len(label) :].strip() for option, label in zip(options, labels)]
+    return list(options)
+
+
 def videommmu_doc_to_answer(doc):
     return doc["answer"]
 

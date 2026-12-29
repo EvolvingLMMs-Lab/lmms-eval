@@ -19,14 +19,7 @@ _UNTAGGED_REF = re.compile(r"""^(?:doc_to_\w+|process_\w+):\s*["']?utils\.\w+"""
 
 # YAMLs that already fail to load on main, outside the PRs that added this test. Fix the YAML or the
 # module, then delete the entry (the strict xfail turns an unexpected pass into a failure).
-KNOWN_BROKEN = {
-    "longvideobench/random_choice/longvideobench_random_choice.yaml": "doc_to_visual / doc_to_text names are missing, and the variant shuffles `option_0` while the parent reads `option0`",
-    **{
-        f"videommmu/{variant}/{subtask}.yaml": "videommmu_doc_to_visual is not imported, and the variant answer format differs from the parent prompt"
-        for variant in ("random_choice", "number_option", "gt_none_option")
-        for subtask in ("adaptation", "comprehension", "perception")
-    },
-}
+KNOWN_BROKEN = {}
 
 
 @lru_cache(maxsize=None)
