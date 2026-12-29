@@ -1,3 +1,6 @@
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+
+
 def dtcbench_doc_to_visual(doc):
     return [doc["image"].convert("RGB")]
 
@@ -10,7 +13,10 @@ def dtcbench_doc_to_text(doc):
 
 def dtcbench_process_result(doc, result):
     pred = result[0].strip()
-    if len(pred) > 1:
+    final_answer = extract_final_mcq_answer(pred, list("ABCD"))
+    if final_answer:
+        pred = final_answer
+    elif len(pred) > 1:
         pred = pred[0]
     answer = doc["answer"]
 

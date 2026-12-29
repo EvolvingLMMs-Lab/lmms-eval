@@ -184,6 +184,7 @@ PARSERS = [
     ("seedbench.utils", "seed_process_result", _seed, "ABCD"),
     ("seedbench.ko_utils", "seed_process_result", _seed, "ABCD"),
     ("seedbench_2.utils", "seed_process_result", _seed, "ABCD"),
+    ("dtcbench.utils", "dtcbench_process_result", lambda f, response, letters: f({"answer": "A", "index": "0"}, [response])["dtcbench_acc"]["pred"], "ABCD"),
     ("ai2d.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
     ("muirbench.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
     ("illusionvqa.utils", "MultiChoiceRegexFilter", _ai2d, "ABCD"),
