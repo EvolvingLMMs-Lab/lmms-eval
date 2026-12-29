@@ -23,6 +23,8 @@ from lmms_eval.tasks.countbench import utils
         ("3 or 4", 3, 0.0),
         ("3-4", 3, 0.0),
         ("-3", 3, 0.0),
+        ("25.0", 2, 0.0),
+        ("20.5 kg, 7 pears", 7, 1.0),
     ],
 )
 def test_process_results_compares_the_parsed_count(response, number, expected):

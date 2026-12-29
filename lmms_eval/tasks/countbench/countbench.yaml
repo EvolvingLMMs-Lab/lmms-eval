@@ -19,4 +19,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: "Look at the image carefully and count the objects. Answer with just a number, without any additional text. "
     post_prompt: ""
 metadata:
-  version: 0.0
+  version: 0.1
