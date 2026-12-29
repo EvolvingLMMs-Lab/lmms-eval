@@ -43,7 +43,7 @@ API_KEY = os.getenv("ANTHROPIC_API_KEY", "YOUR_API_KEY")
 class Claude(lmms):
     def __init__(
         self,
-        model_version: str = "claude-3-opus-20240229",
+        model_version: str = "claude-opus-4-8",
         image_token: str = "<image>",  # Use to separate interleaved image and text
         system_prompt: str = "",  # Whether you want some special system prompt here
         modality: str = "image",
@@ -205,10 +205,8 @@ class Claude(lmms):
                 gen_kwargs["max_new_tokens"] = 1024
             if gen_kwargs["max_new_tokens"] > 4096:
                 gen_kwargs["max_new_tokens"] = 4096
-            if "temperature" not in gen_kwargs:
-                gen_kwargs["temperature"] = 0
-            if "top_p" not in gen_kwargs or gen_kwargs["top_p"] is None:
-                gen_kwargs["top_p"] = 1
+            # Current Claude models reject temperature/top_p (400), and most
+            # task configs set them, so never forward sampling parameters.
             if "num_beams" not in gen_kwargs:
                 gen_kwargs["num_beams"] = 1
 
@@ -216,7 +214,7 @@ class Claude(lmms):
             for attempt in range(5):
                 retry_flag = True
                 try:
-                    message = client.messages.create(model=self.model_version, max_tokens=gen_kwargs["max_new_tokens"], system=self.system_prompt, temperature=gen_kwargs["temperature"], top_p=gen_kwargs["top_p"], messages=messages)
+                    message = client.messages.create(model=self.model_version, max_tokens=gen_kwargs["max_new_tokens"], system=self.system_prompt, messages=messages)
                     retry_flag = False
                 except Exception as e:
                     eval_logger.info(f"Attempt {attempt + 1} failed with error: {str(e)}")
@@ -248,7 +246,7 @@ class Claude(lmms):
                     input_tokens=getattr(message.usage, "input_tokens", 0) or 0,
                     output_tokens=getattr(message.usage, "output_tokens", 0) or 0,
                 )
-            response_text = message.content[0].text
+            response_text = next((block.text for block in message.content if getattr(block, "type", "text") == "text" and hasattr(block, "text")), "")
             res.append(GenerationResult(text=response_text, token_counts=token_counts))
             pbar.update(1)
 

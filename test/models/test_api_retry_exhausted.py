@@ -1,4 +1,5 @@
 import importlib.util
+import inspect
 import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -210,6 +211,49 @@ def test_claude_succeeds_after_transient_failures():
 
     assert [r.text for r in results] == ["late answer", "next answer"]
     assert fake_client.messages.create.call_count == 4
+
+
+def test_claude_default_model_is_not_retired():
+    default = inspect.signature(claude_module.Claude.__init__).parameters["model_version"].default
+    assert default == "claude-opus-4-8"
+
+
+def test_claude_does_not_forward_sampling_params_and_reads_text_block():
+    # Task configs commonly set temperature/top_p; current Claude models
+    # reject both, so they must not reach messages.create. The response may
+    # also lead with a thinking block, so text is not always content[0].
+    model = claude_module.Claude.__new__(claude_module.Claude)
+    model.model_version = "claude-opus-4-8"
+    model.image_token = "<image>"
+    model.system_prompt = ""
+    model._rank = 0
+    model._world_size = 1
+    model.task_dict = {"dummy_task": {"test": {0: {}}}}
+
+    message = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="thinking", thinking="..."),
+            SimpleNamespace(type="text", text="answer"),
+        ],
+        usage=None,
+    )
+    fake_client = MagicMock()
+    fake_client.messages.create.return_value = message
+    fake_anthropic = SimpleNamespace(Anthropic=MagicMock(return_value=fake_client))
+    request = SimpleNamespace(
+        args=("q1", {"temperature": 0, "top_p": 1.0}, lambda doc: [], 0, "dummy_task", "test"),
+    )
+
+    with (
+        patch.object(claude_module, "anthropic", fake_anthropic, create=True),
+        patch.object(claude_module, "is_budget_exceeded", return_value=False),
+    ):
+        results = model.generate_until([request])
+
+    assert results[0].text == "answer"
+    _, kwargs = fake_client.messages.create.call_args
+    assert "temperature" not in kwargs
+    assert "top_p" not in kwargs
 
 
 def test_qwen_vl_api_succeeds_after_transient_failures():
