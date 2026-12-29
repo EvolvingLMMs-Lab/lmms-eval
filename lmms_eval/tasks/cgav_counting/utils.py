@@ -245,7 +245,12 @@ def _count_result(doc: Document, results: Sequence[str], task_mode: str) -> dict
         "mae": capped_error,
         "squared_error": capped_error**2,
     }
-    return {metric: record for metric in ("acc", "oboa", "mae", "rmse")}
+    return {
+        "acc": {**record, "score": record["acc"]},
+        "oboa": {**record, "score": record["oboa"]},
+        "mae": {**record, "score": record["mae"]},
+        "rmse": record,
+    }
 
 
 def cgav_process_results_long(doc: Document, results: Sequence[str]) -> dict[str, MetricRecord]:
