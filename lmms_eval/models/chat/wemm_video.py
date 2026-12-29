@@ -13,6 +13,7 @@ from lmms_eval.api.instance import Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.reasoning import strip_reasoning_tags
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.imports import optional_import
 from lmms_eval.protocol import ChatMessages
 
@@ -233,12 +234,7 @@ class WeMM_Video(lmms):
             del inputs, output
             if self.enable_thinking:
                 answer = strip_reasoning_tags(answer, [["<think>", "</think>"]])
-            until = gen_kwargs.get("until") or []
-            if isinstance(until, str):
-                until = [until]
-            for term in until:
-                if term:
-                    answer = answer.split(term, 1)[0]
+            answer = truncate_at_stop(answer, gen_kwargs.get("until"))
             results.append(answer)
             self.cache_hook.add_partial("generate_until", (context, gen_kwargs), answer)
         return results

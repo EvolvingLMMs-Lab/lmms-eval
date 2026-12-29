@@ -12,6 +12,7 @@ import torch
 from transformers import BatchFeature
 
 from lmms_eval.api.instance import Instance
+from lmms_eval.api.task import TaskConfig
 from lmms_eval.models import get_model, get_model_manifest
 from lmms_eval.models.chat import wemm_video
 from lmms_eval.protocol import ChatMessages
@@ -163,14 +164,17 @@ class TestWeMMVideo(unittest.TestCase):
         inputs.media_metadata = []
         model.processor.apply_chat_template.return_value = inputs
         model.model.generate.return_value = torch.tensor([[1, 2, 3, 4]])
-        model.tokenizer.decode.return_value = "<think>discard <stop></think> B<stop> extra"
+        reply = "<think>discard <stop></think> Step 1.\n\nStep 2.\nAnswer: B"
+        model.tokenizer.decode.side_effect = ["<think>discard <stop></think> B<stop> extra", reply, reply]
         messages = mock.Mock(return_value=[{"role": "user", "content": [{"type": "text", "text": "Which option?"}]}])
-        task = {"until": "<stop>"}
-        request = Instance("generate_until", ("question", messages, task, 0, "task", "test"), idx=0, metadata={"task": "task", "doc_id": 0, "repeats": 1})
+        implicit = TaskConfig(generation_kwargs={}).generation_kwargs
+        tasks = [{"until": "<stop>"}, implicit, {**implicit, "until": ["\n\n"]}]
+        requests = [Instance("generate_until", ("question", messages, task, 0, "task", "test"), idx=0, metadata={"task": "task", "doc_id": 0, "repeats": 1}) for task in tasks]
 
-        self.assertEqual(model.generate_until([request]), ["B"])
+        expected = ["B", "Step 1.\n\nStep 2.\nAnswer: B", "Step 1."]
+        self.assertEqual(model.generate_until(requests), expected)
         self.assertEqual(model.tokenizer.decode.call_args.args[0].tolist(), [3, 4])
-        model.cache_hook.add_partial.assert_called_once_with("generate_until", ("question", task), "B")
+        self.assertEqual(model.cache_hook.add_partial.call_args_list, [mock.call("generate_until", ("question", task), answer) for task, answer in zip(tasks, expected)])
 
 
 if __name__ == "__main__":
