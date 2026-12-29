@@ -13,6 +13,7 @@ from tqdm import tqdm
 
 import lmms_eval.tasks._task_utils.file_utils as file_utils
 from lmms_eval.api.chat_response import require_chat_message_text
+from lmms_eval.llm_judge import JudgeCallError
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_chat_completions_url
 
 with open(Path(__file__).parent / "_default_template_yaml", "r") as f:
@@ -124,6 +125,8 @@ def videochatgpt_process_results_generic(doc, result):
         review_context, model_name = get_eval_generic(question, answer, pred, "context", 64)
         score_context = parse_score(review_context)
 
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
         _review = "Failed to Get a Proper Review."
@@ -156,6 +159,8 @@ def videochatgpt_process_results_temporal(doc, result):
         # Assume get_eval returns a review and the model name, and parse_score parses this review
         review, model_name = get_eval_generic(question, answer, pred, "temporal", 64)
         score = parse_score(review)
+    except JudgeCallError:
+        raise
     except Exception as e:
         eval_logger.error(f"Error for Question ID: {doc.get('question_id', 'Unknown')}: {e}")
         review = "Failed to Get a Proper Review."
@@ -323,13 +328,15 @@ def get_eval_generic(question, answer, pred, task, max_tokens: int, retries: int
         "max_tokens": max_tokens,
     }
 
+    last_error = None
     for attempt in range(retries):
         try:
             response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
             response.raise_for_status()  # Raises HTTPError for bad responses
             try:
                 response_data = response.json()  # Attempt to parse JSON
-            except requests.exceptions.JSONDecodeError:
+            except requests.exceptions.JSONDecodeError as e:
+                last_error = e
                 eval_logger.error(f"JSON decode error on attempt {attempt + 1}. Response text: {response.text}")
                 continue  # Skip to next retry
             content = require_chat_message_text(response_data).strip()
@@ -337,21 +344,21 @@ def get_eval_generic(question, answer, pred, task, max_tokens: int, retries: int
                 return content, response_data["model"]
         # Handle HTTP errors separately
         except requests.exceptions.HTTPError as e:
+            last_error = e
             eval_logger.error(f"HTTP error on attempt {attempt + 1}: {e}")
         # Handle other requests-related errors
         except requests.exceptions.RequestException as e:
+            last_error = e
             eval_logger.error(f"Request exception on attempt {attempt + 1}: {e}")
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Unexpected error on attempt {attempt + 1}: {e}")
 
         # Handle other unexpected errors
         if attempt < retries - 1:
             time.sleep(NUM_SECONDS_TO_SLEEP)
-        else:  # If this was the last attempt, log and return empty
-            eval_logger.error(f"All {retries} attempts failed.")
-            return "", ""
 
-    return "", ""
+    raise JudgeCallError(f"videochatgpt judge failed after {retries} attempts: {last_error}") from last_error
 
 
 def get_eval_consistency(question1, question2, answer, pred1, pred2, max_tokens: int, retries: int = 5):
@@ -392,13 +399,15 @@ def get_eval_consistency(question1, question2, answer, pred1, pred2, max_tokens:
         "max_tokens": max_tokens,
     }
 
+    last_error = None
     for attempt in range(retries):
         try:
             response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
             response.raise_for_status()  # Raises HTTPError for bad responses
             try:
                 response_data = response.json()  # Attempt to parse JSON
-            except requests.exceptions.JSONDecodeError:
+            except requests.exceptions.JSONDecodeError as e:
+                last_error = e
                 eval_logger.error(f"JSON decode error on attempt {attempt + 1}. Response text: {response.text}")
                 continue  # Skip to next retry
             content = require_chat_message_text(response_data).strip()
@@ -406,21 +415,21 @@ def get_eval_consistency(question1, question2, answer, pred1, pred2, max_tokens:
                 return content, response_data["model"]
         # Handle HTTP errors separately
         except requests.exceptions.HTTPError as e:
+            last_error = e
             eval_logger.error(f"HTTP error on attempt {attempt + 1}: {e}")
         # Handle other requests-related errors
         except requests.exceptions.RequestException as e:
+            last_error = e
             eval_logger.error(f"Request exception on attempt {attempt + 1}: {e}")
         except Exception as e:
+            last_error = e
             eval_logger.error(f"Unexpected error on attempt {attempt + 1}: {e}")
 
         # Handle other unexpected errors
         if attempt < retries - 1:
             time.sleep(NUM_SECONDS_TO_SLEEP)
-        else:  # If this was the last attempt, log and return empty
-            eval_logger.error(f"All {retries} attempts failed.")
-            return "", ""
 
-    return "", ""
+    raise JudgeCallError(f"videochatgpt judge failed after {retries} attempts: {last_error}") from last_error
 
 
 def parse_score(review):
@@ -504,6 +513,8 @@ def videochatgpt_gpt_eval(result_file_path, args, task):
                 # Assume get_eval returns a review and the model name, and parse_score parses this review
                 review, model_name = get_eval_consistency(question1, question2, answer, pred1, pred2, 64)
                 score = parse_score(review)
+            except JudgeCallError:
+                raise
             except Exception as e:
                 eval_logger.error(f"Error for Video Name: {data_dict.get('video_name', 'Unknown')}: {e}")
                 review = "Failed to Get a Proper Review."
@@ -533,6 +544,8 @@ def videochatgpt_gpt_eval(result_file_path, args, task):
                 # Assume get_eval returns a review and the model name, and parse_score parses this review
                 review, model_name = get_eval_generic(question, answer, pred, task, 64)
                 score = parse_score(review)
+            except JudgeCallError:
+                raise
             except Exception as e:
                 eval_logger.error(f"Error for Video Name: {data_dict.get('video_name', 'Unknown')}: {e}")
                 review = "Failed to Get a Proper Review."
