@@ -250,30 +250,37 @@ Contributing a new task can be daunting! Luckily, much of the work has often bee
 
 ### Audio Task Example
 
-Here's an example of configuring an audio task (using AIR-Bench as reference):
+[AIR-Bench Chat](../../lmms_eval/tasks/air_bench/air_bench_chat.yaml) is a group of four tasks.
+Use `--tasks air_bench_chat_speech` to run just the [speech task](../../lmms_eval/tasks/air_bench/air_bench_chat_speech.yaml) shown below.
+Keep the YAML next to [utils.py](../../lmms_eval/tasks/air_bench/utils.py) so the hooks resolve.
+The included [template](../../lmms_eval/tasks/air_bench/_default_template_yaml) supplies the dataset path and judge metadata.
 
 ```yaml
-dataset_path: lmms-lab/AIR-Bench
-dataset_kwargs:
-  token: True
-task: "air_bench_chat"
-test_split: test
-output_type: generate_until
-doc_to_visual: !function utils.air_bench_doc_to_audio  # Process audio input
-doc_to_text: !function utils.air_bench_doc_to_text
-doc_to_messages: !function utils.air_bench_doc_to_messages
+task: "air_bench_chat_speech"
+dataset_name: "Chat"
+test_split: speech
+doc_to_target: "answer_gt"
+doc_to_visual: !function utils.air_bench_doc_to_audio
+doc_to_text: !function utils.air_bench_doc_to_text_chat
+
 generation_kwargs:
-  max_new_tokens: 512
-  temperature: 0
+  max_new_tokens: 1024
+  temperature: 0.2
   top_p: 1.0
-  do_sample: false
-process_results: !function utils.air_bench_process_results
+  num_beams: 1
+
+lmms_eval_specific_kwargs:
+  default:
+    pre_prompt: ""
+    post_prompt: "Give a detail answer to the question in English."
 metric_list:
-  - metric: gpt_eval  # GPT-4 evaluation for open-ended audio tasks
-    aggregation: !function utils.air_bench_aggregate_gpt_eval
+  - metric: gpt_eval
+    aggregation: !function utils.air_bench_aggregate_results_chat
     higher_is_better: true
-metadata:
-  version: 0.0
+
+process_results: !function utils.air_bench_process_results_chat
+
+include: _default_template_yaml
 ```
 
 Key differences for audio tasks:
@@ -300,10 +307,10 @@ You can check the following tasks to see how we incorporate GPT4 as judge model 
 - LLaVA-In-The-Wild (https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/llava-in-the-wild/llava-in-the-wild.yaml)
 
 **PPL-based tasks:**
-- Seedbench (`lmms_eval/tasks/seedbench/seedbench_ppl.yaml`)
+- [SEED-Bench](../../lmms_eval/tasks/seedbench/seedbench_ppl.yaml)
 
 ```yaml
-dataset_path: lmms-lab/SEED-Bench
+dataset_path: lmms-lab-encoder/SEED-Bench
 dataset_kwargs:
   token: True
 task: "seedbench_ppl"
