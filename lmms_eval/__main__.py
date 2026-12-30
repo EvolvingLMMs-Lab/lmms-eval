@@ -13,6 +13,7 @@ import datetime
 import importlib
 import json
 import os
+import re
 import traceback
 import warnings
 from functools import partial
@@ -483,6 +484,16 @@ def parse_eval_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     return parser, args
 
 
+def _expand_config_env(value: str) -> str:
+    """Expand ${VAR} and ${VAR:-default} in an env value of a --config file."""
+    # os.path.expandvars leaves ${VAR:-default} as it is. As in a shell, an empty VAR counts as unset.
+    return re.sub(
+        r"\$\{(\w+):-([^}]*)\}",
+        lambda match: os.environ.get(match.group(1)) or os.path.expandvars(match.group(2)),
+        os.path.expandvars(value),
+    )
+
+
 def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
     parser, default_args = parse_eval_args()
 
@@ -543,7 +554,7 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
                 if not isinstance(env_config, dict):
                     raise ValueError(f"'env' in config must be a dict, got {type(env_config).__name__}")
                 for env_key, env_value in env_config.items():
-                    resolved = os.path.expandvars(str(env_value))
+                    resolved = _expand_config_env(str(env_value))
                     os.environ[env_key] = resolved
                     eval_logger.info(f"Config env: {env_key}={'*' * min(len(resolved), 8) if any(s in env_key.upper() for s in ('KEY', 'TOKEN', 'SECRET', 'PASSWORD')) else resolved}")
 
