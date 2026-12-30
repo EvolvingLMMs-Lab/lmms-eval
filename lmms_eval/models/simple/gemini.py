@@ -21,6 +21,13 @@ from lmms_eval.models.model_utils.concurrency_control import (
     make_prefix_hash,
     parse_bool,
 )
+from lmms_eval.models.model_utils.gemini_interactions import (
+    build_interactions_generation_config,
+    ensure_interactions_support,
+    resolve_interactions_store,
+    run_interaction_with_retries,
+    simple_inputs_to_interaction_input,
+)
 from lmms_eval.models.model_utils.usage_metrics import is_budget_exceeded, log_usage
 
 try:
@@ -150,6 +157,11 @@ class Gemini(lmms):
         prefix_hash_chars: int = 256,
         safety_threshold: str = "BLOCK_NONE",
         thinking_budget: Optional[int] = None,
+        interactions_api: bool = False,
+        interactions_store: Optional[bool] = None,
+        background: bool = False,
+        service_tier: Optional[str] = None,
+        thinking_level: Optional[str] = None,
         **kwargs,
     ) -> None:
         super().__init__()
@@ -159,6 +171,7 @@ class Gemini(lmms):
             eval_logger.warning(f"Unknown model_args ignored: {list(kwargs.keys())}")
 
         self.model_version = model_version
+        self.vertexai = parse_bool(vertexai)
         self.timeout = timeout
         self.retry_backoff_s = max(0.0, float(retry_backoff_s))
         self.max_retries = max_retries
@@ -178,13 +191,37 @@ class Gemini(lmms):
         self.prefix_hash_chars = max(32, int(prefix_hash_chars))
         self.safety_threshold = safety_threshold
         self.thinking_budget = int(thinking_budget) if thinking_budget is not None else None
+        self.interactions_api = parse_bool(interactions_api)
+        self.interactions_store: Optional[bool] = None if interactions_store is None else parse_bool(interactions_store)
+        self.background = parse_bool(background)
+        self.service_tier = service_tier.strip().lower() if isinstance(service_tier, str) and service_tier.strip() else None
+        self.thinking_level = thinking_level.strip().lower() if isinstance(thinking_level, str) and thinking_level.strip() else None
+
+        if not self.interactions_api:
+            interactions_only = [
+                name
+                for name, active in (
+                    ("interactions_store", self.interactions_store is not None),
+                    ("background", self.background),
+                    ("service_tier", self.service_tier is not None),
+                    ("thinking_level", self.thinking_level is not None),
+                )
+                if active
+            ]
+            if interactions_only:
+                raise ValueError(f"{', '.join(interactions_only)} requires interactions_api=True.")
+            self.resolved_interactions_store = False
+        else:
+            if self.thinking_budget is not None:
+                raise ValueError("thinking_budget is not supported with interactions_api=True; use thinking_level instead.")
+            self.resolved_interactions_store = resolve_interactions_store(self.interactions_store, self.background)
 
         # --- Client ---
         if genai is None:
             raise ImportError("google-genai is required. Install with: pip install google-genai")
 
         client_kwargs = {}
-        if parse_bool(vertexai):
+        if self.vertexai:
             client_kwargs["vertexai"] = True
             if project:
                 client_kwargs["project"] = project
@@ -194,6 +231,8 @@ class Gemini(lmms):
             client_kwargs["api_key"] = api_key or os.getenv("GOOGLE_API_KEY")
 
         self.client = genai.Client(**client_kwargs)
+        if self.interactions_api:
+            ensure_interactions_support(self.client)
 
         # --- Distributed ---
         accelerator = Accelerator()
@@ -425,6 +464,21 @@ class Gemini(lmms):
             else:
                 visuals = self._flatten(visuals)
 
+            if self.interactions_api:
+                contents = simple_inputs_to_interaction_input(
+                    context,
+                    visuals,
+                    interleave=self.interleave,
+                    vertexai=self.vertexai,
+                    upload_fn=self._upload_video,
+                    image_to_bytes_fn=_image_to_bytes,
+                    audio_mime_fn=_audio_mime_type,
+                    is_video_fn=_is_video_path,
+                    is_audio_fn=_is_audio_path,
+                )
+                config = build_interactions_generation_config(dict(gen_kwargs), thinking_level=self.thinking_level)
+                return contents, config, task_name
+
             contents = self._build_contents(context, visuals)
             config = self._build_generation_config(dict(gen_kwargs))
             return contents, config, task_name
@@ -433,6 +487,24 @@ class Gemini(lmms):
             started_at = time.time()
             rate_limited = False
             last_error_msg = "unknown error"
+
+            if self.interactions_api:
+                res = run_interaction_with_retries(
+                    self.client,
+                    model=self.model_version,
+                    input_payload=contents,
+                    generation_config=config,
+                    safety_threshold=self.safety_threshold,
+                    store=self.resolved_interactions_store,
+                    background=self.background,
+                    service_tier=self.service_tier,
+                    timeout=self.timeout,
+                    task_name=task_name,
+                    max_retries=self.max_retries,
+                    retry_backoff_s=self.retry_backoff_s,
+                    sleep_fn=time.sleep,
+                )
+                return res.text, local_index, res.success, res.rate_limited, res.elapsed, res.token_counts
 
             for attempt in range(self.max_retries):
                 try:
