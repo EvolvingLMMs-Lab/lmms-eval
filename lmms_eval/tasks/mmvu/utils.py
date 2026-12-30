@@ -184,6 +184,49 @@ def _extract_choice(doc: Dict[str, Any], prediction: str) -> str:
     return matches[0] if len(matches) == 1 else ""
 
 
+_NEGATION_OR_ALTERNATIVE_RE = re.compile(
+    r"\b(?:not|no|never|nor|neither|without|except|or|either|else|"
+    r"other|otherwise|instead|rather|unknown|unsure|uncertain|"
+    r"maybe|perhaps|possibly|could|might|cannot|can't|isn't|aren't|"
+    r"wasn't|weren't|don't|doesn't|didn't)\b",
+    re.IGNORECASE,
+)
+_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _extract_final_statement(prediction: str) -> str:
+    """Return the answer statement, preferring an explicit Final Answer cue."""
+    cue = "final answer"
+    index = prediction.rfind(cue)
+    if index == -1:
+        return prediction.strip()
+    tail = prediction[index + len(cue):]
+    tail = re.sub(r"^\s*(?:is)?\s*[:\-]?\s*", "", tail)
+    tail = re.sub(r"^\s*answer\s*[:\-]?\s*", "", tail)
+    return tail.strip()
+
+
+def _canonical_numbers(text: str) -> str:
+    def replace(match: re.Match) -> str:
+        try:
+            return format(float(match.group(0)), ".15g")
+        except ValueError:
+            return match.group(0)
+
+    return _NUMBER_RE.sub(replace, text)
+
+
+def _numbers_equal(answer: str, prediction: str) -> bool:
+    answer_numbers = [float(n) for n in _NUMBER_RE.findall(answer)]
+    prediction_numbers = [float(n) for n in _NUMBER_RE.findall(prediction)]
+    if len(answer_numbers) != len(prediction_numbers):
+        return False
+    return all(
+        abs(a - p) < 0.01
+        for a, p in zip(answer_numbers, prediction_numbers)
+    )
+
+
 def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
     """Rule-based evaluation - returns True if correct, False otherwise"""
     answer = doc["answer"]
@@ -206,60 +249,54 @@ def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
 
         # An empty reply is never an answer. Left to the checks below, "" would count as a
         # substring of every reference and "all words match" would hold vacuously.
-        if not pred_clean:
+        if not pred_clean or not answer_clean:
             return False
 
-        # Method 1: Exact match (after normalization)
         if pred_clean == answer_clean:
             return True
 
-        # Method 2: Check if answer appears as a substring in prediction
-        # This handles cases like: answer="Depth-First Search (DFS)", prediction="The algorithm is depth-first search (DFS)."
-        if answer_clean in pred_clean:
+        final_statement = _extract_final_statement(pred_clean)
+        if not final_statement or final_statement.endswith("?"):
+            return False
+
+        # Reject statements that deny the answer or offer alternatives, even if
+        # the reference appears somewhere in the sentence. Remove the matched
+        # reference text first so an answer that itself contains a marker word
+        # (e.g. "no") is not rejected by its own text.
+        residual = final_statement.replace(answer_clean, " ")
+        if _NEGATION_OR_ALTERNATIVE_RE.search(residual):
+            return False
+
+        # Require the same numbers (in the same order), not just the first one:
+        # "15" is not "5", "1/3" is not "1/2", "10^2" is not "10^5".
+        if not _numbers_equal(answer_clean, final_statement):
+            return False
+
+        # Match the whole reference as a phrase bounded by non-word characters:
+        # "cap" does not match "capacitor", and "5" does not match "15".
+        canonical_answer = _canonical_numbers(answer_clean)
+        canonical_final = _canonical_numbers(final_statement)
+        pattern = (
+            r"(?<![a-z0-9])"
+            + re.escape(canonical_answer)
+            + r"(?![a-z0-9])"
+        )
+        if re.search(pattern, canonical_final):
             return True
 
-        # A prediction that is only a fragment of the answer ("a", "of", "high" for "High-pass filter") is
-        # not accepted here. It falls through to the GPT judge, which decides whether it is equivalent.
-
-        # Method 3: For numerical answers, try to extract and compare numbers
-        # Extract numbers from both strings
-        pred_numbers = re.findall(r"\d+\.?\d*", pred_normalized)
-        answer_numbers = re.findall(r"\d+\.?\d*", answer_normalized)
-
-        if len(answer_numbers) > 0 and len(pred_numbers) > 0:
-            # Try to match numbers (allowing for floating point differences)
-            try:
-                answer_num = float(answer_numbers[0])
-                pred_num = float(pred_numbers[0])
-                # Allow small floating point differences (0.01 tolerance)
-                if abs(answer_num - pred_num) < 0.01:
-                    return True
-            except ValueError:
-                pass
-
-        # Method 4: Word-level matching for short answers (2-5 words)
-        answer_words = [w.strip(string.punctuation) for w in answer_clean.split() if w.strip(string.punctuation)]
-        pred_words = [w.strip(string.punctuation) for w in pred_clean.split() if w.strip(string.punctuation)]
-
-        if 2 <= len(answer_words) <= 5:
-            # Check if all answer words appear in prediction (order-independent).
-            # Words of 1-2 characters are ignored; an answer made only of them has nothing left to check.
-            significant_words = [word for word in answer_words if len(word) > 2]
-            if significant_words and all(word in pred_words for word in significant_words):
-                return True
-
-        # Method 5: Special handling for mathematical complexity notation (O(n²) vs O(n^2))
-        # Extract O() notation patterns
-        pred_o_match = re.search(r"O\s*\([^)]+\)", pred_clean, re.IGNORECASE)
-        answer_o_match = re.search(r"O\s*\([^)]+\)", answer_clean, re.IGNORECASE)
-        if pred_o_match and answer_o_match:
-            pred_o_content = normalize_math_notation(pred_o_match.group(0).lower())
-            answer_o_content = normalize_math_notation(answer_o_match.group(0).lower())
-            if pred_o_content == answer_o_content:
-                return True
+        # Word-level matching for reordered prose answers (e.g. "lunar eclipse"
+        # against "an eclipse of the lunar kind"), still whole words and with
+        # the numbers already checked above. A reference made only of short
+        # words has no significant words and must match as a phrase instead.
+        answer_words = re.findall(r"[a-z0-9]+", answer_clean)
+        final_words = re.findall(r"[a-z0-9]+", final_statement)
+        significant_words = [word for word in answer_words if len(word) > 2]
+        if significant_words and all(
+            word in final_words for word in significant_words
+        ):
+            return True
 
         return False
-
 
 def evaluate_with_llm_judge(doc: Dict[str, Any], prediction: str) -> tuple[bool, str]:
     """

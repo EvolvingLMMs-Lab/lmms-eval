@@ -160,3 +160,45 @@ def test_option_text_with_padded_punctuation_is_matched(reply, stated):
     doc = {"id": "q1", "video_path": "videos/Biology/q1.mp4", "question_type": "multiple-choice", "answer": stated, "choices": PADDED_CHOICES}
     assert utils.mmvu_process_results(doc, [reply])["accuracy"]["pred_answer"] == stated
     assert [g for g in PADDED_CHOICES if utils.mmvu_process_results({**doc, "answer": g}, [reply])["accuracy"]["correct"]] == [stated]
+
+
+@pytest.mark.parametrize(
+    "answer, reply",
+    [
+        ("mitosis", "It is not mitosis, it is meiosis."),
+        ("5", "15"),
+        ("17 bits", "16 bits"),
+        ("1/2", "1/3"),
+        ("10^5", "10^2"),
+        ("capacitor", "A capacitor would store charge.\n\nFinal Answer: resistor"),
+        ("mitosis", "It is not mitosis."),
+        ("mitosis", "mitosis or something else."),
+        ("mitosis", "Could it be mitosis? Final Answer: unknown"),
+    ],
+)
+def test_partial_negated_or_alternative_answers_are_not_accepted_by_rules(answer, reply):
+    assert rule_based(answer, reply) is False
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "mitosis",
+        "5",
+        "17 bits",
+        "1/2",
+        "10^5",
+        "capacitor",
+        "Depth-First Search (DFS)",
+        "n + k",
+        "O(n²)",
+        "lunar eclipse",
+    ],
+)
+def test_the_answer_is_the_reference_is_accepted(answer):
+    assert rule_based(answer, f"The answer is {answer}.") is True
+
+
+def test_explicit_final_answer_is_used_for_reasoning_replies():
+    assert rule_based("5", "First I thought 15, but the cell count is clear.\n\nFinal Answer: 5") is True
+    assert rule_based("capacitor", "A capacitor would store charge.\n\nFinal Answer: resistor") is False
