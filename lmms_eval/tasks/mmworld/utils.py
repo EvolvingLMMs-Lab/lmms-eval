@@ -1,5 +1,4 @@
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -7,7 +6,7 @@ from pathlib import Path
 import yaml
 from loguru import logger as eval_logger
 
-from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
 
 DISCIPLINES = ["Tech & Engineering", "Science", "Health & Medicine", "Sports & Arts", "Game", "Business", "Embodied Tasks"]
 
@@ -87,29 +86,8 @@ def mmworld_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 
 
 def extract_characters_regex(s):
-    final_answer = extract_final_mcq_answer(s, list("ABCD"))
-    if final_answer:
-        return final_answer
-
-    s = s.strip()
-    answer_prefixes = [
-        "The best answer is",
-        "The correct answer is",
-        "The answer is",
-        "The answer",
-        "The best option isThe correct option is",
-        "Best answer:Best option:",
-    ]
-    for answer_prefix in answer_prefixes:
-        s = s.replace(answer_prefix, "")
-
-    if len(s.split()) > 10 and not re.search("[ABCD]", s):
-        return ""
-
-    matches = re.search(r"[ABCD]", s)
-    if matches is None:
-        return ""
-    return matches[0]
+    choices = list("ABCD")
+    return extract_final_mcq_answer(s, choices) or extract_mcq_answer(s, choices)
 
 
 def mmworld_process_results(doc, results):

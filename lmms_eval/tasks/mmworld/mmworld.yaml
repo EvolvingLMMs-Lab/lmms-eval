@@ -34,4 +34,4 @@ lmms_eval_specific_kwargs:
     pre_prompt: "[UNUSED_TOKEN_146]user\n"
     post_prompt: " Answer this question with A, B, C, or D.[UNUSED_TOKEN_145]\n[UNUSED_TOKEN_146]assistant\n"
 metadata:
-  version: 0.0
+  version: 0.1
