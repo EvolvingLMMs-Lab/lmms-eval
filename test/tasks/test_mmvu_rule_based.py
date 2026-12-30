@@ -1,7 +1,8 @@
 """MMVU rule-layer scoring: only replies that really state the reference are credited.
 
 Before this check, an empty reply was a "substring" of every reference and a one-letter reply was a
-substring of most of them, so both were scored correct and never reached the GPT judge.
+substring of most of them, so both were scored correct and never reached the GPT judge. The same held for
+a reply that only contains the reference, as in "It is not mitosis" or "15" for "5".
 """
 
 from types import SimpleNamespace
@@ -83,6 +84,66 @@ def test_answer_made_only_of_short_words_is_not_matched_vacuously(reply):
 )
 def test_correct_replies_are_still_accepted(answer, reply):
     assert rule_based(answer, reply) is True
+
+
+@pytest.mark.parametrize(
+    "answer, reply",
+    [
+        # The reply rejects the reference or leaves it open.
+        ("mitosis", "It is not mitosis."),
+        ("mitosis", "It is not mitosis, it is meiosis."),
+        ("capacitor", "This isn't a capacitor."),
+        ("capacitor", "Either a capacitor or a resistor."),
+        ("lunar eclipse", "It is a solar eclipse, not a lunar one."),
+        ("O(n²)", "It is not O(n^2)"),
+        # The reference is only named on the way to another answer.
+        ("capacitor", "A capacitor would store charge.\n\nFinal Answer: resistor"),
+        ("capacitor", "A capacitor stores charge. This part limits the current. It is a resistor."),
+        # The reference is part of a longer word or number.
+        ("AND", "NAND"),
+        ("Salt", "basalt fiber"),
+        ("1", "21"),
+        ("5", "15"),
+        ("5", "2.5"),
+        ("5", "5.6"),
+        ("5", "-5"),
+        ("2", "1/2"),
+        ("2", "n^2"),
+        # Another number, or another unit.
+        ("1/2", "1/3"),
+        ("10^5", "10^2"),
+        ("0.001", "0.005"),
+        ("150 µV", "150 mV"),
+        ("17 bits", "16 bits"),
+        ("84 g/mol", "20 g/mol"),
+        ("11 degrees", "It turns by 90 degrees."),
+        ("Boy 4", "Boy 3"),
+    ],
+)
+def test_reply_that_only_contains_the_reference_is_left_to_the_judge(judge, answer, reply):
+    correct, method = utils.evaluate_with_llm_judge(open_ended(answer), reply)
+    assert (correct, method) == (False, "gpt-based")
+    assert judge.predictions == [reply]
+
+
+@pytest.mark.parametrize(
+    "answer, reply",
+    [
+        ("capacitor", "It stores charge between two plates.\n\nFinal Answer: **Capacitor**"),
+        ("capacitor", "It is not a resistor. It is a capacitor."),
+        ("5", "The answer is 5."),
+        ("1/2", "The ratio is 1/2."),
+        ("17 bits", "It needs 17 bits."),
+        ("Boy 4", "Boy 4 wins the race."),
+        ("n^2", "n²"),
+        ("No", "No"),
+        ("without friction", "The block slides without friction."),
+    ],
+)
+def test_stated_answer_is_accepted_without_the_judge(judge, answer, reply):
+    correct, method = utils.evaluate_with_llm_judge(open_ended(answer), reply)
+    assert (correct, method) == (True, "rule-based")
+    assert judge.predictions == []
 
 
 def test_empty_reply_is_left_to_the_judge(judge):
