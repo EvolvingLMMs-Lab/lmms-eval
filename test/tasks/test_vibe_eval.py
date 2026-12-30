@@ -23,6 +23,7 @@ AGGREGATIONS = {
     "ratings, expected",
     [
         ([("normal", 5)], {"normal": (1, 100), "all": (1, 100)}),
+        ([("normal", 1), ("normal", 1)], {"normal": (2, 0), "all": (2, 0)}),
         ([("normal", 1), ("normal", 5), ("hard", 2), ("hard", 4)], {"normal": (2, 50), "hard": (2, 50), "all": (4, 50)}),
         ([("hard", 1)], {"hard": (1, 0), "all": (1, 0)}),
         ([("normal", 5), ("hard", 1), ("normal", 3)], {"normal": (2, 75), "hard": (1, 0), "all": (3, 50)}),
@@ -60,10 +61,13 @@ def test_vibe_eval_no_matching_ratings():
     assert utils.vibe_aggregation_results_hard([{"category": "difficulty-normal", "score": 5}]) is None
 
 
-def test_vibe_eval_preserves_judge_rating(monkeypatch):
-    monkeypatch.setattr(utils, "evaluate", lambda example, evaluator: replace(example, score=4))
+@pytest.mark.parametrize("rating, points", [(4, 75), (0, -25)])
+def test_vibe_eval_preserves_judge_rating(monkeypatch, rating, points):
+    # The judge parser uses 0 when the reply contains no rating.
+    monkeypatch.setattr(utils, "evaluate", lambda example, evaluator: replace(example, score=rating))
     doc = dict(example_id="1", category="difficulty-hard", prompt="Question", reference="Reference", media_url="image")
     result = utils.vibe_process_results(doc, ["reply"])
     for metric in ("hard", "all"):
-        assert result[metric]["score"] == 4
-        assert result[metric][CONFIG["score_key"]] == 75
+        assert result[metric]["score"] == rating
+        assert result[metric][CONFIG["score_key"]] == points
+        assert AGGREGATIONS[metric]([{"category": "difficulty-hard", "score": rating}]) == points
