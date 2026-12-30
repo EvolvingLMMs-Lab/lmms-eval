@@ -505,7 +505,10 @@ def cgav_process_results_clue(doc: Document, results: Sequence[str]) -> dict[str
         "wcs": float(wcs),
         "ifa": float(ifa),
     }
-    return {"wcs": record, "ifa": record}
+    return {
+        "wcs": {**record, "score": record["wcs"]},
+        "ifa": {**record, "score": record["ifa"]},
+    }
 
 
 def aggregate_wcs(results: Sequence[MetricRecord]) -> float:

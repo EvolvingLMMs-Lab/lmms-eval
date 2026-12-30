@@ -164,3 +164,38 @@ def test_cgav_malformed_clue_response_has_zero_wcs_and_ifa():
 
     assert result["wcs"]["wcs"] == 0.0
     assert result["ifa"]["ifa"] == 0.0
+
+
+def test_cgav_clue_aggregate_statistics():
+    aggregations = {"wcs": cgav_utils.aggregate_wcs, "ifa": cgav_utils.aggregate_ifa}
+    output = TaskOutput(task=SimpleNamespace(aggregation=lambda: aggregations))
+    exact = '<answer>[["1.00", "3.00"]]</answer>'
+    current_samples = []
+    baseline_samples = []
+    for index, prediction in enumerate([exact, '<answer>[["1.00", "2.00"]]</answer>', "not valid JSON", exact]):
+        doc = {"index": index, "category": "event", "type": "A", "clue": json.dumps([{"start": 1, "end": 3}])}
+        current = cgav_utils.cgav_process_results_clue(doc, [prediction])
+        baseline = cgav_utils.cgav_process_results_clue(doc, [exact])
+        current_samples.append({"doc_id": index, "filter": "none", **current})
+        baseline_samples.append({"doc_id": index, "filter": "none", **baseline})
+        for metric, record in current.items():
+            assert record["score"] == record[metric]
+            output.sample_metrics[metric, "none"].append(record)
+
+    output.calculate_aggregate_metric(bootstrap_iters=0)
+    output.calculate_clt_aggregate_metric()
+    paired = compare_with_baseline(output.agg_metrics, current_samples, baseline_samples)
+
+    for metric in ("wcs", "ifa"):
+        scores = [record[metric] for record in output.sample_metrics[metric, "none"]]
+        assert output.agg_metrics[f"{metric},none"] == pytest.approx(np.mean(scores))
+        assert output.agg_metrics[f"{metric}_stderr_clt,none"] == pytest.approx(np.std(scores, ddof=1) / 2)
+        assert paired[f"{metric}_paired_n,none"] == 4
+        assert paired[f"{metric}_paired_mean_diff,none"] == pytest.approx(np.mean(scores) - 1.0)
+
+    # The two metrics have different per-question values, so they must not share statistics.
+    wcs_scores = [record["wcs"] for record in output.sample_metrics["wcs", "none"]]
+    ifa_scores = [record["ifa"] for record in output.sample_metrics["ifa", "none"]]
+    assert ifa_scores == [1.0, 1.0, 0.0, 1.0]
+    assert wcs_scores[0] == 1.0 and 0.0 < wcs_scores[1] < 1.0 and wcs_scores[2] == 0.0
+    assert output.agg_metrics["wcs_stderr_clt,none"] != output.agg_metrics["ifa_stderr_clt,none"]
