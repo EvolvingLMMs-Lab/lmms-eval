@@ -27,7 +27,8 @@ This mode supports a number of command-line arguments, the details of which can 
 
 - `--log_samples` : If this flag is passed, then the model's outputs, and the text fed into the model, will be saved at per-document granularity. Must be used with `--output_path`.
 
-- `--limit` : Accepts an integer, or a float between 0.0 and 1.0 . If passed, will limit the number of documents to evaluate to the first X documents (if an integer) per task or first X% of documents per task. Useful for debugging, especially on costly API models.
+- `--limit` : Cap the number of documents per task for debugging. A fraction strictly between 0 and 1 is multiplied by the task's document count and rounded up. For example, `--limit 0.1` selects up to 11 documents from a task with 101 documents. Use `--limit 1` for one document and omit the flag for the full task.
+- `--offset` : Skip this many documents per task before splitting the work across ranks. For example, `--offset 20 --limit 5` evaluates documents at zero-based positions 20 through 24. The offset defaults to 0.
 
 - `--process-docs-parallel` : Number of worker threads used for per-document `process_results` scoring. Defaults to `4`; set it to `1` to restore serial postprocessing. Results and sample logs are committed in original document order even when scoring finishes out of order.
 
@@ -49,7 +50,10 @@ This mode supports a number of command-line arguments, the details of which can 
 
 - `--predict_only`: Generates the model outputs without computing metrics. Use with `--log_samples` to retrieve decoded results.
 
-* `--seed`: Set seed for python's random, numpy and torch.  Accepts a comma-separated list of 3 values for python's random, numpy, and torch seeds, respectively, or a single integer to set the same seed for all three.  The values are either an integer or 'None' to not set the seed. Default is `0,1234,1234` (for backward compatibility).  E.g. `--seed 0,None,8` sets `random.seed(0)` and `torch.manual_seed(8)`. Here numpy's seed is not set since the second value is `None`.  E.g, `--seed 42` sets all three seeds to 42.
+* `--seed`: Set the seeds for Python's `random`, NumPy, PyTorch, and few-shot sampling, in that order. The default is `0,1234,1234,1234`.
+  * Use `--seed 42` to set all four seeds to 42.
+  * Use `--seed 0,1234,1234,52` to change only the few-shot sampling seed. The older three-value form leaves this seed at 1234 and logs a warning.
+  * Use `None` to skip setting a seed. For example, `--seed 0,None,8,52` leaves the NumPy seed unset.
 
 * `--fail_on_error`, `--no-fail_on_error`: A failed evaluation makes the command exit with status 1, after the other evaluations of a `--config` file have run. This is the default. `--no-fail_on_error` exits with status 0 instead, except when model requests failed on every retry, when the files for `--output_path` could not be written, or when the run has several processes.
 
