@@ -1,5 +1,6 @@
 """A run whose result files cannot be written must exit nonzero, after printing the table."""
 
+import json
 import sys
 
 import pytest
@@ -96,6 +97,23 @@ def test_failed_disk_write_is_remembered(tmp_path, save):
 
     save(tracker)
 
+    assert tracker.save_failed is True
+
+
+def test_samples_keep_run_timestamp_after_aggregate_directory_failure(tmp_path):
+    tracker = _make_tracker(tmp_path)
+    model_dir = tmp_path / "dummy"
+    model_dir.touch()
+    tracker.save_results_aggregated(results={}, samples={}, datetime_str="12:34:56")
+    assert tracker.save_failed is True
+
+    # The directory becomes writable again before the sample save.
+    model_dir.unlink()
+    sample = {"arguments": ["prompt"], "resps": [["A"]], "filtered_resps": ["A"], "target": "A", "doc": {}}
+    tracker.save_results_samples(task_name="dummy", samples=[sample])
+
+    saved = model_dir / "12-34-56_samples_dummy.jsonl"
+    assert json.loads(saved.read_text(encoding="utf-8"))["filtered_resps"] == "A"
     assert tracker.save_failed is True
 
 

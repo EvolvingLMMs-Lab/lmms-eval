@@ -186,6 +186,8 @@ class EvaluationTracker:
         if self.output_path:
             saved_disk = False
             try:
+                # Sample files need the run timestamp even if the aggregate save fails.
+                self.date_id = datetime_str.replace(":", "-")
                 eval_logger.info("Saving results aggregated")
 
                 # calculate cumulative hash for each task - only if samples are provided
@@ -209,7 +211,6 @@ class EvaluationTracker:
                 path = path.joinpath(self.general_config_tracker.model_name_sanitized)
                 path.mkdir(parents=True, exist_ok=True)
 
-                self.date_id = datetime_str.replace(":", "-")
                 file_results_aggregated = path.joinpath(f"{self.date_id}_results.json")
                 file_results_aggregated.write_text(dumped, encoding="utf-8")
                 saved_disk = True
