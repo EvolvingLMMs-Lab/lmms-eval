@@ -13,6 +13,11 @@ from lmms_eval.models.model_utils.concurrency_control import (
     is_rate_limit_error,
     make_prefix_hash,
 )
+from lmms_eval.models.model_utils.gemini_interactions import (
+    build_interactions_generation_config,
+    chat_messages_to_interaction_steps,
+    run_interaction_with_retries,
+)
 from lmms_eval.models.model_utils.usage_metrics import (
     get_running_totals,
     is_budget_exceeded,
@@ -158,6 +163,35 @@ class Gemini(GeminiSimple):
             last_error_msg = "unknown error"
             _token_counts_result = (0, 0, 0)
 
+            if self.interactions_api:
+                res = run_interaction_with_retries(
+                    self.client,
+                    model=self.model_version,
+                    input_payload=contents,
+                    generation_config=config["generation_config"],
+                    safety_threshold=self.safety_threshold,
+                    store=self.resolved_interactions_store,
+                    background=self.background,
+                    service_tier=self.service_tier,
+                    timeout=self.timeout,
+                    task_name=task_name,
+                    max_retries=self.max_retries,
+                    retry_backoff_s=self.retry_backoff_s,
+                    system_instruction=config.get("system_instruction"),
+                    sleep_fn=time.sleep,
+                )
+                tc = res.token_counts
+                return (
+                    res.text,
+                    local_index,
+                    res.success,
+                    res.rate_limited,
+                    res.elapsed,
+                    tc.output_tokens if tc and tc.output_tokens is not None else 0,
+                    tc.input_tokens if tc and tc.input_tokens is not None else 0,
+                    tc.reasoning_tokens if tc and tc.reasoning_tokens is not None else 0,
+                )
+
             for attempt in range(self.max_retries):
                 try:
                     response = self.client.models.generate_content(
@@ -266,6 +300,23 @@ class Gemini(GeminiSimple):
             chat_messages = ChatMessages(**{"messages": chat_messages_raw})
 
             request_gen_kwargs = dict(gen_kwargs)
+
+            if self.interactions_api:
+                steps, system_instruction = chat_messages_to_interaction_steps(
+                    chat_messages,
+                    vertexai=self.vertexai,
+                    upload_fn=self._upload_video,
+                    image_to_bytes_fn=_image_to_bytes,
+                    audio_mime_fn=_audio_mime_type,
+                )
+                config = {
+                    "generation_config": build_interactions_generation_config(
+                        request_gen_kwargs,
+                        thinking_level=self.thinking_level,
+                    ),
+                    "system_instruction": system_instruction,
+                }
+                return steps, config, task
 
             system_parts = []
             contents = _chat_messages_to_gemini_contents(chat_messages, self._upload_video, system_parts)
