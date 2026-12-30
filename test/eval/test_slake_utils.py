@@ -91,6 +91,23 @@ def test_slake_normal_and_abnormal_follow_the_question(question, answer, reply, 
     assert utils.slake_process_results(doc, [reply])["slake_accuracy"]["is_correct"] is expected
 
 
+@pytest.mark.parametrize(
+    "language, target, reply, expected",
+    [
+        ("en", "CT", "(CT)", True),
+        ("en", "CT", " (ct). ", True),
+        ("zh", "肺", "（肺）。", True),
+        ("zh", "肺", "（肺）", True),
+        ("en", "CT", "(MRI)", False),
+        ("en", "CT", "(CT) (MRI)", False),
+        ("en", "CT", "()", False),
+    ],
+)
+def test_slake_parenthesized_answers(language, target, reply, expected):
+    doc = {"q_lang": language, "answer": target, "answer_type": "OPEN"}
+    assert utils.slake_process_results(doc, [reply])["slake_accuracy"]["is_correct"] is expected
+
+
 def test_slake_process_results_exact_match_with_metadata():
     doc = {
         "qid": 7,

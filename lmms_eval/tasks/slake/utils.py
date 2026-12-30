@@ -127,6 +127,10 @@ def normalize_answer(answer: Any, question: str = "") -> str:
     """
     text = "" if answer is None else str(answer)
     text = text.strip().lower()
+    # Keep a wrapped answer, but still discard trailing explanations like "CT (computed tomography)".
+    wrapped = re.fullmatch(r"(?:\(([^()（）]+)\)|（([^()（）]+)）)[.。]?", text)
+    if wrapped:
+        text = wrapped.group(1) or wrapped.group(2)
     text = re.sub(r"\([^)]*\)", " ", text)
     text = re.sub(r"（[^）]*）", " ", text)
     punctuation_table = str.maketrans({char: " " for char in string.punctuation + ZH_PUNCTUATION})
