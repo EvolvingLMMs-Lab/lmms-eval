@@ -149,6 +149,10 @@ def vibe_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     return question
 
 
+def _scaled_score(rating: int) -> int:
+    return 25 * (rating - 1)
+
+
 def vibe_process_results(doc, results):
     example_id = doc["example_id"]
     category = doc["category"]
@@ -164,6 +168,7 @@ def vibe_process_results(doc, results):
     example = evaluate(example, evaluator=evaluator)
     data_dict = {
         "score": example.score,
+        "scaled_score": _scaled_score(example.score),
         "evaluator_explanation": example.evaluator_explanation,
         "prompt": example.prompt,
         "generation": example.generation,
@@ -183,7 +188,7 @@ def _mean(scores: List[int]) -> Optional[float]:
     """Scale from 1-5 to 0-100 and compute means."""
     if not scores:
         return None
-    return sum(25 * (score - 1) for score in scores) / len(scores)
+    return sum(_scaled_score(score) for score in scores) / len(scores)
 
 
 def vibe_aggregation_results(results, category):
