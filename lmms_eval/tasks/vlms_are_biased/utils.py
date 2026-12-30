@@ -8,6 +8,7 @@ from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 _BRACKETED = re.compile(r"\{([^{}]*)\}")
 _INTEGER = re.compile(r"-?\d+")
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def _bracketed_count(response: str) -> str:
@@ -20,6 +21,12 @@ def _bracketed_count(response: str) -> str:
     bracketed = _BRACKETED.findall(response)
     match = _INTEGER.search(bracketed[-1]) if bracketed else None
     return match.group() if match else ""
+
+
+def _only_number(text: str) -> float | None:
+    """The number in ``text`` if it states exactly one, else ``None``."""
+    numbers = {float(number) for number in _NUMBER.findall(text)}
+    return numbers.pop() if len(numbers) == 1 else None
 
 
 def vlms_are_biased_doc_to_visual(doc: dict[str, Any]) -> list:
@@ -89,14 +96,10 @@ def vlms_are_biased_process_results(doc: dict[str, Any], results: list[str]) -> 
 
     # Try to extract and compare numbers if exact match fails
     if not is_correct and not matches_bias:
-        pred_numbers = "".join(c for c in pred_normalized if c.isdigit())
-        gt_numbers = "".join(c for c in gt_normalized if c.isdigit())
-        bias_numbers = "".join(c for c in bias_normalized if c.isdigit())
-
-        if pred_numbers and gt_numbers:
-            is_correct = pred_numbers == gt_numbers
-        if pred_numbers and bias_numbers:
-            matches_bias = pred_numbers == bias_numbers
+        pred_number = _only_number(pred_normalized)
+        if pred_number is not None:
+            is_correct = pred_number == _only_number(gt_normalized)
+            matches_bias = pred_number == _only_number(bias_normalized)
 
     # Each metric keeps its topic for the mean over topics, and its 0/1 value under "score",
     # which the standard-error and --baseline comparisons read.

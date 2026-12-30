@@ -15,7 +15,8 @@ _UNIT = (
     r"(?:kelvins?|met(?:er|re)s?|seconds?|minutes?|hours?|days?|years?|grams?|newtons?|joules?|watts?|volts?|amperes?|ohms?|teslas?|pascals?|hertz|degrees?|radians?|percent"
     r"|(?:\\mu|[μµpnmckgt])?(?:mol|rad|bar|atm|min|deg|cal|ev|hz|pa|wb|kg|ω|\\omega|[msgnjwvacktfhl])|\\%|%|°c?|\^\\circc?|\\degree|\\circ)"
 )
-_UNITS_PATTERN = re.compile(rf"\\?(?:\\rm)?{_UNIT}(?:(?:/|\\cdot|\*|·)?{_UNIT})*")
+# At most 6 units: "mm" is one unit or two, so without a limit a long run of letters takes exponential time.
+_UNITS_PATTERN = re.compile(rf"\\?(?:\\rm)?{_UNIT}(?:(?:/|\\cdot|\*|·)?{_UNIT}){{0,5}}")
 
 
 def _as_list(value: Any) -> list[Any]:

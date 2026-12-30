@@ -5,6 +5,8 @@ The references below keep the format of the HY-Wan/HiPhO dataset: every answer i
 """
 
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -178,3 +180,10 @@ def test_units_after_a_number_are_optional(unit):
     assert score(["\\boxed{184.3}"], f"Final Answer: \\boxed{{184.3{unit}}}") == 1.0
     assert score([f"\\boxed{{$184.3{unit}$}}"], "Final Answer: \\boxed{184.3}") == 1.0
     assert score(["\\boxed{184.3}"], f"Final Answer: \\boxed{{190{unit}}}") == 0.0
+
+
+def test_long_run_of_unit_letters_is_scored_without_a_hang():
+    # In a separate process, because a regex that hangs cannot be stopped from the test.
+    code = "from lmms_eval.tasks.hipho import utils; print(utils._answers_match('5' + 'm' * 2000 + 'x', '5'))"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert result.stdout.split()[-1] == "False", result.stderr

@@ -34,7 +34,7 @@ lmms_eval_specific_kwargs:
     use_dataset_prompt: true  # Use the prompt field directly from dataset
 
 metadata:
-  version: 1.0
+  version: 1.1
   description: "Vision Language Models are Biased benchmark"
   paper_url: "https://arxiv.org/abs/2505.23941"
   project_page: "https://vlmsarebiased.github.io"

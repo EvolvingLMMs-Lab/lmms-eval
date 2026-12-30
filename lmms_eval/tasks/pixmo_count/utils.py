@@ -1,3 +1,9 @@
+import re
+
+# The whole number, so that "2.5" is not read as 2 or "1,200" as 1.
+_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+
+
 def pixmo_count_doc_to_visual(doc):
     return [doc["image"].convert("RGB")]
 
@@ -13,17 +19,13 @@ def pixmo_count_process_results(doc, results):
     pred = results[0].strip()
     ground_truth = doc["answer"].strip()
 
-    import re
-
     match = re.search(r"\d+", ground_truth)
     if match:
         ground_truth = match.group()
 
-    match = re.search(r"\d+", pred)
-    if match:
-        pred_num = match.group()
+    match = _NUMBER.search(pred)
+    if match and ground_truth.isdigit():
+        score = float(float(match.group().replace(",", "")) == int(ground_truth))
     else:
-        pred_num = pred
-
-    score = 1.0 if pred_num == ground_truth else 0.0
+        score = float(pred == ground_truth)
     return {"acc": score, "exact_match": score}
