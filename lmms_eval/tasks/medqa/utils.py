@@ -37,8 +37,10 @@ def medqa_doc_to_target(doc: Dict[str, Any]):
     - "answer": a full string like "C" or the option text. We prioritize letter if available.
     """
     # Prefer explicit answer letter field when present
-    if "answer_idx" in doc and isinstance(doc["answer_idx"], str) and len(doc["answer_idx"]) == 1:
-        return doc["answer_idx"].strip()
+    if "answer_idx" in doc and isinstance(doc["answer_idx"], str):
+        answer_idx = doc["answer_idx"].strip().upper()
+        if len(answer_idx) == 1 and answer_idx in ["A", "B", "C", "D", "E"]:
+            return answer_idx
 
     # Some variants store the letter in "answer" directly
     ans = doc.get("answer")
@@ -51,6 +53,11 @@ def medqa_doc_to_target(doc: Dict[str, Any]):
         for k, v in options.items():
             if isinstance(v, str) and v.strip() == ans.strip():
                 return k
+    elif isinstance(options, list) and isinstance(ans, str):
+        letters = ["A", "B", "C", "D", "E"]
+        for i, v in enumerate(options[: len(letters)]):
+            if isinstance(v, str) and v.strip() == ans.strip():
+                return letters[i]
 
     # Fallback: unknown -> choose a dummy; evaluation will mark as incorrect
     return "A"
@@ -93,10 +100,13 @@ def _parse_multi_choice_response(response: str, all_choices: List[str]) -> str:
     response = " " + response + " "
 
     candidates = []
+    ans_with_brack = False
+    ans_with_period = False
     # (A) style
     for c in all_choices:
         if f"({c})" in response:
             candidates.append(c)
+            ans_with_brack = True
 
     # plain letter surrounded by spaces
     if len(candidates) == 0:
@@ -109,11 +119,17 @@ def _parse_multi_choice_response(response: str, all_choices: List[str]) -> str:
         for c in all_choices:
             if f"{c}." in response:
                 candidates.append(c)
+                ans_with_period = True
 
     if len(candidates) == 0:
         return random.choice(all_choices)
     if len(candidates) > 1:
         # choose the last occurrence to mitigate explanations mentioning multiple letters
-        start_indexes = [response.rfind(f" {can} ") for can in candidates]
+        if ans_with_brack:
+            start_indexes = [response.rfind(f"({can})") for can in candidates]
+        elif ans_with_period:
+            start_indexes = [response.rfind(f"{can}.") for can in candidates]
+        else:
+            start_indexes = [response.rfind(f" {can} ") for can in candidates]
         return candidates[int(np.argmax(start_indexes))]
     return candidates[0]
