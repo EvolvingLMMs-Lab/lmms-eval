@@ -16,4 +16,4 @@ lmms_eval_specific_kwargs:
 process_results: !function utils.mmau_process_results
 
 metadata:
-  version: 0.0
+  version: 0.1

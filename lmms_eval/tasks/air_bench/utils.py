@@ -232,18 +232,21 @@ def parse_multi_choice_response(response, all_choices):
 
     candidates = []
     # Look for choices with parentheses, e.g., (A)
+    markers = ("({})",)
     for choice in all_choices:
         if f"({choice})" in response:
             candidates.append(choice)
 
     # Look for simple choices, e.g., A, B, C
     if len(candidates) == 0:
+        markers = (" {} ",)
         for choice in all_choices:
             if f" {choice} " in response:
                 candidates.append(choice)
 
     # Look for choices with periods, e.g., A., B., C.
     if len(candidates) == 0:
+        markers = ("{}.",)
         for choice in all_choices:
             if f"{choice}." in response:
                 candidates.append(choice)
@@ -252,8 +255,8 @@ def parse_multi_choice_response(response, all_choices):
     if len(candidates) == 0:
         pred_index = random.choice(all_choices)
     elif len(candidates) > 1:
-        # If more than one candidate, choose the last one found
-        start_indexes = [response.rfind(f" {can} ") for can in candidates]
+        # If more than one candidate, choose the last one found, by the form that matched
+        start_indexes = [max(response.rfind(marker.format(can)) for marker in markers) for can in candidates]
         pred_index = candidates[np.argmax(start_indexes)]
     else:
         # If only one candidate, use it

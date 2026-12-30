@@ -84,4 +84,4 @@ model_specific_generation_kwargs:
     num_beams: null
     repetition_penalty: null
 metadata:
-  version: 0.0
+  version: 0.1

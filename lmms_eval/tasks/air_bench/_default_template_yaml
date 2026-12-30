@@ -4,4 +4,4 @@ dataset_kwargs:
 
 metadata:
   gpt_eval_model_name: gpt-4o
-  version: 0.0
+  version: 0.1
