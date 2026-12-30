@@ -5,5 +5,5 @@ lmms_eval_specific_kwargs:
 generation_kwargs:
   max_new_tokens: 8
 metadata:
-  version: 0.0
+  version: 0.1
   task_type: image
