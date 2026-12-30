@@ -1,9 +1,13 @@
 import json
 import zipfile
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pytest
 
+from lmms_eval.baselines.comparison import compare_with_baseline
+from lmms_eval.evaluator_utils import TaskOutput
 from lmms_eval.tasks import TaskManager
 from lmms_eval.tasks.cgav_counting import utils as cgav_utils
 
@@ -37,17 +41,47 @@ def test_cgav_counting_caps_outlier_error_like_official_evaluator():
     result = cgav_utils.cgav_process_results_long(doc, ["999"])
 
     assert result["mae"]["mae"] == 36.0
+    assert result["mae"]["score"] == 36.0
     assert result["rmse"]["squared_error"] == 1296.0
 
 
-def test_cgav_counting_aggregations_match_official_definitions():
-    first = cgav_utils.cgav_process_results_long({"index": 0, "answer": "10", "category": "object", "type": "V"}, ["10"])
-    second = cgav_utils.cgav_process_results_long({"index": 1, "answer": "10", "category": "object", "type": "V"}, ["12"])
+@pytest.mark.parametrize("process_results", [cgav_utils.cgav_process_results_long, cgav_utils.cgav_process_results_ref])
+def test_cgav_counting_aggregate_statistics(process_results):
+    aggregations = {
+        "acc": cgav_utils.aggregate_acc,
+        "mae": cgav_utils.aggregate_mae,
+        "oboa": cgav_utils.aggregate_oboa,
+        "rmse": cgav_utils.aggregate_rmse,
+    }
+    output = TaskOutput(task=SimpleNamespace(aggregation=lambda: aggregations))
+    current_samples = []
+    baseline_samples = []
+    for index, prediction in enumerate([1, 2, 3, 4]):
+        doc = {"index": index, "answer": "3", "category": "object", "type": "V"}
+        current = process_results(doc, [str(prediction)])
+        baseline = process_results(doc, ["3"])
+        current_samples.append({"doc_id": index, "filter": "none", **current})
+        baseline_samples.append({"doc_id": index, "filter": "none", **baseline})
+        for metric, record in current.items():
+            output.sample_metrics[metric, "none"].append(record)
 
-    assert cgav_utils.aggregate_acc([first["acc"], second["acc"]]) == 0.5
-    assert cgav_utils.aggregate_oboa([first["oboa"], second["oboa"]]) == 0.5
-    assert cgav_utils.aggregate_mae([first["mae"], second["mae"]]) == 1.0
-    assert cgav_utils.aggregate_rmse([first["rmse"], second["rmse"]]) == 2**0.5
+    output.calculate_aggregate_metric(bootstrap_iters=0)
+    output.calculate_clt_aggregate_metric()
+    paired = compare_with_baseline(output.agg_metrics, current_samples, baseline_samples)
+
+    for metric, scores, difference in [
+        ("acc", [0, 0, 1, 0], -0.75),
+        ("mae", [2, 1, 0, 1], 1.0),
+        ("oboa", [0, 1, 1, 1], -0.25),
+    ]:
+        assert output.agg_metrics[f"{metric},none"] == np.mean(scores)
+        assert output.agg_metrics[f"{metric}_stderr_clt,none"] == pytest.approx(np.std(scores, ddof=1) / 2)
+        assert paired[f"{metric}_paired_n,none"] == 4
+        assert paired[f"{metric}_paired_mean_diff,none"] == pytest.approx(difference)
+
+    assert output.agg_metrics["rmse,none"] == pytest.approx(1.5**0.5)
+    assert output.agg_metrics["rmse_stderr_clt,none"] == "N/A"
+    assert "rmse_paired_n,none" not in paired
 
 
 def test_cgav_reference_filename_uses_official_rounding():
