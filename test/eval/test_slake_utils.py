@@ -124,3 +124,28 @@ def test_slake_aggregate_accuracy_and_subgroups():
     assert utils.slake_aggregate_ct_accuracy(rows) == 1.0
     assert utils.slake_aggregate_mri_accuracy(rows) == 0.5
     assert utils.slake_aggregate_organ_accuracy(rows) == 0.5
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["CT", "[CT]", "(CT)", "（CT）", " (CT) ", "CT (computed tomography)"],
+)
+def test_slake_keeps_answer_wrapped_in_parentheses(reply):
+    doc = {"qid": 11934, "q_lang": "en", "answer_type": "OPEN", "answer": "CT", "question": "What modality is used to take this image?"}
+
+    record = utils.slake_process_results(doc, [reply])["slake_accuracy"]
+
+    assert record["is_correct"] is True
+
+
+def test_slake_wrong_parenthesized_answer_stays_incorrect():
+    doc = {"qid": 11934, "q_lang": "en", "answer_type": "OPEN", "answer": "CT", "question": "What modality is used to take this image?"}
+
+    for reply in ["(MRI)", "(CT) (MRI)"]:
+        assert utils.slake_process_results(doc, [reply])["slake_accuracy"]["is_correct"] is False
+
+
+def test_slake_keeps_chinese_answer_wrapped_in_parentheses():
+    assert utils.normalize_answer("（胸腔）") == "胸腔"
+    assert utils.normalize_answer("(胸腔)") == "胸腔"
+    assert utils.normalize_answer("（胸腔）（肺部）") == ""

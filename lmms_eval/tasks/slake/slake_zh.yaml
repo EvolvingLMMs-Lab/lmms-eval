@@ -6,7 +6,7 @@ lmms_eval_specific_kwargs:
     pre_prompt: ""
     post_prompt: "\n请用一个词或短语回答问题。"
 metadata:
-  version: 0.0
+  version: 0.1
   dataset: BoKelvin/SLAKE
   license: cc-by-4.0
   language: zh

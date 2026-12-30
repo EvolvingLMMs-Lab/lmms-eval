@@ -127,6 +127,9 @@ def normalize_answer(answer: Any, question: str = "") -> str:
     """
     text = "" if answer is None else str(answer)
     text = text.strip().lower()
+    # A single pair around the whole reply is the answer itself, not an explanation to drop.
+    text = re.sub(r"^\(([^()]*)\)$", r"\1", text)
+    text = re.sub(r"^（([^（）]*)）$", r"\1", text)
     text = re.sub(r"\([^)]*\)", " ", text)
     text = re.sub(r"（[^）]*）", " ", text)
     punctuation_table = str.maketrans({char: " " for char in string.punctuation + ZH_PUNCTUATION})
