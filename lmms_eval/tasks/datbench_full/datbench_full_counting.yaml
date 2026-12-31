@@ -1,0 +1,3 @@
+dataset_name: counting
+task: datbench_full_counting
+include: _default_template_yaml

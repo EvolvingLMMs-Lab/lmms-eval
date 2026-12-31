@@ -1,0 +1,3 @@
+dataset_name: chart
+task: datbench_full_chart
+include: _default_template_yaml

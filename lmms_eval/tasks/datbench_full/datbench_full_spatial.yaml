@@ -1,0 +1,3 @@
+dataset_name: spatial
+task: datbench_full_spatial
+include: _default_template_yaml
