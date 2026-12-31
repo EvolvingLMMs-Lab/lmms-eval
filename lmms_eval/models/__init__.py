@@ -179,7 +179,6 @@ _BUILTIN_CHAT_TEMPLATE_MODELS = {
 
 _BUILTIN_MODEL_ALIASES: dict[str, tuple[str, ...]] = {
     "aero_realtime_vllm": ("aero_realtime_vllm_chat",),
-    "minicpm_o_55_duplex": ("minicpm_o_55",),
     "gemini": ("gemini_api",),
     "dummy": ("dummy_video_reader",),
     "openai": ("openai_compatible", "openai_compatible_chat"),

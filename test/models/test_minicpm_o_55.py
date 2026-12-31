@@ -135,7 +135,6 @@ def test_minicpm_o_55_registration_and_defaults():
     manifest = get_model_manifest("minicpm_o_55_duplex")
     assert manifest.simple_class_path == "lmms_eval.models.simple.minicpm_o_55_duplex.MiniCPM_O_55Duplex"
     assert get_model("minicpm_o_55_duplex") is MiniCPM_O_55Duplex
-    assert get_model("minicpm_o_55") is MiniCPM_O_55Duplex
 
     params = inspect.signature(MiniCPM_O_55Duplex.__init__).parameters
     assert params["pretrained"].default == "openbmb/MiniCPM-o-5_5"

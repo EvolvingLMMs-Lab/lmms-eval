@@ -53,7 +53,7 @@ its parent directory to read `case.json`, the frames, and the audio track).
 
 ### MiniCPM-o 5.5 streaming wrapper
 
-`minicpm_o_55_duplex` (alias `minicpm_o_55`) implements the official
+`minicpm_o_55_duplex` implements the official
 [`FcDuplex` slot protocol](https://huggingface.co/openbmb/MiniCPM-o-5_5) for
 OmniLiveAct:
 
