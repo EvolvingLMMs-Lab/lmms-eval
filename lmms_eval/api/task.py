@@ -1841,6 +1841,8 @@ class ConfigurableMessagesTask(ConfigurableTask):
         if isinstance(visual, PIL_Image.Image):
             return {"type": "image", "url": visual}
         if isinstance(visual, dict):
+            if "array" in visual and visual.get("type") in (None, "audio"):
+                return {"type": "audio", "url": visual}
             media_type = visual.get("type", "video")
             media_url = visual.get("url") or visual.get("path") or visual.get("video") or visual
             content = {"type": media_type, "url": media_url}
@@ -1854,6 +1856,8 @@ class ConfigurableMessagesTask(ConfigurableTask):
                 if "subtitles" in visual:
                     content["subtitles"] = visual["subtitles"]
             return content
+        if type(visual).__name__ in ("AudioDecoder", "AudioSamples"):
+            return {"type": "audio", "url": visual}
         if isinstance(visual, str):
             ext = os.path.splitext(visual)[1].lower()
             if ext in cls._IMAGE_EXTS:
