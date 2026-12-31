@@ -176,6 +176,34 @@ class TestMiniCPMO55Chat:
         assert call["enable_thinking"] is False
         assert call["do_sample"] is False
 
+    def test_chat_strips_unpaired_image_markers_from_text(self):
+        model = _RecordingModel("answer")
+        wrapper = _wrapper(MiniCPM_O_55Chat, model)
+        image = Image.new("RGB", (8, 8), "purple")
+        messages = ChatMessages(
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "url": image},
+                        {"type": "text", "text": "<image> describe <image> this <image> image"},
+                    ],
+                }
+            ]
+        )
+        wrapper._infer_one(messages, {"max_new_tokens": 8})
+        payload = model.calls[0]["msgs"][0]["content"]
+        assert isinstance(payload[0], Image.Image)
+        assert "<image>" not in payload[1]
+        assert "</image>" not in payload[1]
+
+    def test_simple_request_strips_image_markers(self):
+        wrapper = _wrapper(MiniCPM_O_55, _RecordingModel())
+        image = Image.new("RGB", (8, 8), "orange")
+        msgs, _, _ = wrapper._messages_for_simple_request([image], "<image> what is shown <image>")
+        assert isinstance(msgs[0]["content"][0], Image.Image)
+        assert msgs[0]["content"][1] == " what is shown "
+
     def test_tools_are_forwarded_and_thinking_obeys_gen_kwargs(self):
         model = _RecordingModel("answer")
         wrapper = _wrapper(MiniCPM_O_55Chat, model)

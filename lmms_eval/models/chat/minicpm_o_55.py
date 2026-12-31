@@ -32,7 +32,7 @@ class MiniCPM_O_55Chat(ChatMixin, MiniCPM_O_55Simple):
             items: List = []
             for content in message.content:
                 if content.type == "text":
-                    items.append(content.text)
+                    items.append(self._strip_image_markers(content.text))
                 elif content.type in ("image", "audio", "video"):
                     converted, media_audio, media_video = self._convert_media_item(content.url, kind_hint=content.type)
                     items.extend(converted)

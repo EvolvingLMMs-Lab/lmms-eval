@@ -650,9 +650,27 @@ class MiniCPM_O_55(lmms):
         stop = min((answer.find(item) for item in until if item and item in answer), default=-1)
         return answer[:stop] if stop >= 0 else answer
 
+    @staticmethod
+    def _strip_image_markers(text: str) -> str:
+        """Remove literal MiniCPM image sentinels from free-form text.
+
+        Media is passed to ``model.chat`` as separate content items, and the
+        official chat capability inserts the paired ``(<image>./</image>)``
+        placeholder for every image.  A task prompt that still carries
+        ``<image>`` markers (for example when the marker count does not match
+        the image count) would otherwise be tokenized as unbalanced extra
+        image-start tokens and make ``processing_minicpmo`` fail while
+        stacking image bounds.
+        """
+
+        if "<image>" not in text and "</image>" not in text:
+            return text
+        return text.replace("(<image>./</image>)", "").replace("<image>", "").replace("</image>", "")
+
     def _messages_for_simple_request(self, visual: Any, context: str) -> Tuple[List[Dict[str, Any]], bool, bool]:
         content, has_audio, has_video = self.build_media_content(visual)
         user_content = list(content)
+        context = self._strip_image_markers(context) if isinstance(context, str) else context
         if context:
             user_content.append(context)
         elif not user_content:
