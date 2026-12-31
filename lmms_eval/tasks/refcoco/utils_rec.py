@@ -55,19 +55,19 @@ def refcoco_bbox_rec_doc_to_text(doc):
 
 def parse_float_sequence_within(input_str):
     """
-    Extract the first sequence of four floating-point numbers within square brackets from a string.
+    Extract the first sequence of four floating-point numbers within square brackets, or else within parentheses, from a string.
 
     Args:
-    input_str (str): A string that may contain a sequence of four floats within square brackets.
+    input_str (str): A string that may contain a sequence of four floats within square brackets or parentheses.
 
     Returns:
     list or None: A list of four floats if the pattern is found, otherwise None.
     """
-    # Define the regex pattern to find the first instance of four floats within square brackets
-    pattern = r"\[\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*\]"
+    # Define the regex pattern to find four comma-separated floats
+    box = r"\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*"
 
-    # Use re.search to find the first match of the pattern in the input string
-    match = re.search(pattern, input_str)
+    # The prompt writes the box format in parentheses, but many models reply with square brackets
+    match = re.search(rf"\[{box}\]", input_str) or re.search(rf"\({box}\)", input_str)
 
     # If a match is found, convert the captured groups into a list of floats
     if match:
