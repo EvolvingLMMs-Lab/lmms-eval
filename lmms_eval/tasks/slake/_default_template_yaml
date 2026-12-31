@@ -69,6 +69,6 @@ lmms_eval_specific_kwargs:
     post_prompt: "\nAnswer the question using a single word or phrase."
 
 metadata:
-  version: 0.0
+  version: 0.1
   dataset: BoKelvin/SLAKE
   license: cc-by-4.0
