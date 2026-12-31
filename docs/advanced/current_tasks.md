@@ -718,6 +718,7 @@ python -m lmms_eval --tasks list_with_num
 | `mantis` | Mantis | Multi-image |
 | `minicpm_o_45` | MiniCPM_O_45 | Omni (image/audio/video, half-duplex) |
 | `minicpm_o_45_duplex` | MiniCPM_O_45Duplex | Omni (full-duplex streaming) |
+| `minicpm_o_55` | MiniCPM_O_55 / MiniCPM_O_55Chat | Omni (image/multi-image/audio/video/tool use, half-duplex) |
 | `minicpm_v` | MiniCPM_V | Image |
 | `minimonkey` | MiniMonkey | Image |
 | `moviechat` | MovieChat | Long Video |
