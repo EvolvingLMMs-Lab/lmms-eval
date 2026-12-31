@@ -144,6 +144,7 @@ PARSERS = [
     ("neptune.utils", "_parse_choice_from_response", lambda f, response, letters: f(response, {x: INDEX2ANS[x] for x in letters}), "ABCDE"),
     ("mmlongbench.utils", "_score_prediction", lambda f, response, letters: _scored(lambda gold: f({"answer": letters.index(gold)}, response) == 1.0, letters), "ABCDEFGHIJ"),
     ("timeblind.utils", "extract_answer", lambda f, response, letters: {1: "A", 0: "B"}.get(f(response, "multiple_choice"), ""), "AB"),
+    ("naturalbench.utils", "extract_answer", lambda f, response, letters: {1: "A", 0: "B"}.get(f(response, "multiple_choice"), ""), "AB"),
     ("hd_epic.utils", "hd_epic_process_results", lambda f, response, letters: _scored(lambda gold: f({"choices": _texts(letters), "correct_idx": letters.index(gold)}, [response])["accuracy"] == 1.0, letters), "ABCDE"),
     ("perceptiontest.val.utils", "perceptiontest_val_process_results_mc", _perceptiontest, "ABC"),
     ("cn_college_listen_mcq.utils", "cn_college_mcq_process_results", _listening, "ABCD"),
