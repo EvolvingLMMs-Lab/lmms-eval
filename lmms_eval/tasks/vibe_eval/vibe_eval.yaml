@@ -4,6 +4,8 @@ dataset_kwargs:
 task: "vibe_eval"
 test_split: test
 output_type: generate_until
+# Keep the raw judge rating in score, but compute statistics in reported points.
+score_key: scaled_score
 doc_to_visual: !function utils.vibe_doc_to_visual
 doc_to_text: !function utils.vibe_doc_to_text
 doc_to_target: "reference"
