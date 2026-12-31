@@ -1,4 +1,4 @@
-dataset_path: primerL/UEval
+dataset_path: zlab-princeton/UEval
 task: "ueval"
 test_split: test
 output_type: generate_until
@@ -8,6 +8,13 @@ doc_to_visual: !function utils.ueval_doc_to_visual
 doc_to_text: !function utils.ueval_doc_to_text
 doc_to_target: !function utils.ueval_doc_to_target
 process_results: !function utils.ueval_process_results
+
+# Answers are multi-paragraph, step-by-step text: no stop sequence (the default
+# "\n\n" ends them at the first blank line) and room for reasoning models.
+generation_kwargs:
+  until: []
+  max_new_tokens: 8192
+  do_sample: false
 
 # 模型特定配置
 lmms_eval_specific_kwargs:
