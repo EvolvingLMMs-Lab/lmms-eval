@@ -35,6 +35,22 @@ def test_limit_that_stops_inside_a_group_scores_the_complete_groups() -> None:
     assert _metrics(rows[::-1]) == _metrics(rows)
 
 
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("The image shows a sphinx sculpture facing left. The answer is B.", 0),
+        ("The image shows a cat. The answer is A.", 1),
+        ("It is a cat. **Answer: B**", 0),
+        ("The image shows a red car. The correct option is B.", 0),
+        ("A", 1),
+        ("B", 0),
+        ("Answer: B", 0),
+    ],
+)
+def test_multiple_choice_reads_stated_answer_before_article(reply: str, expected: int) -> None:
+    assert utils.extract_answer(reply, task_type="multiple_choice") == expected
+
+
 @pytest.mark.parametrize("indices", [[], [0, 1, 2], [1, 2, 3, 4], [0, 1, 2, 2], [0, 1, 2, 3] * 2, [-4, -3, -2, -1]])
 def test_rejects_invalid_groups(indices: list[int]) -> None:
     with pytest.raises(ValueError, match="NaturalBench"):

@@ -3,6 +3,7 @@ import re
 
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
 
 dir_name = os.path.dirname(os.path.abspath(__file__))
@@ -140,6 +141,9 @@ def extract_answer(output_string, task_type="yes_no"):
         position_yes_and_a = find_word_position(output_string, "yes")
         position_no_and_b = find_word_position(output_string, "no")
     elif task_type == "multiple_choice":
+        stated = extract_final_mcq_answer(output_string, ["A", "B"])
+        if stated:
+            return 1 if stated == "A" else 0
         position_yes_and_a = find_word_position(output_string, "A")
         position_no_and_b = find_word_position(output_string, "B")
 
