@@ -58,8 +58,19 @@ class BedrockProvider(ServerInterface):
         config = request.config or self.config
         messages = self.prepare_messages(request)
 
+        system_blocks = []
         bedrock_messages = []
         for m in messages:
+            if m["role"] == "system":
+                if isinstance(m["content"], str):
+                    if m["content"]:
+                        system_blocks.append({"text": m["content"]})
+                elif isinstance(m["content"], list):
+                    for part in m["content"]:
+                        if part.get("type") == "text" and part.get("text"):
+                            system_blocks.append({"text": part["text"]})
+                continue
+
             content_blocks = []
             if isinstance(m["content"], str):
                 content_blocks.append({"text": m["content"]})
@@ -92,13 +103,17 @@ class BedrockProvider(ServerInterface):
         if config.top_p is not None:
             inference_config["topP"] = config.top_p
 
+        converse_kwargs = {
+            "modelId": config.model_name,
+            "messages": bedrock_messages,
+            "inferenceConfig": inference_config,
+        }
+        if system_blocks:
+            converse_kwargs["system"] = system_blocks
+
         for attempt in range(config.num_retries):
             try:
-                response = self.client.converse(
-                    modelId=config.model_name,
-                    messages=bedrock_messages,
-                    inferenceConfig=inference_config,
-                )
+                response = self.client.converse(**converse_kwargs)
 
                 output_blocks = response["output"]["message"]["content"]
                 content = "".join(block["text"] for block in output_blocks if isinstance(block, dict) and isinstance(block.get("text"), str)).strip()
