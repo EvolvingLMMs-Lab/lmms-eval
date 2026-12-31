@@ -200,17 +200,13 @@ def parse_multi_choice_response(response, all_choices):
         response = response.strip(char)
     response = " " + response + " "  # Add space to avoid partial match
 
-    candidates = []
-    # Look for choices with parentheses, e.g., (A)
-    for choice in all_choices:
-        if f"({choice})" in response:
-            candidates.append(choice)
+    # Rank parenthesized choices by the same tokens that matched, e.g. "Not (A) but (B)".
+    parenthesized = [choice for choice in all_choices if f"({choice})" in response]
+    if parenthesized:
+        return max(parenthesized, key=lambda choice: response.rfind(f"({choice})"))
 
     # Look for simple choices, e.g., A, B, C
-    if len(candidates) == 0:
-        for choice in all_choices:
-            if f" {choice} " in response:
-                candidates.append(choice)
+    candidates = [choice for choice in all_choices if f" {choice} " in response]
 
     # Look for choices with periods, e.g., A., B., C.
     if len(candidates) == 0:
