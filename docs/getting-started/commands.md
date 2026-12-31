@@ -286,18 +286,18 @@ Now after each PR, we need to run the regression test to make sure the performan
 python3 tools/regression.py
 ```
 
-```bash
-Already on 'dev/fix_output_path'
+Scores and branch differences are displayed in percentage points. The following
+is an illustrative report, not an evaluation result. A standard error is shown
+only when available; unavailable scores or comparisons are reported as `N/A`.
 
+```text
 |task|llava-onevision-qwen2-0.5b-ov|
 |--|--|
-|ocrbench (dev/fix_output_path)|0.70 ± 0.70|
-|mmmu_val (dev/fix_output_path)|50.00 ± 50.00|
-|ai2d (dev/fix_output_path)|50.00 ± 50.00|
-|muirbench (dev/fix_output_path)|12.50 ± 12.50|
-|videomme (dev/fix_output_path)|2500.00 ± 2500.00|
-
-|branch|runtime|%|
-|--|--|--|
-|dev/fix_output_path|87.7s|100%|
+|ai2d (main)|50.00 ± 10.00|
+|ai2d (feature)|55.00 ± 9.00|
+|ai2d (diff)|**+5.00**|
+|videomme (main)|25.00|
+|videomme (feature)|30.00|
+|videomme (diff)|**+5.00**|
+|ocrbench (main)|N/A|
 ```
