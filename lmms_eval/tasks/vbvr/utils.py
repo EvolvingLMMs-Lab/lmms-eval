@@ -197,18 +197,17 @@ def _empty_entry(doc: Dict[str, Any], status: str, video_path: Optional[str] = N
 
 
 def _fanout_metrics(entry: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Emit the same entry to every metric so each aggregator can filter."""
-    return {
-        "vbvr_overall": entry,
-        "vbvr_in_domain": entry,
-        "vbvr_out_of_domain": entry,
-        "vbvr_abstraction": entry,
-        "vbvr_knowledge": entry,
-        "vbvr_perception": entry,
-        "vbvr_spatiality": entry,
-        "vbvr_transformation": entry,
-        "submission": entry,
-    }
+    """Emit the entry under the overall metrics and under the metrics of its own split and category.
+
+    The standard errors and the ``--baseline`` paired test of a metric use every entry
+    emitted under it, so an entry must not appear under another split or category.
+    """
+    metrics = {"vbvr_overall": entry, "submission": entry}
+    if entry["split"] in SPLITS:
+        metrics[f"vbvr_{entry['split'].lower()}"] = entry
+    if entry["category"] in CATEGORIES:
+        metrics[f"vbvr_{entry['category'].lower()}"] = entry
+    return metrics
 
 
 def vbvr_process_results(doc: Dict[str, Any], results: Sequence[Any], **kwargs) -> Dict[str, Any]:
