@@ -8,6 +8,7 @@ Grid packing and scoring follow the public SlideVQA evaluation convention used b
 
 import math
 import re
+from collections import Counter
 from typing import Any
 
 from PIL import Image
@@ -78,11 +79,8 @@ def word_f1(answer: str, prediction: str) -> float:
     if not answer_words or not prediction_words:
         return 0.0
 
-    recall = sum(word in answer_words for word in prediction_words) / len(answer_words)
-    precision = sum(word in answer_words for word in prediction_words) / len(prediction_words)
-    if recall + precision <= 1e-4:
-        return 0.0
-    return 2 * recall * precision / (recall + precision)
+    overlap = sum((Counter(answer_words) & Counter(prediction_words)).values())
+    return 2 * overlap / (len(answer_words) + len(prediction_words))
 
 
 def slidevqa_process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]:

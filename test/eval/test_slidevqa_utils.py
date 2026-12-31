@@ -65,3 +65,19 @@ def test_scoring_matches_short_answer_metrics():
 
     scores = utils.slidevqa_process_results({"answer": "New\nYork"}, ["newyork"])
     assert scores == {"anls": 1.0, "em": 1.0, "f1": 1.0}
+
+
+@pytest.mark.parametrize(
+    ("answer", "prediction", "expected"),
+    [
+        ("blue", "blue blue", 2 / 3),
+        ("blue green", "blue blue", 0.5),
+        ("blue blue green", "blue blue", 0.8),
+        ("blue blue", "Blue blue", 1.0),
+        ("blue", "green", 0.0),
+        ("blue", "", 0.0),
+    ],
+)
+def test_slidevqa_counts_each_answer_token_once(answer: str, prediction: str, expected: float) -> None:
+    scores = utils.slidevqa_process_results({"answer": answer}, [prediction])
+    assert scores["f1"] == pytest.approx(expected)
