@@ -64,10 +64,7 @@ def _load_minicpmo_utils():
     try:
         from minicpmo.utils import get_video_frame_audio_segments
     except ImportError as e:
-        raise ImportError(
-            "MiniCPM-o 5.5 video/audio-video evaluation requires the `minicpmo-utils` package. "
-            'Install it with `pip install "minicpmo-utils>=2.0.3"`.'
-        ) from e
+        raise ImportError('MiniCPM-o 5.5 video/audio-video evaluation requires the `minicpmo-utils` package. Install it with `pip install "minicpmo-utils>=2.0.3"`.') from e
     return get_video_frame_audio_segments
 
 
@@ -543,9 +540,7 @@ class MiniCPM_O_55(lmms):
         # as decoded audio dicts or in-memory images.
         if kind_hint == "image" and isinstance(item, Image.Image):
             return [item.convert("RGB")], False, False
-        if kind_hint == "audio" and (
-            isinstance(item, (dict, np.ndarray, torch.Tensor)) or type(item).__name__ == "AudioDecoder"
-        ):
+        if kind_hint == "audio" and (isinstance(item, (dict, np.ndarray, torch.Tensor)) or type(item).__name__ == "AudioDecoder"):
             if not self.init_audio:
                 eval_logger.warning("MiniCPM_O_55: skipping chat audio because init_audio=False")
                 return [], False, False

@@ -137,4 +137,3 @@ class MiniCPM_O_55Chat(ChatMixin, MiniCPM_O_55Simple):
         if failed:
             eval_logger.warning(f"MiniCPM_O_55Chat: {failed} multi-round generation failure(s) returned as empty answers; set raise_on_error: true to stop at the first failure.")
         return results
-

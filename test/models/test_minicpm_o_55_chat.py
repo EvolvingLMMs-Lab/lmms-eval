@@ -280,6 +280,7 @@ class TestMiniCPMO55Generation:
         assert kwargs["max_slice_nums"] == 1
         assert kwargs["max_inp_length"] == 32768
         assert "omni_mode" not in kwargs
+
     def test_chat_generate_until_multi_round_uses_doc_to_messages_round_protocol(self):
         from lmms_eval.api.instance import Instance
 
@@ -315,4 +316,3 @@ class TestMiniCPMO55Generation:
         assert rounds == [(None, []), (1, ["first chat answer"]), (2, ["first chat answer", "second chat answer"])]
         assert model.calls[0]["msgs"][0]["content"] == "initial"
         assert model.calls[1]["msgs"][0]["content"] == "second first chat answer"
-
