@@ -74,7 +74,7 @@ python -m lmms_eval --model llava --model_args pretrained=liuhaotian/llava-v1.5-
 python -m lmms_eval --model gpt4v --model_args model_version=gpt-4-vision-preview --tasks mathvista --output_path ./results
 
 # Claude evaluation
-python -m lmms_eval --model claude --model_args model_version=claude-3-opus-20240229 --tasks llava_in_the_wild --output_path ./results
+python -m lmms_eval --model claude --model_args model_version=claude-opus-4-8 --tasks llava_in_the_wild --output_path ./results
 ```
 
 ### Advanced Options
