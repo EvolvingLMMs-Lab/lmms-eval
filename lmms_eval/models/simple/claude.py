@@ -189,7 +189,7 @@ class Claude(lmms):
                 for idx, img in enumerate(imgs):
                     text_block = deepcopy(empty_text_block)
                     image_block = deepcopy(empty_image_block)
-                    text_block["text"] = contexts
+                    text_block["text"] = contexts[idx]
                     messages[0]["content"].append(text_block)
                     image_block["source"]["data"] = img
                     messages[0]["content"].append(image_block)
@@ -198,8 +198,8 @@ class Claude(lmms):
                 # contexts will be splitted into n+1 chunks
                 # Manually add it into the messages
                 text_block = deepcopy(empty_text_block)
-                text_block["text"] = contexts
-                messages["content"].append(text_block)
+                text_block["text"] = contexts[-1]
+                messages[0]["content"].append(text_block)
 
             if "max_new_tokens" not in gen_kwargs:
                 gen_kwargs["max_new_tokens"] = 1024
