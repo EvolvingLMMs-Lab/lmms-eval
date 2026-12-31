@@ -3,6 +3,8 @@ import re
 from lmms_eval.filters.extraction import ExtendedRegexFilter
 from lmms_eval.filters.transformation import MapFilter
 from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer, extract_mcq_answer
+from lmms_eval.tasks._task_utils.yes_no_extract import extract_yes_no_answer
+from lmms_eval.tasks.countqa.utils import parse_count
 
 REPLACE_PROMPT = "Please answer directly with only the letter of the correct option and nothing else."
 
@@ -41,8 +43,14 @@ def realworldqa_process_results(doc, results):
         pred_ans = extract_final_mcq_answer(pred, ["A", "B", "C", "D"]) or extract_mcq_answer(pred, ["A", "B", "C", "D"])
         score = 1.0 if pred_ans == gt_ans.upper() else 0.0
     else:
-        # Open-ended answers (e.g., numeric "0", text "Downhill")
+        # Open-ended answers (e.g., numeric "0", "Yes", text "Downhill")
         pred_clean = pred.lower().strip().rstrip(".")
+        if gt_ans.lower() in ("yes", "no"):
+            pred_clean = extract_yes_no_answer(pred) or pred_clean
+        elif gt_ans.isdigit():
+            # The prompt asks for "a single word or number", so "Two" is as valid as "2".
+            count = parse_count(pred)
+            pred_clean = pred_clean if count is None else str(count)
         score = 1.0 if pred_clean == gt_ans.lower() else 0.0
 
     return {
