@@ -171,6 +171,27 @@ def normalize_math_notation(text: str) -> str:
     return normalized
 
 
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+# Words that reject an answer or leave it open.
+_UNSETTLED = re.compile(r"\b(?:not|no|nor|never|neither|none|cannot|without|unlike|except|instead|rather|incorrect|wrong|false|or|either|maybe|perhaps|possibly)\b|n['’]t\b")
+
+
+def _normalize_text(text: str) -> str:
+    return " ".join(normalize_math_notation(text.strip().lower()).split())
+
+
+def _final_statement(prediction: str) -> str:
+    """Return the last sentence of the last line, normalized like the answer and without bold or code marks."""
+    lines = [line for line in prediction.splitlines() if line.strip()]
+    return _normalize_text(re.sub(r"\*\*|__|`", "", re.split(r"(?<=[.!?])\s+", lines[-1].strip())[-1])) if lines else ""
+
+
+def _same_numbers_and_text(left: str, right: str) -> bool:
+    """Return whether two texts differ only in how their numbers are written, as in "2.4 m/s" and "2.40 m/s"."""
+    left_numbers, right_numbers = _NUMBER.findall(left), _NUMBER.findall(right)
+    return bool(right_numbers) and _NUMBER.sub("#", left) == _NUMBER.sub("#", right) and all(float(a) == float(b) for a, b in zip(left_numbers, right_numbers))
+
+
 def _extract_choice(doc: Dict[str, Any], prediction: str) -> str:
     """Return the one option a reply states as its answer, or "" if it states none."""
     letter = extract_final_mcq_answer(prediction, list(doc["choices"]))
@@ -193,16 +214,9 @@ def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
         return _extract_choice(doc, str(prediction)) == str(answer).strip().upper()
     else:
         # Rule-based evaluation for open-ended questions
-        pred_normalized = str(prediction).strip().lower()
-        answer_normalized = str(answer).strip().lower()
-
-        # Normalize mathematical notation (e.g., n² -> n^2)
-        pred_normalized = normalize_math_notation(pred_normalized)
-        answer_normalized = normalize_math_notation(answer_normalized)
-
-        # Remove common punctuation and extra whitespace for comparison
-        pred_clean = " ".join(pred_normalized.split())
-        answer_clean = " ".join(answer_normalized.split())
+        # Lower case, one space between words, normalized mathematical notation (e.g., n² -> n^2)
+        pred_clean = _normalize_text(str(prediction))
+        answer_clean = _normalize_text(str(answer))
 
         # An empty reply is never an answer. Left to the checks below, "" would count as a
         # substring of every reference and "all words match" would hold vacuously.
@@ -213,44 +227,42 @@ def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
         if pred_clean == answer_clean:
             return True
 
-        # Method 2: Check if answer appears as a substring in prediction
-        # This handles cases like: answer="Depth-First Search (DFS)", prediction="The algorithm is depth-first search (DFS)."
-        if answer_clean in pred_clean:
+        # Method 2: Same text up to the way numbers are written ("2.4 m/s" and "2.40 m/s"). All numbers
+        # and the text around them, such as the unit, have to agree.
+        if _same_numbers_and_text(pred_clean, answer_clean):
             return True
+
+        # The checks below credit a reply that states the answer inside a sentence. They read only the
+        # final statement, as the reasoning before it may name other candidates. A statement that rejects
+        # something or offers alternatives ("not mitosis", "mitosis or meiosis") is left to the GPT judge.
+        statement = _final_statement(str(prediction))
+
+        # Method 3: The answer stands in the statement as whole words
+        # This handles cases like: answer="Depth-First Search (DFS)", prediction="The algorithm is depth-first search (DFS)."
+        match = re.search(rf"(?<![\w.,/^*+-]){re.escape(answer_clean)}(?![\w/^*]|[.,+-]\w)", statement)
+        if match:
+            return not _UNSETTLED.search(statement[: match.start()] + " " + statement[match.end() :])
 
         # A prediction that is only a fragment of the answer ("a", "of", "high" for "High-pass filter") is
         # not accepted here. It falls through to the GPT judge, which decides whether it is equivalent.
 
-        # Method 3: For numerical answers, try to extract and compare numbers
-        # Extract numbers from both strings
-        pred_numbers = re.findall(r"\d+\.?\d*", pred_normalized)
-        answer_numbers = re.findall(r"\d+\.?\d*", answer_normalized)
-
-        if len(answer_numbers) > 0 and len(pred_numbers) > 0:
-            # Try to match numbers (allowing for floating point differences)
-            try:
-                answer_num = float(answer_numbers[0])
-                pred_num = float(pred_numbers[0])
-                # Allow small floating point differences (0.01 tolerance)
-                if abs(answer_num - pred_num) < 0.01:
-                    return True
-            except ValueError:
-                pass
+        if _UNSETTLED.search(statement):
+            return False
 
         # Method 4: Word-level matching for short answers (2-5 words)
         answer_words = [w.strip(string.punctuation) for w in answer_clean.split() if w.strip(string.punctuation)]
-        pred_words = [w.strip(string.punctuation) for w in pred_clean.split() if w.strip(string.punctuation)]
+        pred_words = [w.strip(string.punctuation) for w in statement.split() if w.strip(string.punctuation)]
 
         if 2 <= len(answer_words) <= 5:
-            # Check if all answer words appear in prediction (order-independent).
-            # Words of 1-2 characters are ignored; an answer made only of them has nothing left to check.
-            significant_words = [word for word in answer_words if len(word) > 2]
-            if significant_words and all(word in pred_words for word in significant_words):
+            # Check if all answer words appear in the statement (order-independent). Words of 1-2 characters
+            # are ignored unless they hold a digit: "17 bits" is not "16 bits", and "Boy 4" is not "Boy 3".
+            significant_words = [word for word in answer_words if len(word) > 2 or any(c.isdigit() for c in word)]
+            if any(len(word) > 2 and not any(c.isdigit() for c in word) for word in significant_words) and all(word in pred_words for word in significant_words):
                 return True
 
         # Method 5: Special handling for mathematical complexity notation (O(n²) vs O(n^2))
         # Extract O() notation patterns
-        pred_o_match = re.search(r"O\s*\([^)]+\)", pred_clean, re.IGNORECASE)
+        pred_o_match = re.search(r"O\s*\([^)]+\)", statement, re.IGNORECASE)
         answer_o_match = re.search(r"O\s*\([^)]+\)", answer_clean, re.IGNORECASE)
         if pred_o_match and answer_o_match:
             pred_o_content = normalize_math_notation(pred_o_match.group(0).lower())
