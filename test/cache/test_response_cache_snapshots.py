@@ -234,3 +234,11 @@ def test_restart_recovers_local_wal_before_merging_checkpoint(tmp_path, monkeypa
         finally:
             resumed.close()
     assert _count(remote / "cache.db") == 2
+
+
+def test_owner_write_failure_releases_merge_lock(tmp_path):
+    lock = str(tmp_path / ".merge.lock")
+    with patch.object(module, "_touch_text", side_effect=OSError("disk full")), pytest.raises(OSError, match="disk full"), module._merge_lock(lock):
+        pytest.fail("lock metadata was not written")
+    with module._merge_lock(lock, timeout_seconds=0):
+        assert os.path.isdir(lock)

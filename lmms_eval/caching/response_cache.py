@@ -39,7 +39,7 @@ import tempfile
 import time
 import urllib.parse
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from functools import partial
 from glob import glob
 from typing import Any, Dict, List, Optional, Union
@@ -47,7 +47,7 @@ from typing import Any, Dict, List, Optional, Union
 import rfc8785
 from loguru import logger as eval_logger
 
-from lmms_eval.api.instance import GenerationResult, Instance
+from lmms_eval.api.instance import GenerationResult, Instance, unwrap_generation_output
 from lmms_eval.caching.fs_detect import FsType, detect_fs_type, find_local_scratch
 
 CACHE_RELEVANT_KEYS = frozenset(
@@ -152,29 +152,28 @@ def _merge_lock(lock_dir: str, timeout_seconds: int = 60, poll_interval_seconds:
     while True:
         try:
             os.mkdir(lock_dir)
-            owner_path = os.path.join(lock_dir, "owner.json")
-            _touch_text(
-                owner_path,
-                json.dumps(
-                    {
-                        "pid": os.getpid(),
-                        "hostname": socket.gethostname(),
-                        "created_at": time.time(),
-                    },
-                    ensure_ascii=True,
-                    sort_keys=True,
-                ),
-            )
             break
         except FileExistsError:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Timed out waiting for cache merge lock: {lock_dir}")
             time.sleep(poll_interval_seconds)
 
+    owner_path = os.path.join(lock_dir, "owner.json")
     try:
+        _touch_text(
+            owner_path,
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "hostname": socket.gethostname(),
+                    "created_at": time.time(),
+                },
+                ensure_ascii=True,
+                sort_keys=True,
+            ),
+        )
         yield
     finally:
-        owner_path = os.path.join(lock_dir, "owner.json")
         try:
             if os.path.exists(owner_path):
                 os.remove(owner_path)
@@ -895,10 +894,13 @@ class ResponseCache:
     def _is_valid_response(response: Any, request_type: str, task_name: str = "") -> bool:
         if response is None:
             return False
-        if isinstance(response, GenerationResult):
-            return ResponseCache._is_valid_response(response.text, request_type, task_name)
         if request_type == "loglikelihood":
             return isinstance(response, (list, tuple)) and len(response) == 2
+        text, counts = unwrap_generation_output(response)
+        if isinstance(response, (list, tuple)) and counts is None:
+            # Mixed sequences can be stringified by the adapter, hiding a failed round.
+            return all(ResponseCache._is_valid_response(item, request_type, task_name) for item in response)
+        response = text
         if isinstance(response, str):
             stripped = response.strip()
             if stripped == "" or stripped.startswith(("[LMMS_EVAL_REQUEST_FAILED", "[LMMS_EVAL_BUDGET_EXCEEDED]", "[GENERATION_FAILED]")):
@@ -1110,7 +1112,7 @@ class ResponseCache:
         - Stats logging
         - Closing the DB
         - Copying scratch writes to shared run directory
-        - Distributed barrier (all ranks must finish before merge)
+        - Distributed barriers before and after the merge
         - Rank-0 merge of all rank DBs into the target database
         - Marking the run as merged (artifacts remain available for recovery)
         """
@@ -1122,21 +1124,23 @@ class ResponseCache:
         except Exception:
             pass
 
-        # 2. Publish the final scratch checkpoint, then close local handles.
-        try:
-            self._checkpoint_to_run_dir()
-        finally:
-            self.close()
+        publish = success and self._cache_root is not None
+        with ExitStack() as publication:
+            try:
+                with closing(self):
+                    self._checkpoint_to_run_dir()
+            finally:
+                if publish:
+                    # Only enter the second collective if the first succeeded.
+                    # Both inherit the process group timeout.
+                    barrier = partial(self._distributed_barrier, dist_backend, accelerator)
+                    barrier()
+                    publication.callback(barrier)
 
-        if not success or self._cache_root is None:
-            return
-
-        # 3. Barrier
-        self._distributed_barrier(dist_backend, accelerator)
-
-        # 4. Rank 0: merge all rank DBs into the target database
-        if self._global_rank == 0:
-            self._merge_run_to_root()
+            # Even a peer with a pending exception must wait for lock cleanup
+            # before its launcher can terminate the publisher.
+            if publish and self._global_rank == 0:
+                self._merge_run_to_root()
 
     @staticmethod
     def _distributed_barrier(dist_backend: str, accelerator: Any) -> None:

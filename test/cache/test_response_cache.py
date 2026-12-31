@@ -774,6 +774,24 @@ class TestCreateAndFinalize(_CacheTestBase):
         self.assertEqual(count, 4)
         merged_db.close()
 
+    def test_close_error_still_reaches_publication_barriers(self) -> None:
+        cache = ResponseCache.create(os.path.join(self.tmpdir, "close"), model="model_A", world_size=2, global_rank=1)
+        accelerator = MagicMock()
+        with patch.object(cache, "close", side_effect=OSError("close failed")), self.assertRaisesRegex(OSError, "close failed"):
+            cache.finalize(success=True, accelerator=accelerator)
+        self.assertEqual(accelerator.wait_for_everyone.call_count, 2)
+        cache.close()
+
+    def test_checkpoint_error_still_reaches_publication_barrier(self) -> None:
+        cache = ResponseCache.create(os.path.join(self.tmpdir, "checkpoint"), model="model_A", world_size=2)
+        accelerator = MagicMock()
+        with patch.object(cache, "_checkpoint_to_run_dir", side_effect=OSError("disk full")), self.assertRaisesRegex(OSError, "disk full"):
+            cache.finalize(success=True, accelerator=accelerator)
+
+        self.assertEqual(accelerator.wait_for_everyone.call_count, 2)
+        self.assertIsNone(cache.db)
+        self.assertFalse(os.path.exists(os.path.join(cache._run_dir, ".ready")))
+
     def test_finalize_does_not_publish_after_a_failed_barrier(self) -> None:
         cache_root = os.path.join(self.tmpdir, "missing_rank")
         cache = ResponseCache.create(cache_root, model="model_A", world_size=2)
@@ -784,6 +802,7 @@ class TestCreateAndFinalize(_CacheTestBase):
         with self.assertRaisesRegex(RuntimeError, "rank did not finish"):
             cache.finalize(success=True, accelerator=accelerator)
 
+        accelerator.wait_for_everyone.assert_called_once_with()
         self.assertIsNone(cache.db)
         self.assertFalse(os.path.exists(os.path.join(cache._run_dir, ".ready")))
         self.assertFalse(os.path.exists(os.path.join(cache_root, "cache.db")))
