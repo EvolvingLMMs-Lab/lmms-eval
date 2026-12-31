@@ -67,6 +67,7 @@ jobs:
           test/tasks/test_yaml_function_refs.py
           test/tasks/test_yes_no_scorers.py
           test/tasks/test_judge_call_failures.py
+          test/tasks/test_coco_cap_chair.py
           test/tasks/test_count_reading.py
           test/tasks/test_hipho_scoring.py
           test/tasks/test_refcoco_rec_missing_box.py

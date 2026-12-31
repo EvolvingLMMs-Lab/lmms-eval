@@ -999,6 +999,9 @@ def coco_cap_chair_aggregate_results_chair_i(results):
         for node_word in pred:
             if node_word not in gt_object:
                 num_hallucinated_objects += 1
+    if num_all_mentioned_objects == 0:
+        # The share of wrong objects is undefined when no reply names an object; 0 would read as a perfect score.
+        return "N/A"
     return (num_hallucinated_objects / num_all_mentioned_objects) * 100
 
 

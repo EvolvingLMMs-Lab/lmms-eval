@@ -488,6 +488,12 @@ class _bootstrap_internal:
         return res
 
 
+def _stddev_of_defined_scores(scores):
+    """Leave out resamples whose score is undefined ("N/A"), such as CHAIR_i when no reply names an object."""
+    defined = [score for score in scores if score != "N/A"]
+    return sample_stddev(defined) if len(defined) > 1 else "N/A"
+
+
 def bootstrap_stderr(f, xs, iters):
     import multiprocessing as mp
 
@@ -514,7 +520,7 @@ def bootstrap_stderr(f, xs, iters):
         res.extend(bootstrap)
 
     pool.close()
-    return sample_stddev(res)
+    return _stddev_of_defined_scores(res)
 
 
 def bootstrap_chair_metric(metric_fn, xs, iters):
@@ -528,7 +534,7 @@ def bootstrap_chair_metric(metric_fn, xs, iters):
         metric_value = metric_fn(bootstrap_sample)
         res.append(metric_value)
 
-    return sample_stddev(res)
+    return _stddev_of_defined_scores(res)
 
 
 def stderr_for_metric(metric, bootstrap_iters: int):
