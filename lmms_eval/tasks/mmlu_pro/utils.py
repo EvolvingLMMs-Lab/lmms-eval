@@ -79,7 +79,7 @@ class MultiChoiceRegexFilter(RegexFilter):
     ) -> None:
         """
         regex_pattern: The basic regex pattern to use. If fails to match, we will use the customized match procedure
-                        - step 1 : We parse the choices between ([A-Z])s then try to find these choices in the response.
+                        - step 1 : Prefer a unique whole option before searching for option text within the response.
                         - step 2 : We parse the choice with regex :[\s]*([A-?]), where ? varies by number of choices.
         group_select: Selects the (group_select)th match from the findall result.
         ignore_case: Ignores the case during step 1 matching
@@ -110,7 +110,7 @@ class MultiChoiceRegexFilter(RegexFilter):
 
         punct_tbl = dict.fromkeys(i for i in range(sys.maxunicode) if unicodedata.category(chr(i)).startswith("P"))
 
-        def filter_ignores(st):
+        def filter_ignores(st, *, keep_punctuation=False):
             if self.regexes_to_ignore is not None:
                 for s in self.regexes_to_ignore:
                     st = re.sub(s, "", st)
@@ -118,7 +118,7 @@ class MultiChoiceRegexFilter(RegexFilter):
             if self.ignore_case:
                 st = st.lower()
 
-            if self.ignore_punctuation:
+            if self.ignore_punctuation and not keep_punctuation:
                 # https://stackoverflow.com/a/266162
                 st = st.translate(punct_tbl)
             return st
@@ -128,6 +128,7 @@ class MultiChoiceRegexFilter(RegexFilter):
         for r, doc in zip(resps, docs):
             fallback_regexes = []
             choice_to_alpha = {}
+            whole_options = {}
             next_alpha = "A"
 
             without_paren_fallback_regexes = []
@@ -135,6 +136,10 @@ class MultiChoiceRegexFilter(RegexFilter):
 
             choices = doc["options"]
             for c in choices:
+                # Keep decimal points and other meaningful punctuation until after whole-option matching.
+                text = filter_ignores(c.strip(), keep_punctuation=True)
+                if text:
+                    whole_options[text] = f"({next_alpha})" if text not in whole_options else None
                 m = filter_ignores(c.strip())
                 fallback_regexes.append(f"{re.escape(m)}")
                 choice_to_alpha[m] = f"({next_alpha})"
@@ -150,6 +155,11 @@ class MultiChoiceRegexFilter(RegexFilter):
             filtered = []
             for resp in r:
                 match = find_match(self.regex, resp)
+                if not match:
+                    text = filter_ignores(resp.strip(), keep_punctuation=True)
+                    if self.ignore_punctuation and text not in whole_options:
+                        text = text.removesuffix(".")
+                    match = whole_options.get(text)
                 if not match:
                     match = find_match(fallback_regex, filter_ignores(resp), choice_to_alpha)
                     if not match:
