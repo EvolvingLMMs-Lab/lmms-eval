@@ -2,13 +2,11 @@
 import argparse
 import glob
 import json
+import math
 import os
 import subprocess
 import time
 from pathlib import Path
-
-from lmms_eval import utils
-from lmms_eval.api.registry import ALL_TASKS
 
 model_types = ["llava_onevision"]
 vision_models = [
@@ -87,36 +85,51 @@ def eval_models(args, branch=None):
     return results, end_time - start_time
 
 
-def extract_value(args, results, model, task, err=False):
-    if model not in results:
-        return 0
-    results = results[model]["results"]
-    if task not in results:
-        return 0
-    results = results[task]
-    if task == "ai2d":
-        return results["exact_match,flexible-extract"]
-    elif task == "mmmu_val":
-        return results["mmmu_acc,none"]
-    elif task == "ocrbench":
-        return results["ocrbench_accuracy,none"]
-    elif task == "videomme":
-        return results["videomme_perception_score,none"]
-    elif task == "muirbench":
-        return results["muirbench_score_overall,flexible-extract"]
-    return 0
+# VideoMME already reports percentages; the other listed metrics return fractions.
+# The same scale applies to scores, standard errors and branch differences.
+TASK_METRICS = {
+    "ai2d": ("exact_match,flexible-extract", 100),
+    "mmmu_val": ("mmmu_acc,none", 100),
+    "ocrbench": ("ocrbench_accuracy,none", 100),
+    "videomme": ("videomme_perception_score,none", 1),
+    "muirbench": ("muirbench_score_overall,flexible-extract", 100),
+}
 
 
-def format_value(args, results, model, task):
-    val = 100 * extract_value(args, results, model, task)
-    err = 100 * extract_value(args, results, model, task, err=True)
-    return f"{val:.2f}{f' ± {err:.2f}' if err != 0 else ''}"
+def extract_value(args: argparse.Namespace, results: dict, model: str, task: str, err: bool = False) -> float | None:
+    """Return a reported score or its standard error in native metric units."""
+    if task not in TASK_METRICS:
+        return None
+    metric, _ = TASK_METRICS[task]
+    if err:
+        metric = metric.replace(",", "_stderr,", 1)
+    value = results.get(model, {}).get("results", {}).get(task, {}).get(metric)
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        return float(value)
+    return None
 
 
-def format_diff(args, results1, results2, model, task):
-    val1 = 100 * extract_value(args, results1, model, task)
-    val2 = 100 * extract_value(args, results2, model, task)
-    diff = val2 - val1
+def format_value(args: argparse.Namespace, results: dict, model: str, task: str) -> str:
+    """Format a score and available uncertainty in percentage points."""
+    value = extract_value(args, results, model, task)
+    if value is None:
+        return "N/A"
+    _, scale = TASK_METRICS[task]
+    stderr = extract_value(args, results, model, task, err=True)
+    formatted = f"{scale * value:.2f}"
+    if stderr is not None:
+        formatted += f" ± {scale * stderr:.2f}"
+    return formatted
+
+
+def format_diff(args: argparse.Namespace, results1: dict, results2: dict, model: str, task: str) -> str:
+    """Compare two available scores in percentage points."""
+    val1 = extract_value(args, results1, model, task)
+    val2 = extract_value(args, results2, model, task)
+    if val1 is None or val2 is None:
+        return "N/A"
+    _, scale = TASK_METRICS[task]
+    diff = scale * (val2 - val1)
     return f"**+{diff:.2f}**" if diff > 0 else f"{diff:.2f}"
 
 
@@ -127,6 +140,9 @@ def find_json_file(base_path):
 
 
 def main():
+    from lmms_eval import utils
+    from lmms_eval.api.registry import ALL_TASKS
+
     args = parse_args()
 
     args.branches = args.branches.split(",") if isinstance(args.branches, str) else args.branches
