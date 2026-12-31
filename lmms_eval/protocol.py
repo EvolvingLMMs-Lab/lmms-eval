@@ -1,5 +1,7 @@
 import base64
+import io
 import os
+import wave
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -13,6 +15,125 @@ from lmms_eval.models.model_utils.media_encoder import encode_image_to_base64
 # Optional video processing dependency. qwen-vl-utils selects and imports its
 # decoder lazily when a video is actually processed.
 fetch_video, _has_qwen_vl = optional_import("qwen_vl_utils", "fetch_video")
+
+
+def is_decoded_audio(value: Any) -> bool:
+    """Return True if ``value`` is an in-memory decoded audio object or waveform dict."""
+    if isinstance(value, dict):
+        return "array" in value and "sampling_rate" in value
+    if type(value).__name__ in ("AudioDecoder", "AudioSamples"):
+        return True
+    if hasattr(value, "get_all_samples") and callable(value.get_all_samples):
+        return True
+    if hasattr(value, "sample_rate") and (hasattr(value, "data") or hasattr(value, "samples") or hasattr(value, "array")):
+        return True
+    return False
+
+
+def _to_mono_float32(samples: Any) -> np.ndarray:
+    """Normalize an array-like or tensor waveform into a 1-D mono float32 array in [-1, 1]."""
+    if hasattr(samples, "detach") and hasattr(samples, "cpu") and hasattr(samples, "numpy"):
+        arr = samples.detach().cpu().numpy()
+    elif hasattr(samples, "cpu") and hasattr(samples, "numpy"):
+        arr = samples.cpu().numpy()
+    else:
+        arr = np.asarray(samples)
+
+    if np.issubdtype(arr.dtype, np.integer):
+        info = np.iinfo(arr.dtype)
+        if info.min < 0:
+            arr = arr.astype(np.float32) / float(max(abs(info.min), info.max))
+        else:
+            midpoint = (info.max + 1) / 2.0
+            arr = (arr.astype(np.float32) - midpoint) / midpoint
+    else:
+        arr = arr.astype(np.float32, copy=False)
+
+    if arr.ndim == 0:
+        arr = arr.reshape(1)
+    elif arr.ndim == 2:
+        if arr.shape[0] == 1:
+            arr = arr[0]
+        elif arr.shape[1] == 1:
+            arr = arr[:, 0]
+        else:
+            channel_axis = 0 if arr.shape[0] <= arr.shape[1] else 1
+            arr = arr.mean(axis=channel_axis, dtype=np.float32)
+    elif arr.ndim > 2:
+        arr = arr.mean(axis=tuple(range(arr.ndim - 1)), dtype=np.float32)
+
+    return np.ascontiguousarray(arr, dtype=np.float32)
+
+
+def _extract_sample_rate(decoded: Any, audio: Any) -> Optional[int]:
+    """Extract an integer sample rate from a decoded audio payload or its source decoder."""
+    for obj in (decoded, audio):
+        if isinstance(obj, dict):
+            rate = obj.get("sampling_rate")
+            if rate is None:
+                rate = obj.get("sample_rate")
+            if rate is not None:
+                return int(round(float(rate)))
+        for attr in ("sample_rate", "sampling_rate"):
+            rate = getattr(obj, attr, None)
+            if rate is not None:
+                return int(round(float(rate)))
+        metadata = getattr(obj, "metadata", None)
+        if metadata is not None:
+            if isinstance(metadata, dict) and metadata.get("sample_rate") is not None:
+                return int(round(float(metadata["sample_rate"])))
+            meta_rate = getattr(metadata, "sample_rate", None)
+            if meta_rate is not None:
+                return int(round(float(meta_rate)))
+        desired_rate = getattr(obj, "_desired_sample_rate", None)
+        if desired_rate is not None:
+            return int(round(float(desired_rate)))
+    return None
+
+
+def decode_audio_waveform(audio: Any) -> Tuple[np.ndarray, int]:
+    """Extract a 1-D mono float32 waveform and sample rate from a decoded audio payload."""
+    decoded = audio
+    if hasattr(audio, "get_all_samples") and callable(audio.get_all_samples):
+        decoded = audio.get_all_samples()
+    elif not isinstance(audio, dict) and hasattr(audio, "decode") and callable(audio.decode):
+        decoded = audio.decode()
+    elif not isinstance(audio, dict) and callable(audio) and type(audio).__name__ == "AudioDecoder":
+        decoded = audio()
+
+    samples: Any = None
+    if isinstance(decoded, dict) and "array" in decoded:
+        samples = decoded["array"]
+    elif hasattr(decoded, "samples"):
+        samples = decoded.samples
+    elif hasattr(decoded, "data"):
+        samples = decoded.data
+    elif hasattr(decoded, "array"):
+        samples = decoded.array
+    else:
+        raise TypeError(f"Unsupported decoded audio object: {type(audio)}")
+
+    sample_rate = _extract_sample_rate(decoded, audio)
+    if sample_rate is None or sample_rate <= 0:
+        raise ValueError(f"Invalid or missing sample rate for decoded audio object: {sample_rate}")
+
+    return _to_mono_float32(samples), sample_rate
+
+
+def encode_waveform_to_wav_base64(waveform: np.ndarray, sampling_rate: int) -> str:
+    """Encode a waveform into a base64-encoded 16-bit PCM mono WAV string."""
+    rate = int(round(float(sampling_rate)))
+    if rate <= 0:
+        raise ValueError(f"sampling_rate must be positive, got {sampling_rate}")
+    mono = _to_mono_float32(waveform)
+    pcm = np.round(np.clip(mono, -1.0, 1.0) * 32767.0).astype("<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(rate)
+        wav_file.writeframes(pcm.tobytes())
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 class ChatTextContent(BaseModel):
@@ -155,7 +276,29 @@ class ChatMessages(BaseModel):
                             }
                         )
                 elif content.type == "audio":
-                    if audio_format == "input_audio":
+                    if is_decoded_audio(content.url):
+                        waveform, sampling_rate = decode_audio_waveform(content.url)
+                        encoded = encode_waveform_to_wav_base64(waveform, sampling_rate)
+                        if audio_format == "input_audio":
+                            if audio_encoding == "data-uri":
+                                encoded = "data:audio/wav;base64," + encoded
+                            openai_message["content"].append(
+                                {
+                                    "type": "input_audio",
+                                    "input_audio": {
+                                        "data": encoded,
+                                        "format": "wav",
+                                    },
+                                }
+                            )
+                        else:
+                            openai_message["content"].append(
+                                {
+                                    "type": "audio_url",
+                                    "audio_url": {"url": f"data:audio/wav;base64,{encoded}"},
+                                }
+                            )
+                    elif audio_format == "input_audio":
                         path = Path(content.url)
                         extension = path.suffix.lower().lstrip(".")
                         if extension not in ("mp3", "wav"):
@@ -222,9 +365,14 @@ class ChatMessages(BaseModel):
                                 "image_url": {"url": f"data:{mime_type};base64,{self.encode_image(image, encode_cache, image_format, quality)}"},
                             }
                         )
-                # TODO, audio hasn't been implemented yet
                 elif content.type == "audio":
-                    openai_message["content"].append({"type": "audio_url", "audio_url": {"url": content.url}})
+                    if is_decoded_audio(content.url):
+                        waveform, sampling_rate = decode_audio_waveform(content.url)
+                        encoded = encode_waveform_to_wav_base64(waveform, sampling_rate)
+                        audio_url = f"data:audio/wav;base64,{encoded}"
+                    else:
+                        audio_url = content.url
+                    openai_message["content"].append({"type": "audio_url", "audio_url": {"url": audio_url}})
             openai_messages.append(openai_message)
         return openai_messages
 
