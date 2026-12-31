@@ -1,4 +1,13 @@
 include: _default_template.yaml
+# dataset_kwargs is shallow-merged over _default_template.yaml, so repeat the parent
+# keys (token/cache_dir/video) here instead of only setting revision.
+dataset_kwargs:
+  token: True
+  cache_dir: video-tt
+  video: True
+  # test_no_leading_oe was deleted from lmms-eval/video-tt on 2025-03-07; this is the last
+  # revision that still contains it
+  revision: 3082cdec2e0e638ded5947ad8c7c72069597ce73
 
 task: videott_no_leading_oe
 test_split: test_no_leading_oe
