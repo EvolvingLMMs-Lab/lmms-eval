@@ -256,7 +256,8 @@ def compute_mle_elo(df, baseline, SCALE=400, BASE=10, INIT_RATING=1000):
     tie_idx[len(tie_idx) // 2 :] = False
     Y[tie_idx] = 1.0
 
-    lr = LogisticRegression(fit_intercept=False, penalty=None, tol=1e-8)
+    # C=np.inf means no penalty. The penalty parameter was removed in scikit-learn 1.10.
+    lr = LogisticRegression(fit_intercept=False, C=np.inf, tol=1e-8)
     try:
         lr.fit(X, Y)
         elo_scores = SCALE * lr.coef_[0] + INIT_RATING
