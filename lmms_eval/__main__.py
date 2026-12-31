@@ -23,7 +23,7 @@ import yaml
 
 warnings.simplefilter("ignore", category=DeprecationWarning)
 
-from typing import Union  # noqa: E402
+from typing import Any, Callable, Optional, Union  # noqa: E402
 
 from accelerate import Accelerator  # noqa: E402
 from accelerate.utils import InitProcessGroupKwargs  # noqa: E402
@@ -66,6 +66,16 @@ def _int_or_none_list_arg_type(min_len: int, max_len: int, defaults: str, value:
         items.extend(default_items[num_items:])  # extend items list with missing defaults
 
     return items
+
+
+def _convert_config_value(arg_type: Optional[Callable[[str], Any]], key: str, value: Any) -> Any:
+    """Convert a value from a --config file in the way argparse converts it on the command line."""
+    if arg_type is None or isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return value
+    try:
+        return arg_type(str(value))
+    except (argparse.ArgumentTypeError, ValueError) as exc:
+        raise ValueError(f"Invalid value for '{key}' in config file: {value!r}") from exc
 
 
 def _positive_int_arg_type(value: str) -> int:
@@ -562,11 +572,13 @@ def cli_evaluate(args: Union[argparse.Namespace, None] = None) -> None:
             if value != default_value:
                 cli_explicit[key] = value
 
+        arg_types = {action.dest: action.type for action in parser._actions}
+
         # multiple configs, create args list first
         for config in config_args:
             args_copy = argparse.Namespace(**vars(default_config_args))
             for key, value in config.items():
-                setattr(args_copy, key, value)
+                setattr(args_copy, key, _convert_config_value(arg_types.get(key), key, value))
             for key, value in cli_explicit.items():
                 setattr(args_copy, key, value)
             args_list.append(args_copy)
