@@ -1,0 +1,37 @@
+dataset_path: openbmb/OmniLiveAct
+dataset_kwargs:
+  revision: ea542f866a89689dadbe2f1551270fab00495600
+class: !function task.OmniLiveActTask
+task: omniliveact
+test_split: test
+output_type: generate_until
+
+doc_to_visual: !function utils.omniliveact_doc_to_visual
+doc_to_text: !function utils.omniliveact_doc_to_text
+doc_to_target: question_text
+process_results: !function utils.omniliveact_process_results
+
+generation_kwargs:
+  max_new_tokens: 64
+  temperature: 0
+  do_sample: false
+
+metric_list:
+  - metric: omniliveact_task_pass_at_1
+    aggregation: !function utils.omniliveact_ratio_aggregate
+    higher_is_better: true
+  - metric: omniliveact_action_pass_at_1
+    aggregation: !function utils.omniliveact_ratio_aggregate
+    higher_is_better: true
+  - metric: omniliveact_trigger_timing_accuracy
+    aggregation: !function utils.omniliveact_ratio_aggregate
+    higher_is_better: true
+  - metric: omniliveact_tool_name_accuracy
+    aggregation: !function utils.omniliveact_ratio_aggregate
+    higher_is_better: true
+  - metric: omniliveact_argument_semantic_pass_rate
+    aggregation: !function utils.omniliveact_ratio_aggregate
+    higher_is_better: true
+
+metadata:
+  version: 0.0

@@ -80,6 +80,7 @@ _BUILTIN_SIMPLE_MODELS = {
     "minicpm_o": "MiniCPM_O",
     "minicpm_o_45": "MiniCPM_O_45",
     "minicpm_o_45_duplex": "MiniCPM_O_45Duplex",
+    "minicpm_o_55_duplex": "MiniCPM_O_55Duplex",
     "minicpm_v": "MiniCPM_V",
     "minimonkey": "MiniMonkey",
     "mmada": "MMaDA",

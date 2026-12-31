@@ -500,6 +500,8 @@ python -m lmms_eval --tasks list_with_num
 - [Omni-DuplexEval](https://github.com/OpenBMB/Omni-DuplexEval) (omni_duplexeval)
   - omni_duplexeval_rtd (6 real-time-description configs)
   - omni_duplexeval_pr (event reminder, post-event reminder, correction)
+- [OmniLiveAct](https://github.com/OpenBMB/OmniLiveAct) (omniliveact)
+  - 100 streaming tasks / 194 actions; visual, audio, and audio-visual tool triggers
 
 ---
 
@@ -718,6 +720,7 @@ python -m lmms_eval --tasks list_with_num
 | `mantis` | Mantis | Multi-image |
 | `minicpm_o_45` | MiniCPM_O_45 | Omni (image/audio/video, half-duplex) |
 | `minicpm_o_45_duplex` | MiniCPM_O_45Duplex | Omni (full-duplex streaming) |
+| `minicpm_o_55_duplex` | MiniCPM_O_55Duplex | Omni (full-duplex streaming tool use) |
 | `minicpm_v` | MiniCPM_V | Image |
 | `minimonkey` | MiniMonkey | Image |
 | `moviechat` | MovieChat | Long Video |
