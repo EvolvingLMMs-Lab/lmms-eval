@@ -39,6 +39,21 @@ API_URL = os.getenv("ANTHROPIC_API_URL", "https://api.anthropic.com/v1/complete"
 API_KEY = os.getenv("ANTHROPIC_API_KEY", "YOUR_API_KEY")
 
 
+def _extract_response_text(message) -> str:
+    content = getattr(message, "content", None)
+    if not content:
+        return ""
+    text_parts = []
+    for block in content:
+        block_type = getattr(block, "type", None)
+        if block_type is not None and block_type != "text":
+            continue
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            text_parts.append(text)
+    return "".join(text_parts)
+
+
 @register_model("claude")
 class Claude(lmms):
     def __init__(
@@ -248,7 +263,7 @@ class Claude(lmms):
                     input_tokens=getattr(message.usage, "input_tokens", 0) or 0,
                     output_tokens=getattr(message.usage, "output_tokens", 0) or 0,
                 )
-            response_text = message.content[0].text
+            response_text = _extract_response_text(message)
             res.append(GenerationResult(text=response_text, token_counts=token_counts))
             pbar.update(1)
 
