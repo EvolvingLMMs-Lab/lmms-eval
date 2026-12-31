@@ -124,7 +124,8 @@ def openhermes_aggregate_results(results):
     for result in results:
         try:
             eval_answer = result["eval_answer"]
-            eval_score = re.search(r"([0-5])", eval_answer).group(1)
+            # The explanation comes first and often holds digits, so read the last "Rating:" (or a bare number).
+            eval_score = re.findall(r"(?:Rating|^)\W*([0-5])\b", eval_answer)[-1]
             eval_score = float(eval_score)
         except Exception as e:
             eval_logger.error(f"Error parsing eval_score: {e}")

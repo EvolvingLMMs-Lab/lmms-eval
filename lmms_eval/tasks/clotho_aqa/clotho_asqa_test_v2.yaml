@@ -16,4 +16,8 @@ metric_list:
 
 process_results: !function utils.clotho_aqa_v2_process_results
 
+metadata:
+  gpt_eval_model_name: gpt-4o
+  version: 0.1
+
 include: _default_template_yaml
