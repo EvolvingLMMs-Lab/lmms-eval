@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 import nltk
 import spacy
@@ -257,9 +258,9 @@ def process_discriminative_task(data_item, ground_truth_item, metrics):
     stated = extract_yes_no_answer(response)
     if stated:
         response = stated.capitalize()
-    elif "yes" in response.lower():
+    elif re.search(r"\byes\b", response, re.IGNORECASE):
         response = "Yes"
-    elif "no" in response.lower():
+    elif re.search(r"\bno\b", response, re.IGNORECASE):
         response = "No"
 
     if truth == "yes":
