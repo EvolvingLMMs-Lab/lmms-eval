@@ -12,9 +12,7 @@ doc_to_target: "answer"
 process_results: !function seephys_utils.seephys_process_results
 
 generation_kwargs:
-  until:
-    - "</answer>"
-    - "\n\n"
+  until: []
   do_sample: false
   temperature: 1
 

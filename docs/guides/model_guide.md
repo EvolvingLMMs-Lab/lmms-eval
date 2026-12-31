@@ -103,6 +103,16 @@ Open-ended generation. The model produces text given an input prompt + media.
 
 Returns `list[str]` - one generated string per request.
 
+OpenAI (including async), LiteLLM, Hugging Face and vLLM text adapters apply
+an explicit `generation_kwargs.until` locally. Use a case-sensitive string or
+list of strings. The first match ends the answer, excluding the stop itself.
+Omitting `until` preserves paragraph breaks, even when the framework supplies
+a few-shot delimiter. Explicitly setting `until: ["\n\n"]` stops at a blank line.
+
+Use `--gen_kwargs 'until=["Question:","</s>"]'` to override task stops or
+`--gen_kwargs 'until=[]'` to clear them. Tagged reasoning, tool calls, raw
+OpenAI response JSON and reported generation token counts are preserved.
+
 Chat wrappers using `ChatMixin` normally infer one request at a time, even
 when `--batch_size` is greater than one. A wrapper can opt into native
 text-output batching by implementing

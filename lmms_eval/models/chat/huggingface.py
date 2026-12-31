@@ -23,6 +23,7 @@ from lmms_eval import utils
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts, batch_message_callbacks
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
 from lmms_eval.models.model_utils.processor_kwargs import audio_processor_kwargs, media_processor_kwargs
 from lmms_eval.protocol import ChatMessages
@@ -439,8 +440,9 @@ class Huggingface(lmms):
             total_tokens += sum(len(ids) for ids in generated_ids_trimmed)
 
             for i, (ans, context) in enumerate(zip(answers, texts)):
+                ans = truncate_at_stop(ans, all_gen_kwargs[i].get("until"))
                 res.append(GenerationResult(text=ans, token_counts=TokenCounts(output_tokens=len(generated_ids_trimmed[i]))))
-                self.cache_hook.add_partial("generate_until", (context, gen_kwargs), ans)
+                self.cache_hook.add_partial("generate_until", (context, all_gen_kwargs[i]), ans)
                 pbar.update(1)
 
                 eval_logger.debug(f"Question: {context}")

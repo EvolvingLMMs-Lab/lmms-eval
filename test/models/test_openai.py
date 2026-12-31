@@ -484,3 +484,59 @@ class TestOpenAICompatibleVideoFrameControls(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("backend", ["chat", "strict", "simple"])
+@pytest.mark.parametrize(
+    ("until", "reply", "expected"),
+    [
+        (["TAIL", "END"], "AENDTAIL", "A"),
+        ("END", "<think>END in reasoning</think>AENDtail", "<think>END in reasoning</think>A"),
+        (["END"], "END in prefilled reasoning</thinking>AENDtail", "END in prefilled reasoning</thinking>A"),
+        (["x", "y", "z", "w", "END"], "AENDtail", "A"),
+        (None, "AENDtail", "AENDtail"),
+        ("", "AENDtail", "AENDtail"),
+        ([], "AENDtail", "AENDtail"),
+        (["", None, "END"], "AENDtail", "A"),
+        (["end"], "AENDtail", "AENDtail"),
+    ],
+)
+def test_generation_honors_until(backend, until, reply, expected):
+    completions = _CaptureCompletions()
+    completions.create = mock.Mock(return_value=_fake_response(reply))
+    gen_kwargs = {"until": until}
+    if backend == "simple":
+        model = SimpleOpenAICompatible.__new__(SimpleOpenAICompatible)
+        request = _request("question", gen_kwargs, lambda _: [], 0, "demo", "test")
+    else:
+        model = ChatOpenAICompatible.__new__(ChatOpenAICompatible)
+        request = _chat_request(gen_kwargs)
+    _configure_openai_model(model, completions, model_version="o3")
+    model.strict_generation = backend == "strict"
+    model.timeout = 1
+
+    assert model.generate_until([request])[0].text == expected
+    assert gen_kwargs == {"until": until}
+    assert "stop" not in completions.create.call_args.kwargs
+
+
+@pytest.mark.parametrize("backend", [ChatOpenAICompatible, SimpleOpenAICompatible])
+@pytest.mark.parametrize("kwargs", [None, {"max_new_tokens": 1024}, {"until": ["\n\n"]}])
+def test_only_explicit_until_stops_paragraphs(backend, kwargs):
+    from copy import deepcopy
+
+    from lmms_eval.api.task import TaskConfig
+
+    reply = "Step 1.\n\nStep 2.\nAnswer: B"
+    config = TaskConfig(output_type="generate_until", generation_kwargs=deepcopy(kwargs))
+    params = deepcopy(config.generation_kwargs)
+    assert params["until"] == ["\n\n"]
+    completions = _CaptureCompletions()
+    completions.create = mock.Mock(return_value=_fake_response(reply))
+    model = backend.__new__(backend)
+    _configure_openai_model(model, completions)
+    model.client.base_url = httpx.URL("https://api.openai.com/v1")
+    request = _chat_request(params) if backend is ChatOpenAICompatible else _request("question", params, lambda _: [], 0, "demo", "test")
+
+    assert model.generate_until([request])[0].text == ("Step 1." if "until" in (kwargs or {}) else reply)
+    assert "stop" not in completions.create.call_args.kwargs

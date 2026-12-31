@@ -6,7 +6,6 @@ task: gsm8k_cot_self_consistency
 generation_kwargs:
   until:
     - "Q:"
-    - "\n\n"
   do_sample: true
   temperature: 0.2
 repeats: 64

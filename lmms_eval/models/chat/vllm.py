@@ -7,6 +7,7 @@ from tqdm import tqdm
 
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import truncate_at_stop
 from lmms_eval.imports import optional_import
 from lmms_eval.models.model_utils.gen_metrics import log_metrics
 from lmms_eval.models.simple.vllm import VLLM as VLLMSimple
@@ -127,7 +128,7 @@ class VLLM(VLLMSimple):
             total_elapsed_time += end_time - start_time
 
             assert len(response_text) == len(batch_requests)
-            res.extend([GenerationResult(text=resp_text, token_counts=sample_token_counts) for resp_text in response_text])
+            res.extend(GenerationResult(text=truncate_at_stop(text, (request.arguments[2] or {}).get("until")), token_counts=sample_token_counts) for request, text in zip(batch_requests, response_text))
             pbar.update(len(batch_requests))
 
         if not self.disable_log_stats:
@@ -201,6 +202,7 @@ class VLLM(VLLMSimple):
             ctx, doc_to_messages, gen_kwargs, doc_id, task, split = request.arguments
             doc = self.task_dict[task][split][doc_id]
             params = self._resolve_sampling_params(gen_kwargs)
+            until = (gen_kwargs or {}).get("until")
 
             round_outputs: List[str] = []
             previous_round_info = None
@@ -222,7 +224,7 @@ class VLLM(VLLMSimple):
                         break
 
                 messages = self._to_openai_messages(raw_messages)
-                round_outputs.append(self._chat_once(messages, params))
+                round_outputs.append(truncate_at_stop(self._chat_once(messages, params), until))
                 round_idx += 1
 
             results.append(round_outputs)

@@ -18,6 +18,7 @@ from lmms_eval.api.chat_response import require_chat_message_text
 from lmms_eval.api.instance import GenerationResult, Instance, TokenCounts
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
+from lmms_eval.api.stopping import StopStrings, truncate_at_stop
 from lmms_eval.llm_judge.openai_endpoint import resolve_openai_model_base
 from lmms_eval.models.model_utils.concurrency_control import (
     AdaptiveConcurrencyConfig,
@@ -38,12 +39,12 @@ from lmms_eval.protocol import ChatMessages
 load_dotenv(verbose=True)
 
 
-def _turn_text(response) -> str:
+def _turn_text(response, until: StopStrings = None) -> str:
     """Message text for one turn; a tool-call turn may carry no text."""
     choices = getattr(response, "choices", None)
     if choices and getattr(choices[0], "finish_reason", None) == "tool_calls" and getattr(choices[0].message, "tool_calls", None):
         return getattr(choices[0].message, "content", None) or ""
-    return require_chat_message_text(response)
+    return truncate_at_stop(require_chat_message_text(response), until)
 
 
 def _parse_tool_arguments(arguments: Optional[str]) -> dict:
@@ -247,8 +248,9 @@ class AsyncOpenAIChat(lmms):
             payload["tools"] = functions
             payload["tool_choice"] = "auto"  # or "auto" for automatic tool selection
 
+        until = gen_kwargs.get("until")
         response = await self.client.chat.completions.create(**payload)
-        last_response = _turn_text(response)
+        last_response = _turn_text(response, until)
         # Extract usage metrics
         input_tokens = 0
         output_tokens = 0
@@ -326,7 +328,7 @@ class AsyncOpenAIChat(lmms):
                 reasoning_tokens=reasoning_tokens,
                 source="model",
             )
-            last_response = _turn_text(response)
+            last_response = _turn_text(response, until)
             try:
                 all_response += last_response
             except Exception as e:
