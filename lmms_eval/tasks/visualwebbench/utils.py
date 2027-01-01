@@ -50,11 +50,21 @@ def visualwebbench_doc_to_visual(doc):
     return [doc["image"]]
 
 
+def strip_answer_format(task_type: str, pred: str) -> str:
+    """Remove the wrapper that the caption and element OCR prompts ask for, as the official model adapters do."""
+    if task_type == "web_caption":
+        contents = re.findall(r'<meta name="description" content="(.*)">', pred)
+        return contents[0] if contents else pred
+    if task_type == "element_ocr" and ":" in pred:
+        return pred.split(":", 1)[1].strip().strip('"').strip("'")
+    return pred
+
+
 def visualwebbench_process_results_rouge(doc, results):
-    pred = results[0] if len(results) > 0 else ""
     gold = doc["answer"] if "answer" in doc else doc.get("target", "")
 
     task_type = doc.get("task_type", "")
+    pred = strip_answer_format(task_type, results[0] if len(results) > 0 else "")
 
     if task_type == "web_caption":
         rouge_scores = eval_web_caption([pred], [gold])

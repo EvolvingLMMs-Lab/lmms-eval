@@ -7,7 +7,7 @@ doc_to_text: !function utils.visualwebbench_doc_to_text
 doc_to_visual: !function utils.visualwebbench_doc_to_visual
 generation_kwargs:
   do_sample: false
-  max_new_tokens: 16
+  max_new_tokens: 512
   num_beams: 1
   temperature: 0
   top_p: 1.0
@@ -16,7 +16,7 @@ lmms_eval_specific_kwargs:
     post_prompt: ''
     pre_prompt: ''
 metadata:
-  version: 0.0
+  version: 0.1
 metric_list:
 - metric: rouge_1
   aggregation: !function utils.visualwebbench_rouge_1_aggregate
