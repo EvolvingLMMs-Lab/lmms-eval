@@ -1,46 +1,29 @@
 import datetime
 import json
 from difflib import SequenceMatcher as SM
-from functools import partial
-from pathlib import Path
+from functools import lru_cache
 
-import evaluate
 import numpy as np
 import spacy
-import yaml
 from loguru import logger as eval_logger
 from nltk.util import ngrams
 from spacy.cli import download
+from spacy.language import Language
 
 from lmms_eval.tasks._task_utils.file_utils import generate_submission_file
 
-with open(Path(__file__).parent / "_default_template_vcr_yaml", "r") as f:
-    raw_data = f.readlines()
-    safe_data = []
-    for i, line in enumerate(raw_data):
-        # remove function definition since yaml load cannot handle it
-        if "!function" not in line:
-            safe_data.append(line)
+SPACY_MODELS = {"en": "en_core_web_sm", "zh": "zh_core_web_sm"}
 
-    config = yaml.safe_load("".join(safe_data))
 
-# Download the English and Chinese models
-if config["metadata"]["load_package"]:
-    try:
-        nlp_en = spacy.load("en_core_web_sm")
-        nlp_zh = spacy.load("zh_core_web_sm")
-        nlp = {"en": nlp_en, "zh": nlp_zh}
-        rouge = evaluate.load("rouge")
-    except Exception as e:
-        eval_logger.debug(f"Failed to load spacy models: {e}")
-        download("en_core_web_sm")
-        nlp_en = spacy.load("en_core_web_sm")
-        download("zh_core_web_sm")
-        nlp_zh = spacy.load("zh_core_web_sm")
-        eval_logger.debug("Spacy models not loaded due to load_package is False. Please set load_package to True in the config file to load them.")
-else:
-    nlp = {"en": None, "zh": None}
-    rouge = None
+@lru_cache(maxsize=None)
+def load_tokenizer(language: str) -> Language:
+    """Load the spaCy model of one language on first use, and download it if it is missing."""
+    model = SPACY_MODELS[language]
+    if not spacy.util.is_package(model):
+        eval_logger.info(f"Downloading the spaCy model {model}, which VCR-Wiki scoring needs.")
+        download(model)
+    return spacy.load(model)
+
 
 aggregate_results_template = {
     "max_sim_val": 0,
@@ -48,7 +31,6 @@ aggregate_results_template = {
     "recall": 0,
     "f1": 0,
     "jaccard": 0,
-    "rouge1": 0,
 }
 
 
@@ -91,8 +73,7 @@ def tokenize(text, language):
     list: The list of tokens.
     """
     assert language in ["en", "zh"]
-    nlp_lang = nlp[language]
-    processed_text = nlp_lang(text)
+    processed_text = load_tokenizer(language)(text)
     return [token.text for token in processed_text]
 
 
@@ -116,7 +97,6 @@ def vcr_process_results_single(crossed_text, result, language):
             "recall": 0,
             "f1": 0,
             "jaccard": 0,
-            "rouge1": 0,
             "exact_match": 0,
         }
     tokens_result = tokenize(result, language)
@@ -148,7 +128,6 @@ def vcr_process_results_single(crossed_text, result, language):
             "recall": 0,
             "f1": 0,
             "jaccard": 0,
-            "rouge1": 0,
             "exact_match": 0,
         }
     pred_set = set(max_sim_ngram)
@@ -164,12 +143,6 @@ def vcr_process_results_single(crossed_text, result, language):
         f1 = 2 * precision * recall / (precision + recall)
     union = pred_set.union(ref_set)
     jaccard = len_correct_tokens / len(union) if len(union) > 0 else 0
-    rouge_1 = rouge.compute(
-        predictions=[max_sim_string],
-        references=[crossed_text],
-        tokenizer=partial(tokenize, language=language),
-        rouge_types=["rouge1"],
-    )["rouge1"]
     exact_match = float(list(max_sim_ngram) == list(tokens_crossed_text))
     out = {
         "crossed_text": crossed_text,
@@ -179,7 +152,6 @@ def vcr_process_results_single(crossed_text, result, language):
         "recall": recall,
         "f1": f1,
         "jaccard": jaccard,
-        "rouge1": rouge_1,
         "exact_match": exact_match,
     }
     return out
@@ -199,7 +171,6 @@ def vcr_en_process_results(doc, results):
         "recall": [],
         "f1": [],
         "jaccard": [],
-        "rouge1": [],
         "exact_match": [],
     }
     crossed_text = doc["crossed_text"]
@@ -231,7 +202,6 @@ def vcr_zh_process_results(doc, results):
         "recall": [],
         "f1": [],
         "jaccard": [],
-        "rouge1": [],
         "exact_match": [],
     }
     crossed_text = doc["crossed_text"]
