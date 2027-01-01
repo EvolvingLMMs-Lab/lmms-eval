@@ -41,19 +41,19 @@ def vqa_evaluation(predict, answers):
                     score = ANLS_value
 
     else:
-        answers = answers.lower().strip().replace("\n", " ")
-        predict = predict.lower().strip().replace("\n", " ")
+        answers = str(answers).lower().strip().replace("\n", " ")
+        predict = str(predict).lower().strip().replace("\n", " ")
         if len(answers.split()) < 5:
             if answers in predict:
                 score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
+        else:
+            dist = levenshtein_distance(predict, answers)
+            length = max(len(predict), len(answers))
+            ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
+            ANLS_value = 1 - ANLS_value
 
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
+            if ANLS_value >= 0.5 and ANLS_value > score:
+                score = ANLS_value
 
     return score
 
@@ -81,19 +81,19 @@ def cn_vqa_evaluation(predict, answers):
                     score = ANLS_value
 
     else:
-        answers = answers.lower().strip().replace("\n", " ").replace(" ", "")
-        predict = predict.lower().strip().replace("\n", " ").replace(" ", "")
+        answers = str(answers).lower().strip().replace("\n", " ").replace(" ", "")
+        predict = str(predict).lower().strip().replace("\n", " ").replace(" ", "")
         if len(answers.split(",")) < 4:
             if answers in predict:
                 score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
+        else:
+            dist = levenshtein_distance(predict, answers)
+            length = max(len(predict), len(answers))
+            ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
+            ANLS_value = 1 - ANLS_value
 
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
+            if ANLS_value >= 0.5 and ANLS_value > score:
+                score = ANLS_value
 
     return score
 
@@ -119,19 +119,19 @@ def vqa_evaluation_case_sensitive(predict, answers):
                     score = ANLS_value
 
     else:
-        answers = answers.strip().replace("\n", " ")
-        predict = predict.strip().replace("\n", " ")
+        answers = str(answers).strip().replace("\n", " ")
+        predict = str(predict).strip().replace("\n", " ")
         if len(answers.split()) < 5:
             if answers in predict:
                 score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
+        else:
+            dist = levenshtein_distance(predict, answers)
+            length = max(len(predict), len(answers))
+            ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
+            ANLS_value = 1 - ANLS_value
 
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
+            if ANLS_value >= 0.5 and ANLS_value > score:
+                score = ANLS_value
 
     return score
 
@@ -146,12 +146,14 @@ def extract_first_number(string):
 def counting_evaluation(predict, answers, eval_method):
     score = 0
 
+    if predict is None:
+        return 0
     if isinstance(predict, str):
         predict_processed = predict.lower().strip().replace("\n", " ")
     elif math.isnan(predict):
         return 0
     else:
-        predict_processed = int(predict)
+        predict_processed = str(int(predict))
     if type(answers) is list:
         temp_score = 0
         for j in range(len(answers)):
@@ -159,7 +161,7 @@ def counting_evaluation(predict, answers, eval_method):
                 answers[j] = str(answers[j])
             answer = answers[j].lower().strip().replace("\n", " ")
             if eval_method == "exact match":
-                if answer in predict:
+                if answer in predict_processed:
                     score = 1
                 else:
                     score = 0
@@ -183,7 +185,7 @@ def counting_evaluation(predict, answers, eval_method):
         score = temp_score
 
     else:
-        answers = answers.lower().strip().replace("\n", " ")
+        answers = str(answers).lower().strip().replace("\n", " ")
         predict = predict_processed
         if eval_method == "exact match":
             if answers in predict:
