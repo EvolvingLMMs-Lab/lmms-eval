@@ -68,3 +68,29 @@ def test_emma_still_interleaves_images(monkeypatch, tmp_path):
     content = task.doc_to_messages(doc)[0]["content"]
     assert [part["type"] for part in content] == ["text", "image", "text"]
     assert content[1]["url"] == doc["image_1"]
+
+
+@pytest.mark.parametrize(
+    "response, expected",
+    [
+        ("The answer is 3.14", "3.14"),
+        ("The final answer is 0.5.", "0.5"),
+        ("Answer: -2.75", "-2.75"),
+        ("The answer is 3.", "3"),
+        ("The correct answer is D.", "d"),
+        ("The answer is 3.14\nbecause the radius is 1", "3.14"),
+        ("3.14", "3.14"),
+    ],
+)
+def test_emma_fast_extract_answer_preserves_decimals(monkeypatch, response, expected):
+    monkeypatch.setattr("lmms_eval.llm_judge.get_server", lambda **kwargs: None)
+    from lmms_eval.tasks.emma.utils import fast_extract_answer
+
+    assert fast_extract_answer(response) == expected
+
+
+def test_emma_task_metadata_version_bumped(monkeypatch, tmp_path):
+    full = make_task(monkeypatch, tmp_path, "emma_all.yaml")
+    mini = make_task(monkeypatch, tmp_path, "emma_mini_all.yaml")
+    assert full._config.metadata["version"] == 0.2
+    assert mini._config.metadata["version"] == 0.2
