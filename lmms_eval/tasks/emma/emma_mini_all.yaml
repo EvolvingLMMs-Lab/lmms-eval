@@ -21,7 +21,7 @@ metric_list:
     aggregation: !function utils.emma_aggregate_results
     higher_is_better: true
 metadata:
-  version: 0.1
+  version: 0.2
   strategy: CoT
   interleaved_format: False
   use_lmms_judge: True

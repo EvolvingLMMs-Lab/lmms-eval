@@ -316,7 +316,8 @@ def fast_extract_answer(response):
         if flag in response.lower():
             try:
                 model_answer = response.lower().split(flag)[-1].strip()
-                return model_answer.split("\n")[0].split(".")[0]
+                answer = model_answer.split("\n")[0]
+                return re.split(r"\.(?!\d)", answer)[0]
             except Exception:
                 pass
 
