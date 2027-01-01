@@ -99,6 +99,8 @@ def parse_not(inputs):
             x, ab = inputs.split("\times")
         elif "*" in inputs:
             x, ab = inputs.split("*")
+        elif "\\cdot" in inputs:
+            x, ab = inputs.split("\\cdot")
         else:
             return inputs
         return x, ab
@@ -163,6 +165,12 @@ def scibench_process_results(doc: Dict, result: List[str]) -> Dict[str, float]:
         # cal_not returns the converted value as a string, or its (number, unit) input if the conversion failed.
         if isinstance(ans, tuple):
             ans = ans[0]
+    elif pred and "10^" in pred:
+        # The answer can have a power of ten when the unit has none: 1410 K is also 1.41 \times 10^3 K.
+        converted = cal_not(parse_not(pred))
+        # If it is not a single number with a power of ten, such as "1410 = 1.41 \times 10^3", read it as written.
+        if isinstance(converted, str):
+            pred = converted
     try:
         res_equiv = equiv_with_unit(pred, ans, unit)
     except Exception as e:
