@@ -60,6 +60,41 @@ def test_count_without_brackets_reads_the_number(task):
     assert utils.parse_response("There are 5 circles.", task) == "5"
 
 
+@pytest.mark.parametrize("task", ["Counting Grid - Blank Grids", "Counting Grid - Word Grids"])
+@pytest.mark.parametrize(
+    "response",
+    [
+        # The formats the two prompts ask for.
+        "rows={4} columns={3}",
+        "(4,3)",
+        # Replies of Qwen/Qwen3.5-0.8B to these prompts.
+        "4,3",
+        "There are 4 rows and 3 columns.\n\n{4,3}",
+        "There are 4 rows and 3 columns.\n\\boxed{[4, 3]}",
+        "There are 4 rows and 3 columns.\nAnswer: rows={4} columns={3}",
+        # The same answer with other brackets or separators.
+        "**4, 3**",
+        "{4}{3}",
+        "{4}, {3}",
+        "rows={4}, columns={3}",
+        "rows = 4\ncolumns = 3",
+    ],
+)
+def test_grid_reads_rows_and_columns(task, response):
+    assert score(task, "4,3", response) == 1.0
+    assert score(task, "3,4", response) == 0.0
+
+
+def test_grid_prefers_the_requested_format():
+    response = "The last cell is [2, 2], so rows={4} columns={3}"
+    assert score("Counting Grid - Blank Grids", "4,3", response) == 1.0
+
+
+@pytest.mark.parametrize("response", ["4", "{4}", "The grid has 4,3 or more cells.", "[4, 3, 5]", ""])
+def test_grid_without_one_pair_is_not_an_answer(response):
+    assert utils.parse_response(response, "Counting Grid - Blank Grids") is None
+
+
 def test_score():
     assert score("Circled Letter", "S", "The letter being circled is {S}.") == 1.0
     assert score("Circled Letter", "T", "The letter being circled is {S}.") == 0.0
