@@ -40,6 +40,14 @@ def get_pdf_bytes(doc):
     return pdf_data.stream.getvalue()
 
 
+def _options_by_letter(task: dict, options: list) -> list[tuple[str, object]]:
+    """Pair each option with its letter and sort by letter; the dataset always lists the correct option first."""
+    letters = task.get("letters") or []
+    if len(letters) != len(options):
+        letters = [chr(ord("A") + i) for i in range(len(options))]
+    return sorted(zip(letters, options), key=lambda pair: pair[0])
+
+
 def prismm_doc_to_visual(doc):
     """Extract all images from the 'parts' field of the document."""
     visuals = []
@@ -106,7 +114,7 @@ def prismm_doc_to_text(doc, lmms_eval_specific_kwargs=None):
     """Construct the question text with all text parts and multiple choice options."""
     task_identification = doc.get("task_identification", {})
     question = task_identification.get("question", "What is the inconsistency in these parts of a scientific paper?")
-    choices = task_identification.get("choices", [])
+    choices = [choice for _, choice in _options_by_letter(task_identification, task_identification.get("choices", []))]
 
     parts = doc.get("parts", {})
     text_parts = []
@@ -156,12 +164,7 @@ def _prismm_doc_to_messages_generic(doc, lmms_eval_specific_kwargs, visual_fn, s
                 text_parts.append(text)
     context = "\n\n".join(text_parts) if text_parts else ""
 
-    letters = task_identification.get("letters", [])
-    if not letters or len(letters) != len(choices):
-        letters = [chr(ord("A") + i) for i in range(len(choices))]
-
-    letter_choice_pairs = list(zip(letters, choices))
-    letter_choice_pairs.sort(key=lambda x: x[0])
+    letter_choice_pairs = _options_by_letter(task_identification, choices)
 
     if lmms_eval_specific_kwargs is None:
         lmms_eval_specific_kwargs = {}
@@ -245,7 +248,7 @@ def prismm_edit_doc_to_text(doc, lmms_eval_specific_kwargs=None):
         "question",
         "What action needs to be taken to resolve the inconsistency in these parts of a scientific paper?",
     )
-    choices = task_remedy.get("choices", [])
+    choices = [choice for _, choice in _options_by_letter(task_remedy, task_remedy.get("choices", []))]
 
     parts = doc.get("parts", {})
     text_parts = []
@@ -298,12 +301,7 @@ def _prismm_edit_doc_to_messages_generic(doc, lmms_eval_specific_kwargs, visual_
                 text_parts.append(text)
     context = "\n\n".join(text_parts) if text_parts else ""
 
-    letters = task_remedy.get("letters", [])
-    if not letters or len(letters) != len(choices):
-        letters = [chr(ord("A") + i) for i in range(len(choices))]
-
-    letter_choice_pairs = list(zip(letters, choices))
-    letter_choice_pairs.sort(key=lambda x: x[0])
+    letter_choice_pairs = _options_by_letter(task_remedy, choices)
 
     if lmms_eval_specific_kwargs is None:
         lmms_eval_specific_kwargs = {}
@@ -393,8 +391,7 @@ def prismm_pair_match_doc_to_visual(doc):
     if task.get("query_type") == "image" and task.get("query_image") is not None:
         visuals.append(task["query_image"].convert("RGB"))
 
-    candidates = task.get("candidates", [])
-    for candidate in candidates:
+    for _, candidate in _options_by_letter(task, task.get("candidates", [])):
         if candidate is not None:
             visuals.append(candidate.convert("RGB"))
 
@@ -419,11 +416,7 @@ def prismm_pair_match_doc_to_text(doc, lmms_eval_specific_kwargs=None):
 
     question = "The combination with one of the other parts within the same paper results in an inconsistency. Pick the letter of the correct answer option."
 
-    letters = task.get("letters", [])
-    if not letters:
-        num_candidates = len(task.get("candidates", []))
-        letters = [chr(ord("A") + i) for i in range(num_candidates)]
-
+    letters = [letter for letter, _ in _options_by_letter(task, task.get("candidates", []))]
     options = "\n".join([f"{letter}) <image>" for letter in letters])
 
     return f"{pre_prompt}{intro}\n{query}\n{question}\n{options}{post_prompt}"
@@ -471,13 +464,7 @@ def prismm_pair_match_doc_to_messages(doc, lmms_eval_specific_kwargs=None):
         }
     )
 
-    letters = task.get("letters", [])
-    candidates = task.get("candidates", [])
-
-    if not letters:
-        letters = [chr(ord("A") + i) for i in range(len(candidates))]
-
-    for letter, candidate in zip(letters, candidates):
+    for letter, candidate in _options_by_letter(task, task.get("candidates", [])):
         messages[0]["content"].append({"type": "text", "text": f"{letter}) "})
         if candidate is not None:
             messages[0]["content"].append({"type": "image", "url": candidate.convert("RGB")})
