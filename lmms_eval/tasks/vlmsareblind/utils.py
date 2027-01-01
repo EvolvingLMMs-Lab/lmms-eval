@@ -20,6 +20,17 @@ _BRACED_NUMBER = re.compile(r"\{\s*(\d+)\s*\}")
 _BRACED_LETTER = re.compile(r"\{\s*([a-z])\s*\}")
 _LONE_LETTER = re.compile(r"[^a-z\d]*([a-z])[^a-z\d]*")
 
+# Counting Grid asks for "rows={5} columns={6}" or "(5,6)". Small differences in
+# the brackets do not change the answer: "{5},{6}", "{5,6}", "[5, 6]", "5,6".
+# The requested formats come first.
+_GRID_ANSWERS = [
+    re.compile(r"\{(\d+)\}[\s,]*\{(\d+)\}"),
+    re.compile(r"\((\d+)\s*,\s*(\d+)\)"),
+    re.compile(r"rows\s*=\s*\{?(\d+)\}?[\s,]*columns\s*=\s*\{?(\d+)\}?"),
+    re.compile(r"[(\[{]\s*(\d+)\s*,\s*(\d+)\s*[)\]}]"),
+    re.compile(r"^[^a-z\d]*(\d+)\s*,\s*(\d+)[^a-z\d]*$"),
+]
+
 TASK_MAP = {
     "counting grid - blank grids": "counting grid",
     "counting grid - word grids": "counting grid",
@@ -80,15 +91,10 @@ def parse_response(response: str, task: str) -> str | None:
             return match.group(1)
 
     if task.startswith("counting grid"):
-        match = re.search(r"\{(\d+)\}\s*\{(\d+)\}", response)  # {3}{4}, {3} {4}, etc.
-        if match:
-            return f"{match.group(1)},{match.group(2)}"
-        match = re.search(r"\((\d+)\s*,\s*(\d+)\)", response)  # (3,4), (3, 4), etc.
-        if match:
-            return f"{match.group(1)},{match.group(2)}"
-        match = re.search(r"rows=\{(\d+)\}\scolumns=\{(\d+)\}", response)  # rows={3} columns={4}, rows={3} columns={4}, etc.
-        if match:
-            return f"{match.group(1)},{match.group(2)}"
+        for pattern in _GRID_ANSWERS:
+            match = pattern.search(response)
+            if match:
+                return f"{match.group(1)},{match.group(2)}"
 
     return None
 
