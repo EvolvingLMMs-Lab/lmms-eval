@@ -1,6 +1,7 @@
 """A failed evaluation must exit nonzero, so that scripts do not take it for a success."""
 
 import sys
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -59,3 +60,35 @@ def test_every_config_runs_before_the_exit(monkeypatch, tmp_path, fail_on_error,
     path.write_text(yaml.safe_dump(configs))
 
     assert _run_cli(monkeypatch, RuntimeError("other"), "--config", str(path)) == (code, ["first", "second"])
+
+
+@pytest.mark.parametrize("flag", ["--fail_on_error", "--no-fail_on_error"])
+@pytest.mark.parametrize("failed_request", [True, False])
+def test_cache_publication_error_exit(tmp_path, monkeypatch, flag, failed_request):
+    from lmms_eval.evaluator import simple_evaluate
+    from lmms_eval.tasks import TaskManager
+    from test.eval.test_evaluator_sample_limits import FAILED_REQUEST, _CountingLM, _CountingTask
+
+    cache = tmp_path / "cache"
+
+    class Model(_CountingLM):
+        def generate_until(self, requests):
+            # Introduce the journal after lookup so only the merge fails.
+            (cache / "cache.db").touch()
+            (cache / "cache.db-wal").touch()
+            return ["answer", FAILED_REQUEST if failed_request else "answer"]
+
+    task = _CountingTask("generation", size=2)
+    task.dataset = {"test": task.test_docs()}
+    with patch("lmms_eval.evaluator.eval_logger.warning") as warning, pytest.raises(RuntimeError) as error:
+        simple_evaluate(model=Model(), tasks=[task], task_manager=TaskManager(include_defaults=False), use_cache=str(cache), bootstrap_iters=0)
+    code, _ = _run_cli(monkeypatch, error.value, "--model", "dummy", "--tasks", "dummy", flag)
+    assert code == (1 if failed_request or flag == "--fail_on_error" else 0)
+    assert not task.scored_doc_ids
+    if failed_request:
+        warning.assert_any_call(f"Could not publish response cache after failed requests: Cache database has a journal: {cache / 'cache.db'}. Stop old cache writers and checkpoint it locally before reuse.")
+        assert isinstance(error.value, FailedRequestsError)
+        assert "generation 1/2" in str(error.value)
+        assert FAILED_REQUEST in str(error.value)
+    else:
+        assert "Cache database has a journal" in str(error.value)

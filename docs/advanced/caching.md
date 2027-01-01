@@ -224,7 +224,7 @@ The same validity policy applies to audit recovery, local/shared cache reads, an
 
 ### Merge distributed shards
 
-Layered directory mode merges distributed shards when inference ends, before scoring. A run that reaches its token budget publishes the cacheable replies it has collected. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
+Layered directory mode merges distributed shards when inference ends, before scoring. Single-process and distributed runs publish completed, cacheable replies even when they reach the token budget or report failed requests. Failed requests still stop scoring. A failure marker in a text/metadata pair or any round of a list makes the entire response ineligible for caching. Rank 0 acquires an exclusive merge lock, folds every ready run under `runs/` into the root `cache.db`, and marks the run directory as merged.
 
 To merge older standalone shard DBs manually:
 

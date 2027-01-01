@@ -292,7 +292,7 @@ def test_evaluate_scores_budget_stop_placeholder() -> None:
     assert sorted(task.scored_doc_ids) == [0, 1]
 
 
-@pytest.mark.parametrize("stop", ["scoring", "backend", "budget", None])
+@pytest.mark.parametrize("stop", ["scoring", "backend", "tuple", "mixed_list", "budget", None])
 def test_simple_evaluate_publishes_completed_responses(tmp_path, monkeypatch, stop: str | None) -> None:
     cache_root = tmp_path / "cache"
 
@@ -305,10 +305,14 @@ def test_simple_evaluate_publishes_completed_responses(tmp_path, monkeypatch, st
         def __str__(self) -> str:
             return "cache-test-model"
 
-        def generate_until(self, requests: list[Instance]) -> list[str]:
+        def generate_until(self, requests: list[Instance]) -> list:
             self.calls += len(requests)
             if self.stop == "backend":
                 return ["answer", FAILED_REQUEST]
+            if self.stop == "tuple":
+                return ["answer", (FAILED_REQUEST, {"output_tokens": 1})]
+            if self.stop == "mixed_list":
+                return [["answer", FAILED_REQUEST], FAILED_REQUEST]
             if self.stop == "budget":
                 log_usage("cache-test-model", output_tokens=2)
                 return ["answer", "[LMMS_EVAL_BUDGET_EXCEEDED]"]
@@ -341,26 +345,22 @@ def test_simple_evaluate_publishes_completed_responses(tmp_path, monkeypatch, st
     if stop == "scoring":
         with pytest.raises(KeyboardInterrupt):
             run(first, replay=False)
-    elif stop == "backend":
+    elif stop in ("backend", "tuple", "mixed_list"):
         with pytest.raises(FailedRequestsError):
             run(first, replay=False)
     else:
         assert run(first, replay=False)["results"]["generation"]["score,none"] == 1
     assert first.calls == 2
+    misses = {"backend": 1, "tuple": 1, "mixed_list": 2, "budget": 1}.get(stop, 0)
     original = cache_root / "runs" / "original"
     assert len((original / "rank_0.audit.jsonl").read_text().splitlines()) == 2
-    if stop == "backend":
-        assert not (original / ".ready").exists()
-        assert not (cache_root / "cache.db").exists()
-    else:
-        assert (original / ".ready").is_file()
-        assert (cache_root / "cache.db").is_file()
-        with closing(sqlite3.connect(cache_root / "cache.db")) as db:
-            assert db.execute("SELECT COUNT(*) FROM responses").fetchone()[0] == (1 if stop == "budget" else 2)
+    assert (original / ".ready").is_file()
+    with closing(sqlite3.connect(cache_root / "cache.db")) as db:
+        assert db.execute("SELECT COUNT(*) FROM responses").fetchone()[0] == 2 - misses
 
     second = CacheLM(None)
     assert run(second, replay=True)["results"]["generation"]["score,none"] == 1
-    assert second.calls == {"backend": 2, "budget": 1}.get(stop, 0)
+    assert second.calls == misses
     if stop == "scoring":
         assert published_at_scoring
-    assert len((cache_root / "cache.audit.jsonl").read_text().splitlines()) == (3 if stop == "budget" else 2)
+    assert len((cache_root / "cache.audit.jsonl").read_text().splitlines()) == 2 + misses

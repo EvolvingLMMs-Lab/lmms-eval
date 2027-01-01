@@ -1228,7 +1228,7 @@ def evaluate(
     :param process_docs_parallel: int
         Number of worker threads used for per-document ``process_results`` calls. Set to 1 for serial postprocessing.
     :param on_inference_complete: Callable, optional
-        Called before scoring, after inference and request-failure checks, including on a token-budget stop.
+        Called after inference and before scoring, including on a token-budget stop or failed requests.
     :return
         Dictionary of results
     """
@@ -1500,7 +1500,16 @@ def evaluate(
     # Cleaning lm's cuda memory if you are launching llm as judge in local
     with _performance_phase(performance_recorder, "reset"):
         lm.clean()
-    _raise_on_failed_requests(eval_tasks)
+    # Agree on request failures across ranks before any rank can fail during publication.
+    try:
+        _raise_on_failed_requests(eval_tasks)
+    except FailedRequestsError:
+        if on_inference_complete is not None:
+            try:
+                on_inference_complete()
+            except Exception as exc:
+                eval_logger.warning(f"Could not publish response cache after failed requests: {exc}")
+        raise
     if on_inference_complete is not None:
         on_inference_complete()
     RANK = global_rank
