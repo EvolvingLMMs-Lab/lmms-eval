@@ -1664,6 +1664,9 @@ class ConfigurableTask(Task):
 
         result_dict = {}
         use_metric = list(self._metric_fn_list.keys())
+        if use_metric == ["bypass"] and self.OUTPUT_TYPE not in ("loglikelihood", "multiple_choice"):
+            # --predict_only dropped the task's process_results, so its target may not fit the generic scoring below.
+            return {"bypass": results}
         if self.OUTPUT_TYPE == "loglikelihood":
             ll, is_greedy = results
             return {
