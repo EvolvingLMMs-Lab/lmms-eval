@@ -187,11 +187,20 @@ def ferret_all_aggregation(results):
 
 def ferret_aggregation(results, category):
     try:
-        scores = []
+        scores, graded = [], 0
         for result in results:
             if -999 in result["scores"]:
                 continue
+            graded += 1
+            if result["scores"] == [-1, -1]:
+                continue
             scores.append(result["scores"])
+
+        if len(scores) < graded:
+            eval_logger.warning(f"ferret {category}: {graded - len(scores)}/{graded} judgments failed or could not be parsed and are excluded from the score")
+        if not scores:
+            eval_logger.warning(f"No valid judge scores for ferret category: {category}")
+            return None
 
         stats = np.asarray(scores).mean(0).tolist()
         stats = [round(x, 3) for x in stats]

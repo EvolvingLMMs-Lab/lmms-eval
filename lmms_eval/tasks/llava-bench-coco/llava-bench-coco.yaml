@@ -30,7 +30,7 @@ metric_list:
     aggregation: !function utils.llava_complex_aggregation
     higher_is_better: true
 metadata:
-  version: 0.0
+  version: 0.1
   gpt_eval_model_name: "gpt-4-0314"
 lmms_eval_specific_kwargs:
   default:
