@@ -7,26 +7,31 @@ task:
     aggregate_metric_list:
       - metric: exact_match
         weight_by_size: True
+        filter_list: [strict-match, flexible-extract]
   - group: other
     task:
       - mmlu_flan_n_shot_generative_other
     aggregate_metric_list:
       - metric: exact_match
         weight_by_size: True
+        filter_list: [strict-match, flexible-extract]
   - group: social sciences
     task:
       - mmlu_flan_n_shot_generative_social_sciences
     aggregate_metric_list:
       - metric: exact_match
         weight_by_size: True
+        filter_list: [strict-match, flexible-extract]
   - group: humanities
     task:
       - mmlu_flan_n_shot_generative_humanities
     aggregate_metric_list:
       - metric: exact_match
         weight_by_size: True
+        filter_list: [strict-match, flexible-extract]
 aggregate_metric_list:
   - metric: exact_match
     weight_by_size: True
+    filter_list: [strict-match, flexible-extract]
 metadata:
   version: 2

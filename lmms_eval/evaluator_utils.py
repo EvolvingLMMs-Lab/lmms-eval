@@ -833,6 +833,12 @@ def consolidate_group_results(
             task_list = _task_aggregation_list[group_or_task]
 
             metric_list = list({key for task in task_list for key in results[task].keys() if "_stderr" not in key and key not in ["task", "alias", "samples", "sample_counts"]})
+            for metric_config in agg_metric_list:
+                if not any(_select_aggregate_metric_config(metric, [metric_config]) is metric_config for metric in metric_list):
+                    group_label = f"Group '{group_or_task}'" if not task_root else f"Group '{group_or_task}' (in '{task_root}')"
+                    eval_logger.warning(
+                        f"{group_label} aggregate_metric_list entry metric='{metric_config['metric']}' filter_list={metric_config['filter_list']} matched no result keys; skipping aggregation. Available result keys: {sorted(metric_list)}"
+                    )
             for metric in metric_list:
                 stderr = "_stderr,".join(metric.split(","))
 
