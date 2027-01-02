@@ -1,7 +1,13 @@
+import math
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
 from datasets import Dataset
 from PIL import Image
 
+from lmms_eval.baselines.comparison import compare_with_baseline, paired_key
+from lmms_eval.evaluator_utils import TaskOutput
 from lmms_eval.tasks.slake import utils
 
 
@@ -141,3 +147,80 @@ def test_slake_aggregate_accuracy_and_subgroups():
     assert utils.slake_aggregate_ct_accuracy(rows) == 1.0
     assert utils.slake_aggregate_mri_accuracy(rows) == 0.5
     assert utils.slake_aggregate_organ_accuracy(rows) == 0.5
+
+
+AGGREGATIONS = {metric: getattr(utils, f"slake_aggregate_{metric.removeprefix('slake_')}") for metric in utils.SLAKE_METRICS}
+
+
+def _result(qid, modality, correct, answer_type="OPEN", content_type="Organ"):
+    doc = {
+        "qid": qid,
+        "q_lang": "en",
+        "question": "Which organ is shown?",
+        "answer": "liver",
+        "answer_type": answer_type,
+        "modality": modality,
+        "content_type": content_type,
+    }
+    return utils.slake_process_results(doc, ["liver" if correct else "spleen"])
+
+
+def _aggregate(results):
+    task = SimpleNamespace(aggregation=lambda: AGGREGATIONS, higher_is_better=lambda: {m: True for m in AGGREGATIONS}, args=None)
+    output = TaskOutput(task=task, task_name="slake_en", task_config={})
+    for result in results:
+        for metric, item in result.items():
+            output.sample_metrics[(metric, "none")].append(item)
+    output.calculate_aggregate_metric(bootstrap_iters=0)
+    output.calculate_clt_aggregate_metric()
+    return output
+
+
+def test_every_slake_metric_has_a_subgroup_mapping():
+    mapped = {metric for group in utils._SUBGROUP_METRICS.values() for metric in group.values()}
+    assert mapped | {"slake_accuracy"} == set(utils.SLAKE_METRICS)
+
+
+@pytest.mark.parametrize(
+    "answer_type, modality, content_type, expected",
+    [
+        ("OPEN", "CT", "Organ", {"slake_accuracy", "slake_open_accuracy", "slake_ct_accuracy", "slake_organ_accuracy"}),
+        ("CLOSED", "X-Ray", "KG", {"slake_accuracy", "slake_closed_accuracy", "slake_xray_accuracy", "slake_kg_accuracy"}),
+        ("CLOSED", "MRI", "Abnormality", {"slake_accuracy", "slake_closed_accuracy", "slake_mri_accuracy", "slake_abnormality_accuracy"}),
+        ("", "PET", "", {"slake_accuracy"}),
+    ],
+)
+def test_slake_record_goes_only_to_its_own_subgroups(answer_type, modality, content_type, expected):
+    result = _result(1, modality, True, answer_type, content_type)
+
+    assert set(result) == expected
+    assert all(record["score"] == 1 for record in result.values())
+
+
+def test_slake_subgroup_counts_and_stderr_use_the_subgroup_rows():
+    ct_scores = [1, 0, 0, 0]
+    results = [_result(i, "CT", bool(score)) for i, score in enumerate(ct_scores)]
+    results += [_result(10 + i, "MRI", True) for i in range(8)]
+
+    output = _aggregate(results)
+
+    assert output.agg_metrics["slake_accuracy,none"] == 9 / 12
+    assert output.agg_metrics["slake_ct_accuracy,none"] == 1 / 4
+    assert output.sample_counts["slake_ct_accuracy,none"] == 4
+    assert output.sample_counts["slake_accuracy,none"] == 12
+    assert output.agg_metrics["slake_ct_accuracy_stderr_clt,none"] == pytest.approx(np.std(ct_scores, ddof=1) / math.sqrt(4))
+    assert output.agg_metrics["slake_accuracy_stderr_clt,none"] != "N/A"
+    # no X-ray rows: no 0.0 accuracy for a subgroup that isn't there
+    assert "slake_xray_accuracy,none" not in output.agg_metrics
+
+
+def test_slake_baseline_pairs_only_the_subgroup_questions():
+    modalities = ["CT"] * 4 + ["MRI"] * 8
+    current = [{"doc_id": i, "filter": "none", **_result(i, m, i < 2)} for i, m in enumerate(modalities)]
+    baseline = [{"doc_id": i, "filter": "none", **_result(i, m, i >= 4)} for i, m in enumerate(modalities)]
+
+    result = compare_with_baseline({"slake_ct_accuracy,none": 0.5}, current, baseline)
+
+    assert result[paired_key("slake_ct_accuracy", "n", "none")] == 4
+    assert result[paired_key("slake_ct_accuracy", "mean_diff", "none")] == 0.5
+    assert result[paired_key("slake_ct_accuracy", "baseline_mean", "none")] == 0.0

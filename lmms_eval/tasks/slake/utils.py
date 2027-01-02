@@ -116,8 +116,17 @@ def slake_process_results(doc: Dict[str, Any], results: List[str]) -> Dict[str, 
         "modality": _normalize_group_value(doc.get("modality")),
         "content_type": _normalize_group_value(doc.get("content_type")),
         "is_correct": is_correct,
+        # read by the CLT stderr and the --baseline paired test
+        "score": int(is_correct),
     }
-    return {metric: record for metric in SLAKE_METRICS}
+    # A subgroup metric only gets the rows in its subgroup, so its sample count,
+    # stderr and paired test cover the same questions as its accuracy.
+    metrics = ["slake_accuracy"]
+    for key, names in _SUBGROUP_METRICS.items():
+        metric = names.get(record[key])
+        if metric is not None:
+            metrics.append(metric)
+    return {metric: record for metric in metrics}
 
 
 def normalize_answer(answer: Any, question: str = "") -> str:
@@ -228,6 +237,33 @@ SLAKE_METRICS = (
     "slake_shape_accuracy",
     "slake_size_accuracy",
 )
+
+_SUBGROUP_METRICS = {
+    "answer_type": {
+        ANSWER_TYPE_OPEN.lower(): "slake_open_accuracy",
+        ANSWER_TYPE_CLOSED.lower(): "slake_closed_accuracy",
+    },
+    "modality": {
+        MODALITY_CT: "slake_ct_accuracy",
+        MODALITY_MRI: "slake_mri_accuracy",
+        MODALITY_XRAY: "slake_xray_accuracy",
+    },
+    "content_type": {
+        content: f"slake_{content}_accuracy"
+        for content in (
+            CONTENT_ABNORMALITY,
+            CONTENT_COLOR,
+            CONTENT_KG,
+            CONTENT_MODALITY,
+            CONTENT_ORGAN,
+            CONTENT_PLANE,
+            CONTENT_POSITION,
+            CONTENT_QUANTITY,
+            CONTENT_SHAPE,
+            CONTENT_SIZE,
+        )
+    },
+}
 
 
 def _accuracy(results: Iterable[Dict[str, Any]]) -> float:
