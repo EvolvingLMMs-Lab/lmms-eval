@@ -280,3 +280,41 @@ For video and audio models the pattern is identical - the only difference is whi
 - Implement both `generate_until` and `loglikelihood` if your model supports generation and multiple-choice tasks
 - Handle different modalities (image, video, audio) via the `ChatMessages` protocol
 - Follow existing implementations in `lmms_eval/models/chat/` for patterns around batching, device management, and error handling
+
+## LensVLM
+
+Use `--model lensvlm` for document QA with [apple/LensVLM-9B](https://huggingface.co/apple/LensVLM-9B).
+The adapter takes one user question and one or more PIL page images in reading
+order. It shows the model thumbnails first. Each valid `read_page` request adds
+the selected original image to the conversation. Only the final answer goes
+to the task scorer. This implements the [native document image expansion
+setting](https://arxiv.org/html/2605.07019v4#A10.SS1) with Transformers.
+
+From the lmms-eval checkout, make the official LensVLM prompt module available
+on `PYTHONPATH`. The pinned checkout supplies the image zoom system prompt and
+question formatting. The adapter uses the Transformers and PyTorch versions in
+the lmms-eval lockfile and does not require vLLM.
+
+```bash
+uv sync --frozen
+git clone https://github.com/apple-aiml-research/ml-lensvlm ../ml-lensvlm
+git -C ../ml-lensvlm checkout --detach 10709a7e2a80bdf971628359d47e4bd35fce3d95
+PYTHONPATH="$PWD/../ml-lensvlm" uv run --frozen python -m lmms_eval eval \
+    --model lensvlm --model_args pretrained=apple/LensVLM-9B,compression=10,max_turns=6 \
+    --tasks multidocvqa_val --batch_size 1 --limit 1 \
+    --gen_kwargs max_new_tokens=2048 --log_samples --output_path ./lensvlm-eval
+```
+
+- `compression=10` divides each page's pixel count by about ten while keeping
+  its aspect ratio. The image processor caps each image at `max_pixels=4194304`.
+- `max_turns` counts model calls including the final answer. Set
+  `max_new_tokens` **per turn** because the task's 32-token default can cut
+  off reasoning or a tool call. Invalid page calls and exhausted turn budgets
+  yield an empty prediction. Inference errors propagate.
+- Use `--verbosity DEBUG` to inspect page selections. Logged token counts sum
+  the input and output lengths over all calls, including repeated context.
+- This adapter supports `generate_until` with batch size one. Text rendering,
+  OCR expansion and task-level multi-round conversations are outside its scope.
+
+Review the separate [source code license](https://github.com/apple-aiml-research/ml-lensvlm/blob/10709a7e2a80bdf971628359d47e4bd35fce3d95/LICENSE)
+and [model license](https://huggingface.co/apple/LensVLM-9B/blob/main/LICENSE) before use.

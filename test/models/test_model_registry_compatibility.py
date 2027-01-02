@@ -134,9 +134,9 @@ def test_builtin_manifests_preserve_all_model_resolutions():
     ]
     payload = json.dumps(rows, sort_keys=True, separators=(",", ":"))
 
-    assert len(registry.list_canonical_model_ids()) == 123
-    assert len(registry.list_model_names()) == 139
-    assert hashlib.sha256(payload.encode()).hexdigest() == "541953ea0748d493d45f3d27bb8df20e0c105ab67397bd98964069c142c1cb31"
+    assert len(registry.list_canonical_model_ids()) == 132
+    assert len(registry.list_model_names()) == 148
+    assert hashlib.sha256(payload.encode()).hexdigest() == "2641f4468bb37cf3a1e381da27ab12cad4be063927814454ba70fd3da587c333"
 
 
 def _registry_with_projection_fixtures():
