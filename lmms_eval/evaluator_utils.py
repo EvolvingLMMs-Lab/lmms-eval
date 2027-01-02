@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
-from lmms_eval.api.group import ConfigurableGroup
+from lmms_eval.api.group import AggMetricConfig, ConfigurableGroup
 from lmms_eval.api.metrics import (
     aggregate_subtask_metrics,
     clustered_stderr,
@@ -715,6 +715,26 @@ def _apply_group_postprocess(
     return show_group_table
 
 
+def _select_aggregate_metric_config(metric: str, agg_metric_list: List[AggMetricConfig]) -> Optional[AggMetricConfig]:
+    """Pick the most specific config whose filter matches a result key."""
+    selected = None
+    best_len = -1
+    for metric_config in agg_metric_list:
+        metric_name = metric_config["metric"]
+        if not isinstance(metric_name, str):
+            continue
+        for filter_name in metric_config["filter_list"]:
+            suffix = f",{filter_name}"
+            if not metric.endswith(suffix):
+                continue
+            base_metric = metric[: -len(suffix)]
+            if base_metric == metric_name or base_metric.startswith(f"{metric_name}_"):
+                if len(metric_name) >= best_len:
+                    selected = metric_config
+                    best_len = len(metric_name)
+    return selected
+
+
 def consolidate_group_results(
     results,
     versions,
@@ -813,6 +833,12 @@ def consolidate_group_results(
             task_list = _task_aggregation_list[group_or_task]
 
             metric_list = list({key for task in task_list for key in results[task].keys() if "_stderr" not in key and key not in ["task", "alias", "samples", "sample_counts"]})
+            for metric_config in agg_metric_list:
+                if not any(_select_aggregate_metric_config(metric, [metric_config]) is metric_config for metric in metric_list):
+                    group_label = f"Group '{group_or_task}'" if not task_root else f"Group '{group_or_task}' (in '{task_root}')"
+                    eval_logger.warning(
+                        f"{group_label} aggregate_metric_list entry metric='{metric_config['metric']}' filter_list={metric_config['filter_list']} matched no result keys; skipping aggregation. Available result keys: {sorted(metric_list)}"
+                    )
             for metric in metric_list:
                 stderr = "_stderr,".join(metric.split(","))
 
@@ -822,35 +848,32 @@ def consolidate_group_results(
                 # weight each subtask by the number of items behind this metric, which can be fewer than its documents
                 sizes = [results[task].get("sample_counts", {}).get(metric, results[task]["samples"]) for task in task_list if metric in results[task]]
 
-                for metric_config in agg_metric_list:
-                    for filter_name in metric_config["filter_list"]:
-                        # if metric != ",".join([metric_config["metric"], filter_name]):
-                        #     continue
-                        if metric_config["metric"] not in metric:
-                            continue
+                metric_config = _select_aggregate_metric_config(metric, agg_metric_list)
+                if metric_config is None:
+                    continue
 
-                        # compute group's pooled metric and stderr
-                        if metric_config["aggregation"] == "mean":
-                            aggregate_fn = aggregate_subtask_metrics
-                        elif callable(metric_config["aggregation"]):
-                            aggregate_fn = metric_config["aggregation"]
-                        else:
-                            raise ValueError(f"Currently, only 'mean' is supported for automatically aggregating scores across groups' subtasks. Got '{metric_config['aggregation']}' for group '{group_or_task}'")
+                # compute group's pooled metric and stderr
+                if metric_config["aggregation"] == "mean":
+                    aggregate_fn = aggregate_subtask_metrics
+                elif callable(metric_config["aggregation"]):
+                    aggregate_fn = metric_config["aggregation"]
+                else:
+                    raise ValueError(f"Currently, only 'mean' is supported for automatically aggregating scores across groups' subtasks. Got '{metric_config['aggregation']}' for group '{group_or_task}'")
 
-                        results[group_or_task][metric] = aggregate_fn(
-                            metrics,
-                            sizes,
-                            metric_config["weight_by_size"],
-                        )
-                        # TODO: calculate groups' metrics using arbitrary agg fns
-                        # Metrics without a stderr (e.g. the --repeats stability
-                        # metrics) cannot be pooled.
-                        if "N/A" in stderrs or len(stderrs) != len(sizes):
-                            results[group_or_task][stderr] = "N/A"
-                        else:
-                            # NOTE: this assumes we are using the mean to aggregate. There are warnings about this elsewhere
-                            results[group_or_task][stderr] = pooled_sample_stderr(stderrs, sizes)
-                        results[group_or_task].setdefault("sample_counts", {})[metric] = sum(sizes)
+                results[group_or_task][metric] = aggregate_fn(
+                    metrics,
+                    sizes,
+                    metric_config["weight_by_size"],
+                )
+                # TODO: calculate groups' metrics using arbitrary agg fns
+                # Metrics without a stderr (e.g. the --repeats stability
+                # metrics) cannot be pooled.
+                if "N/A" in stderrs or len(stderrs) != len(sizes):
+                    results[group_or_task][stderr] = "N/A"
+                else:
+                    # NOTE: this assumes we are using the mean to aggregate. There are warnings about this elsewhere
+                    results[group_or_task][stderr] = pooled_sample_stderr(stderrs, sizes)
+                results[group_or_task].setdefault("sample_counts", {})[metric] = sum(sizes)
 
                 results[group_or_task]["samples"] = sum(results[task]["samples"] for task in task_list if "samples" in results[task])
                 group_metadata = group_config.get("metadata", None)
