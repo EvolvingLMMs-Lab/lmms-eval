@@ -1,5 +1,7 @@
 """CPU coverage for the LensVLM document protocol, without model downloads."""
 
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -26,7 +28,8 @@ def model(monkeypatch: pytest.MonkeyPatch) -> lensvlm.LensVLM:
     backend.device = torch.device("cpu")
     backend.generate.return_value = torch.tensor([[1, 2, 3, 4, 5]])
 
-    monkeypatch.setattr(lensvlm, "optional_import", lambda name, attr=None: (prompts if name == "lensvlm.prompts" else model_cls, True))
+    monkeypatch.setattr(lensvlm, "_load_prompts", lambda: prompts)
+    monkeypatch.setattr(lensvlm, "optional_import", lambda name, attr: (model_cls, True))
     monkeypatch.setattr(lensvlm, "AutoProcessor", MagicMock())
     lensvlm.AutoProcessor.from_pretrained.return_value = processor
     monkeypatch.setattr(lensvlm, "Accelerator", lambda: SimpleNamespace(process_index=0, num_processes=1))
@@ -83,6 +86,13 @@ def test_direct_answers_preserve_order_and_ignore_tools_inside_reasoning(model: 
     assert model.model.generate.call_args.kwargs["top_p"] == 0.8
 
 
+def test_unclosed_reasoning_is_not_scored_or_executed(model: lensvlm.LensVLM) -> None:
+    model.processor.decode.side_effect = ["<think>unfinished", f"scan</think>blue<think>{_READ_SECOND}"]
+    results = model.generate_until([_request(), _request()])
+    assert [result.text for result in results] == ["", "blue"]
+    assert model.model.generate.call_count == 2
+
+
 @pytest.mark.parametrize("bad", ["0", "-1", "3", "true", "1.5", '"2"', "null", "garbage"])
 def test_invalid_page_does_not_expose_an_image(model: lensvlm.LensVLM, bad: str) -> None:
     model.processor.decode.return_value = _READ_SECOND.replace('"page":2', f'"page":{bad}')
@@ -116,7 +126,16 @@ def test_unsupported_input_or_configuration(model: lensvlm.LensVLM) -> None:
         lensvlm.LensVLM(max_turns=0)
 
 
+def test_load_prompts_skips_package_initializer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    package = tmp_path / "lensvlm"
+    package.mkdir()
+    (package / "__init__.py").write_text("raise AssertionError('Unexpected package import')")
+    (package / "prompts.py").write_text("SYSTEM_PROMPT_IMAGE_ZOOM = 'Image zoom'")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert lensvlm._load_prompts().SYSTEM_PROMPT_IMAGE_ZOOM == "Image zoom"
+
+
 def test_missing_prompts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(lensvlm, "optional_import", lambda name: (None, False))
+    monkeypatch.setattr(sys, "path", [])
     with pytest.raises(ImportError, match="ml-lensvlm"):
         lensvlm.LensVLM()

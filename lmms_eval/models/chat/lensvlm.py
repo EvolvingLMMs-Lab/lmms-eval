@@ -3,6 +3,9 @@
 import json
 import math
 import re
+from importlib.machinery import PathFinder
+from importlib.util import module_from_spec
+from types import ModuleType
 from typing import Any
 
 import torch
@@ -18,6 +21,18 @@ from lmms_eval.api.reasoning import strip_reasoning_tags
 from lmms_eval.api.registry import register_model
 from lmms_eval.imports import optional_import
 from lmms_eval.protocol import ChatMessages
+
+
+def _load_prompts() -> ModuleType:
+    # Importing lensvlm runs its evaluator, which patches Transformers globally.
+    # Resolve the standalone prompt module without executing the package initializer.
+    package = PathFinder.find_spec("lensvlm")
+    spec = PathFinder.find_spec("lensvlm.prompts", package.submodule_search_locations) if package and package.submodule_search_locations else None
+    if spec is None or spec.loader is None:
+        raise ImportError("Add a checkout of https://github.com/apple-aiml-research/ml-lensvlm to PYTHONPATH. See docs/guides/model_guide.md#lensvlm.")
+    prompts = module_from_spec(spec)
+    spec.loader.exec_module(prompts)
+    return prompts
 
 
 def _read_page(action: str, page_count: int) -> int | None:
@@ -65,9 +80,7 @@ class LensVLM(lmms):
         self.scale = 1 / math.sqrt(compression)
         self.max_turns = max_turns
 
-        self.prompts, available = optional_import("lensvlm.prompts")
-        if not available:
-            raise ImportError("Add a checkout of https://github.com/apple-aiml-research/ml-lensvlm to PYTHONPATH. See docs/guides/model_guide.md#lensvlm.")
+        self.prompts = _load_prompts()
         model_cls, available = optional_import("transformers", "Qwen3_5ForConditionalGeneration")
         if not available:
             raise ImportError("LensVLM requires Transformers with Qwen3.5 support. Run uv sync with the repository lockfile.")
@@ -125,6 +138,9 @@ class LensVLM(lmms):
             # neither an answer nor an instruction to expand a page.
             if "</think>" not in response and len(tokens) >= kwargs["max_new_tokens"]:
                 break
+            # A second reasoning block can end at EOS before its closing tag.
+            if response.rfind("<think>") > response.rfind("</think>"):
+                response = response.rsplit("<think>", 1)[0]
             action = strip_reasoning_tags(response, [["<think>", "</think>"]])
             if "<tool_call>" not in action:
                 answers = re.findall(r"<answer>(.*?)</answer>", action, flags=re.DOTALL)
